@@ -1667,6 +1667,12 @@ tbody tr:hover {
 
 /* --- Zalo shortcut ----------------------------------------------------- */
 
+/* The fixed button sits over the end of the page; give the footer enough floor
+   that its last line can scroll clear of it. */
+.site-has-floating .site-footer {
+  padding-bottom: calc(var(--space-5) + 4rem + env(safe-area-inset-bottom, 0px));
+}
+
 .zalo-fab {
   position: fixed;
   right: var(--space-4);

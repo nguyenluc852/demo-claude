@@ -11,7 +11,7 @@ interface SiteLayoutProps {
 /** Marketing shell: sticky header, full-bleed sections, footer. */
 export function SiteLayout({ header, children, footer, floating }: SiteLayoutProps) {
   return (
-    <div className="site">
+    <div className={floating ? 'site site-has-floating' : 'site'}>
       {header}
       <main>{children}</main>
       {footer}

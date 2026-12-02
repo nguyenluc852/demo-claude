@@ -134,7 +134,7 @@ export const STRINGS = {
     roomsBody: 'Bấm vào một phòng để xem toàn bộ hình ảnh và thông tin chi tiết.',
     roomsEmpty: 'Hiện chưa có phòng nào được đăng.',
     zaloLabel: 'Chat Zalo',
-    zaloAria: 'Chat với tư vấn viên qua Zalo',
+    zaloAria: 'Chat Zalo với tư vấn viên',
     contactHeading: 'Đăng ký giữ chỗ',
     contactBody:
       'Để lại thông tin, chúng tôi sẽ gọi lại trong ngày để hẹn lịch xem phòng.',

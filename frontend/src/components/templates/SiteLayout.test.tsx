@@ -15,6 +15,21 @@ describe('SiteLayout floating slot', () => {
     expect(screen.getByTestId(FLOATING_ID)).toBeInTheDocument()
   })
 
+  it('reserves room above the footer only when the floating slot is used', () => {
+    const { container, rerender } = render(
+      <SiteLayout header={<div />} footer={<div />} floating={<div />}>
+        <p />
+      </SiteLayout>,
+    )
+    expect(container.firstElementChild).toHaveClass('site-has-floating')
+    rerender(
+      <SiteLayout header={<div />} footer={<div />}>
+        <p />
+      </SiteLayout>,
+    )
+    expect(container.firstElementChild).not.toHaveClass('site-has-floating')
+  })
+
   it('renders nothing extra when a page does not pass it', () => {
     render(
       <SiteLayout header={<div />} footer={<div />}>

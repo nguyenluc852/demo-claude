@@ -18,6 +18,12 @@ describe('ZaloButton', () => {
     expect(link.getAttribute('rel')).toContain('noopener')
   })
 
+  it('keeps the visible label inside the accessible name', () => {
+    render(<ZaloButton />)
+    const link = screen.getByRole('link', { name: STRINGS.home.zaloAria })
+    expect(link.getAttribute('aria-label')).toContain(STRINGS.home.zaloLabel)
+  })
+
   it('shows the visible label', () => {
     render(<ZaloButton />)
     expect(screen.getByText(STRINGS.home.zaloLabel)).toBeInTheDocument()
