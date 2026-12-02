@@ -309,6 +309,19 @@ textarea:disabled {
   gap: var(--space-3);
 }
 
+.household-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.household-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-start;
+}
+
 .checkbox-field {
   flex-direction: row;
   align-items: center;
