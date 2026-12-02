@@ -124,3 +124,48 @@ describe('householdSlice', () => {
     expect(STRINGS.errors.generic).toBeTruthy()
   })
 })
+
+describe('householdSlice switching contracts', () => {
+  /** Each call returns a promise the test settles by hand, keyed by contract. */
+  function controllableFetch() {
+    const settle: Record<string, (rows: Resident[]) => void> = {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        const id = /contracts\/(\w+)\//.exec(input)?.[1] ?? 'x'
+        return new Promise<Response>((resolve) => {
+          settle[`${id}:${input.includes('residents') ? 'r' : 'v'}`] = (rows) =>
+            resolve(new Response(JSON.stringify(page(rows)), { status: 200 }))
+        })
+      }),
+    )
+    return settle
+  }
+
+  it('drops the old contract’s rows the moment a new one starts loading', async () => {
+    const settle = controllableFetch()
+    const store = makeStore()
+    const first = store.dispatch(fetchHousehold({ kind: 'staff', contractId: 'A' }))
+    settle['A:r']!([resident])
+    settle['A:v']!([])
+    await first
+    expect(store.getState().household.residents).toHaveLength(1)
+
+    void store.dispatch(fetchHousehold({ kind: 'staff', contractId: 'B' }))
+    expect(store.getState().household.residents).toEqual([])
+  })
+
+  it('ignores a slow response for a contract that is no longer open', async () => {
+    const settle = controllableFetch()
+    const store = makeStore()
+    const slow = store.dispatch(fetchHousehold({ kind: 'staff', contractId: 'A' }))
+    const current = store.dispatch(fetchHousehold({ kind: 'staff', contractId: 'B' }))
+    settle['B:r']!([])
+    settle['B:v']!([])
+    await current
+    settle['A:r']!([resident])
+    settle['A:v']!([])
+    await slow
+    expect(store.getState().household.residents).toEqual([])
+  })
+})

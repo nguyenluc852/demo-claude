@@ -18,6 +18,8 @@ interface HouseholdState {
   /** One id per row being deleted, so one delete never locks the other rows. */
   pendingIds: string[]
   error: string | null
+  /** The load that owns the lists right now; any other response is stale. */
+  loadId: string | null
 }
 
 const initialState: HouseholdState = {
@@ -26,6 +28,7 @@ const initialState: HouseholdState = {
   submitting: false,
   pendingIds: [],
   error: null,
+  loadId: null,
 }
 
 type Scoped<T> = { scope: HouseholdScope } & T
@@ -91,14 +94,25 @@ const householdSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchHousehold.pending, (state) => {
+      // Opening another contract must not show the last one's people under its
+      // title, and a slow answer for the old contract must not land on the new.
+      .addCase(fetchHousehold.pending, (state, action) => {
         state.error = null
+        state.residents = []
+        state.vehicles = []
+        state.loadId = action.meta.requestId
       })
       .addCase(fetchHousehold.fulfilled, (state, action) => {
+        if (state.loadId !== action.meta.requestId) {
+          return
+        }
         state.residents = action.payload.residents
         state.vehicles = action.payload.vehicles
       })
       .addCase(fetchHousehold.rejected, (state, action) => {
+        if (state.loadId !== action.meta.requestId) {
+          return
+        }
         state.error = action.error.message || STRINGS.errors.generic
       })
       .addCase(addResident.fulfilled, (state, action) => {

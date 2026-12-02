@@ -48,6 +48,12 @@ class HouseholdService:
     def _vehicles(self) -> Any:
         return get_collection(Collection.VEHICLES)
 
+    @staticmethod
+    def _key(contract_id: str) -> str:
+        """One spelling per contract: Mongo accepts upper-case hex, a plain string
+        comparison does not, and records filed under a second spelling are orphans."""
+        return str(to_object_id(contract_id, ErrorMessage.CONTRACT_NOT_FOUND))
+
     async def _contract_oid(self, contract_id: str) -> ObjectId:
         oid = to_object_id(contract_id, ErrorMessage.CONTRACT_NOT_FOUND)
         if await self._contracts.find_one({Field.ID: oid}, {Field.ID: 1}) is None:
@@ -68,6 +74,7 @@ class HouseholdService:
     async def _page(
         self, collection: Any, contract_id: str, offset: int, limit: int
     ) -> tuple[list[dict[str, Any]], int]:
+        contract_id = self._key(contract_id)
         await self._contract_oid(contract_id)
         query = {Field.CONTRACT_ID: contract_id}
         total: int = await collection.count_documents(query)
@@ -83,6 +90,7 @@ class HouseholdService:
         return [ResidentSchema.model_validate(row) for row in rows], total
 
     async def add_resident(self, contract_id: str, payload: ResidentInput) -> ResidentSchema:
+        contract_id = self._key(contract_id)
         oid = await self._contract_oid(contract_id)
         claimed = await self._contracts.update_one(
             {Field.ID: oid, "$expr": _FREE_SLOTS}, {"$inc": {Field.RESIDENT_COUNT: 1}}
@@ -105,16 +113,23 @@ class HouseholdService:
     async def update_resident(
         self, contract_id: str, resident_id: str, payload: ResidentUpdate
     ) -> ResidentSchema:
+        contract_id = self._key(contract_id)
         existing = await self._own(
             self._residents, contract_id, resident_id, ErrorMessage.RESIDENT_NOT_FOUND
         )
-        changes = payload.model_dump(exclude_none=True)
+        # Only the phone may be blanked; a name or an ID card cannot be removed.
+        changes = {
+            key: value
+            for key, value in payload.model_dump(exclude_unset=True).items()
+            if value is not None or key == "phone"
+        }
         if changes:
             await self._residents.update_one({Field.ID: existing[Field.ID]}, {"$set": changes})
             existing.update(changes)
         return ResidentSchema.model_validate(serialize(existing))
 
     async def delete_resident(self, contract_id: str, resident_id: str) -> None:
+        contract_id = self._key(contract_id)
         existing = await self._own(
             self._residents, contract_id, resident_id, ErrorMessage.RESIDENT_NOT_FOUND
         )
@@ -151,6 +166,7 @@ class HouseholdService:
         return [VehicleSchema.model_validate(row) for row in rows], total
 
     async def add_vehicle(self, contract_id: str, payload: VehicleInput) -> VehicleSchema:
+        contract_id = self._key(contract_id)
         await self._contract_oid(contract_id)
         await self._check_owner(contract_id, payload.owner_resident_id)
         document: dict[str, Any] = {
@@ -168,6 +184,7 @@ class HouseholdService:
     async def update_vehicle(
         self, contract_id: str, vehicle_id: str, payload: VehicleUpdate
     ) -> VehicleSchema:
+        contract_id = self._key(contract_id)
         existing = await self._own(
             self._vehicles, contract_id, vehicle_id, ErrorMessage.VEHICLE_NOT_FOUND
         )
@@ -185,6 +202,7 @@ class HouseholdService:
         return VehicleSchema.model_validate(serialize(existing))
 
     async def delete_vehicle(self, contract_id: str, vehicle_id: str) -> None:
+        contract_id = self._key(contract_id)
         existing = await self._own(
             self._vehicles, contract_id, vehicle_id, ErrorMessage.VEHICLE_NOT_FOUND
         )

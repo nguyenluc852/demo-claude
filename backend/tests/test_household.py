@@ -212,3 +212,37 @@ def test_terminating_a_contract_keeps_its_residents_and_vehicles(
     assert _patch_contract(client, auth, contract_id, status="terminated").status_code == 200
     assert mongo_database[Collection.RESIDENTS].count_documents({}) == 1
     assert mongo_database[Collection.VEHICLES].count_documents({}) == 1
+
+
+# --- review fixes -------------------------------------------------------------
+
+
+def test_a_phone_can_be_cleared(client: TestClient, auth: dict[str, str]) -> None:
+    contract_id = _contract(client, auth, occupants=2)
+    resident_id = _add_resident(client, auth, contract_id).json()["data"]["id"]
+    cleared = client.patch(
+        _resident(contract_id, resident_id), json={"phone": None}, headers=auth
+    )
+    assert cleared.status_code == status.HTTP_200_OK
+    assert cleared.json()["data"]["phone"] is None
+    # An omitted field is left alone, a blank name is still refused.
+    kept = client.patch(_resident(contract_id, resident_id), json={"id_card": "999"}, headers=auth)
+    assert kept.json()["data"]["phone"] is None
+    assert kept.json()["data"]["full_name"] == RESIDENT["full_name"]
+
+
+def test_an_uppercase_contract_id_reaches_the_same_household(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    contract_id = _contract(client, auth, occupants=3)
+    shouty = contract_id.upper()
+    created = client.post(_residents(shouty), json=RESIDENT, headers=auth)
+    assert created.status_code == status.HTTP_201_CREATED
+    assert created.json()["data"]["contract_id"] == contract_id
+
+    listed = client.get(_residents(contract_id), headers=auth).json()
+    assert listed["meta"]["total"] == 1
+
+    url = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract_id)}"
+    assert client.delete(url, headers=auth).status_code == 204
+    assert mongo_database[Collection.RESIDENTS].count_documents({}) == 0
