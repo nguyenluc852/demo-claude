@@ -124,6 +124,38 @@ export interface ContractInput {
   note?: string | null
 }
 
+export interface Resident {
+  id: string
+  contract_id: string
+  full_name: string
+  id_card: string
+  phone: string | null
+  created_at: string
+}
+
+export interface ResidentInput {
+  full_name: string
+  id_card: string
+  phone?: string | null
+}
+
+export interface Vehicle {
+  id: string
+  contract_id: string
+  plate: string
+  /** null means the contract holder. */
+  owner_resident_id: string | null
+  created_at: string
+}
+
+export interface VehicleInput {
+  plate: string
+  owner_resident_id?: string | null
+}
+
+/** Whose household a request is about: staff pick a contract, a tenant has one. */
+export type HouseholdScope = { kind: 'staff'; contractId: string } | { kind: 'tenant' }
+
 export type ContractUpdate = Partial<Omit<ContractInput, 'room_id'>> & { status?: string }
 
 export interface MeterRow {

@@ -4,7 +4,8 @@ import { stagger } from '../../utils/style'
 
 /**
  * The four steps as the system really runs them — step four describes the
- * account and verification email that signing a contract genuinely creates.
+ * account and verification email that signing a contract genuinely creates, then
+ * the online residence registration that follows the signing.
  */
 const STEPS = [
   { title: STRINGS.home.step1Title, body: STRINGS.home.step1Body },

@@ -1,11 +1,17 @@
 """Builders for the documents most tests need before they can assert anything."""
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
 
 from app.core.constants import PaymentCycle, RoomType, Route
 from tests.conftest import API
+
+# A contract that must read as "active" has to end well beyond the 30-day
+# expiring window. A literal end date silently crosses that window as the
+# calendar moves, so derive it from today instead.
+LONG_TERM_END = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT00:00:00Z")
 
 
 def create_room(
@@ -37,7 +43,7 @@ def create_contract(
         "tenant_phone": "0912345678",
         "tenant_email": "tenant@example.com",
         "start_date": "2026-01-01T00:00:00Z",
-        "end_date": "2027-01-01T00:00:00Z",
+        "end_date": LONG_TERM_END,
         "deposit": 3_000_000,
         "payment_cycle": PaymentCycle.MONTHLY,
         "occupants": 2,

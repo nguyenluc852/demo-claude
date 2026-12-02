@@ -36,6 +36,10 @@ class Route:
     # Contracts
     CONTRACTS: Final = "/contracts"
     CONTRACT_DETAIL: Final = "/contracts/{contract_id}"
+    CONTRACT_RESIDENTS: Final = "/contracts/{contract_id}/residents"
+    CONTRACT_RESIDENT_DETAIL: Final = "/contracts/{contract_id}/residents/{resident_id}"
+    CONTRACT_VEHICLES: Final = "/contracts/{contract_id}/vehicles"
+    CONTRACT_VEHICLE_DETAIL: Final = "/contracts/{contract_id}/vehicles/{vehicle_id}"
 
     # Meter readings
     METERS: Final = "/meters"
@@ -68,6 +72,10 @@ class Route:
     # Tenant self-service portal
     TENANT_ME: Final = "/tenant/me"
     TENANT_INVOICES: Final = "/tenant/invoices"
+    TENANT_RESIDENTS: Final = "/tenant/residents"
+    TENANT_RESIDENT_DETAIL: Final = "/tenant/residents/{resident_id}"
+    TENANT_VEHICLES: Final = "/tenant/vehicles"
+    TENANT_VEHICLE_DETAIL: Final = "/tenant/vehicles/{vehicle_id}"
 
 
 class Tag:
@@ -96,6 +104,8 @@ class Collection:
     INVOICES: Final = "invoices"
     SERVICES: Final = "services"
     LEADS: Final = "leads"
+    RESIDENTS: Final = "residents"
+    VEHICLES: Final = "vehicles"
 
 
 class Field:
@@ -118,6 +128,10 @@ class Field:
     TOTAL: Final = "total"
     PAID_AMOUNT: Final = "paid_amount"
     DUE_DATE: Final = "due_date"
+    OCCUPANTS: Final = "occupants"
+    RESIDENT_COUNT: Final = "resident_count"
+    OWNER_RESIDENT_ID: Final = "owner_resident_id"
+    PLATE: Final = "plate"
 
 
 class UserRole:
@@ -242,6 +256,8 @@ class Limits:
     AREA_MAX: Final = 1000
     FLOOR_MIN: Final = 0
     FLOOR_MAX: Final = 100
+    PLATE_MIN: Final = 4
+    PLATE_MAX: Final = 15
 
 
 class Business:

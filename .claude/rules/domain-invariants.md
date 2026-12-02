@@ -29,6 +29,18 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   hành: lưu lại chỉ số sẽ tính lại chính nó, nên hiện ra là báo cho khách một con số
   còn được phép đổi. `InvoiceStatus.TENANT_VISIBLE` chốt danh sách trạng thái được
   phép; thêm trạng thái mới thì phải quyết định nó có nằm trong đó không.
+- **Người ở cùng và xe máy bị chặn bởi `occupants`.** Người đứng tên chiếm một chỗ, nên một
+  hợp đồng có `occupants − 1` chỗ cho người ở cùng. Giữ hạn mức bằng bộ đếm
+  `resident_count` trên hợp đồng, tăng bằng một lệnh cập nhật có điều kiện trước khi chèn
+  (không có transaction) — đừng đổi thành đếm rồi chèn. Hạ `occupants` thấp hơn số người đã
+  khai bị từ chối trong cùng lệnh ghi. **Tiền vẫn tính theo con số `occupants`**, không theo
+  độ dài danh sách. Chỉ nhân viên đổi `occupants`.
+- **Khách thuê sửa được người và xe của chính hợp đồng mình, và có hiệu lực ngay (không có bước duyệt).** Hợp
+  đồng lấy từ `user.contract_id`, không bao giờ từ request. Hợp đồng đã chấm dứt thì khách
+  chỉ xem; nhân viên vẫn sửa được. Biển số duy nhất toàn nhà (chuẩn hóa chữ hoa, bỏ khoảng
+  trắng, `.` và `-`) nên biển của hợp đồng đã chấm dứt vẫn chiếm chỗ cho tới khi nhân viên xóa
+  xe. Xóa hợp đồng xóa người và xe trước; chấm dứt thì giữ lại. Chủ xe là một người ở cùng,
+  hoặc `null` nghĩa là người đứng tên; người đang đứng tên một xe không xóa được.
 - **Trạng thái hợp đồng được suy ra theo thời gian lúc đọc** (`derive_status`), không
   lưu sẵn, nên "sắp hết hạn trong 30 ngày" luôn đúng tại thời điểm xem.
 

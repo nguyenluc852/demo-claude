@@ -64,6 +64,10 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase[dict[str, Any]]) -> None:
     await db[Collection.INVOICES].create_index(Field.STATUS)
     await db[Collection.INVOICES].create_index(Field.CONTRACT_ID)
 
+    await db[Collection.RESIDENTS].create_index(Field.CONTRACT_ID)
+    await db[Collection.VEHICLES].create_index(Field.CONTRACT_ID)
+    await db[Collection.VEHICLES].create_index(Field.PLATE, unique=True)
+
     await db[Collection.SERVICES].create_index(Field.CODE, unique=True)
 
     await db[Collection.LEADS].create_index(Field.CREATED_AT)

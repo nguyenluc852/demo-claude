@@ -8,7 +8,8 @@ Hệ thống quản lý nhà trọ, xây theo SRS trong
 `Yeu_Cau_Phan_Mem_Quan_Ly_Phong_Tro_V2.md`. Một lần deploy phục vụ hai nhóm người
 dùng: trang chủ công khai để quảng cáo phòng và nhận liên hệ, và một CMS để chủ trọ
 quản lý phòng, hợp đồng, chỉ số điện nước hằng tháng, và hóa đơn. Khách thuê có cổng
-thông tin riêng, chỉ đọc, gồm hai màn: `/tenant` trả lời "tôi đang dùng bao nhiêu, còn
+thông tin riêng, gồm hai màn (chỉ riêng phần người ở cùng và xe máy là ghi được, xem rule
+`domain-invariants`; mọi thứ còn lại chỉ đọc): `/tenant` trả lời "tôi đang dùng bao nhiêu, còn
 nợ bao nhiêu" (công nợ, biểu đồ mức sử dụng, lịch sử hóa đơn), và `/tenant/profile`
 giữ phần tra cứu (thông tin cá nhân, hợp đồng, phòng).
 

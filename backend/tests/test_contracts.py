@@ -7,7 +7,7 @@ from app.core.constants import Collection, ContractStatus, Field, RoomStatus, Ro
 from app.core.messages import EmailTemplate, ErrorCode
 from app.services import auth as auth_service_module
 from tests.conftest import API
-from tests.factories import create_contract, create_room
+from tests.factories import LONG_TERM_END, create_contract, create_room
 
 
 def _room_status(client: TestClient, auth: dict[str, str], room_id: str) -> str:
@@ -52,7 +52,7 @@ def test_one_room_cannot_hold_two_live_contracts(
             "tenant_phone": "0900000000",
             "tenant_email": "second@example.com",
             "start_date": "2026-02-01T00:00:00Z",
-            "end_date": "2027-02-01T00:00:00Z",
+            "end_date": LONG_TERM_END,
             "deposit": 1_000_000,
         },
         headers=auth,
@@ -226,7 +226,7 @@ def test_a_broken_mailer_does_not_swallow_the_occupied_room_conflict(
             "tenant_phone": "0944444444",
             "tenant_email": "fourth@example.com",
             "start_date": "2026-02-01T00:00:00Z",
-            "end_date": "2027-02-01T00:00:00Z",
+            "end_date": LONG_TERM_END,
             "deposit": 0,
         },
         headers=auth,

@@ -1665,7 +1665,46 @@ tbody tr:hover {
   scroll-margin-top: 5rem;
 }
 
+/* --- Zalo shortcut ----------------------------------------------------- */
+
+/* The fixed button sits over the end of the page; give the footer enough floor
+   that its last line can scroll clear of it. */
+.site-has-floating .site-footer {
+  padding-bottom: calc(var(--space-5) + 4rem + env(safe-area-inset-bottom, 0px));
+}
+
+.zalo-fab {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--orange-600);
+  color: var(--slate-900);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zalo-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .zalo-fab {
+    transition: none;
+  }
+
+  .zalo-fab:hover {
+    transform: none;
+  }
+
   .reveal,
   [data-inview='false'] .reveal {
     opacity: 1;

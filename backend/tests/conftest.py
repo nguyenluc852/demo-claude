@@ -37,6 +37,8 @@ _MANAGED_COLLECTIONS = (
     Collection.METER_READINGS,
     Collection.INVOICES,
     Collection.LEADS,
+    Collection.RESIDENTS,
+    Collection.VEHICLES,
 )
 
 
