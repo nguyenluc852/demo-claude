@@ -7,6 +7,7 @@ from app.api.v1 import (
     contracts,
     dashboard,
     health,
+    household,
     invoices,
     items,
     leads,
@@ -29,6 +30,8 @@ api_router.include_router(tenant.router)
 api_router.include_router(users.router)
 api_router.include_router(rooms.router)
 api_router.include_router(contracts.router)
+api_router.include_router(household.staff_router)
+api_router.include_router(household.tenant_router)
 api_router.include_router(meters.router)
 api_router.include_router(invoices.router)
 api_router.include_router(services.router)

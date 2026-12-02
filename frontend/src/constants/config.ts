@@ -21,6 +21,7 @@ export const SLICE = {
   dashboard: 'dashboard',
   publicSite: 'publicSite',
   tenant: 'tenant',
+  household: 'household',
 } as const
 
 /** Async thunk request states. */

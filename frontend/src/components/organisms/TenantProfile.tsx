@@ -14,6 +14,7 @@ import {
 } from '../../utils/labels'
 import { Spinner, Text } from '../atoms'
 import { Notice, StatCard, StatusBadge } from '../molecules'
+import { HouseholdPanel } from './HouseholdPanel'
 
 /** Everything about who the tenant is and what they signed — the reference
  *  screen, kept off the overview so the overview can stay about usage. */
@@ -66,6 +67,17 @@ export function TenantProfile() {
             </Text>
           </p>
         ) : null}
+      </section>
+
+      <section className="stack">
+        <div className="section-head">
+          <h2>{STRINGS.household.heading}</h2>
+        </div>
+        <HouseholdPanel
+          scope={{ kind: 'tenant' }}
+          contractStatus={contract.status}
+          occupants={contract.occupants}
+        />
       </section>
 
       <section className="card">

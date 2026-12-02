@@ -8,6 +8,7 @@ import { SLICE } from '../constants'
 import authReducer from '../store/slices/authSlice'
 import contractsReducer from '../store/slices/contractsSlice'
 import dashboardReducer from '../store/slices/dashboardSlice'
+import householdReducer from '../store/slices/householdSlice'
 import healthReducer from '../store/slices/healthSlice'
 import invoicesReducer from '../store/slices/invoicesSlice'
 import leadsReducer from '../store/slices/leadsSlice'
@@ -34,6 +35,7 @@ export function makeStore() {
       [SLICE.dashboard]: dashboardReducer,
       [SLICE.publicSite]: publicReducer,
       [SLICE.tenant]: tenantReducer,
+      [SLICE.household]: householdReducer,
     },
   })
 }

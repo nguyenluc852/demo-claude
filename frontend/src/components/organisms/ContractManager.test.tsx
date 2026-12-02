@@ -166,4 +166,16 @@ describe('ContractManager verification resend', () => {
     release()
     await screen.findByText(STRINGS.contract.verificationResent)
   })
+
+  it('opens the people and bikes of that contract from its row', async () => {
+    await renderManager([unverified, verified])
+
+    await userEvent.click(
+      row(unverified).getByRole('button', { name: STRINGS.household.manage }),
+    )
+
+    expect(
+      await screen.findByText(`${STRINGS.household.heading} · ${unverified.room_number}`),
+    ).toBeInTheDocument()
+  })
 })
