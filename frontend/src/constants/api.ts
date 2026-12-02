@@ -18,6 +18,12 @@ export const API_ROUTES = {
 
   contracts: '/contracts',
   contractDetail: (id: string) => `/contracts/${id}`,
+  contractResidents: (id: string) => `/contracts/${id}/residents`,
+  contractResidentDetail: (id: string, residentId: string) =>
+    `/contracts/${id}/residents/${residentId}`,
+  contractVehicles: (id: string) => `/contracts/${id}/vehicles`,
+  contractVehicleDetail: (id: string, vehicleId: string) =>
+    `/contracts/${id}/vehicles/${vehicleId}`,
 
   meters: '/meters',
   meterDetail: (roomId: string) => `/meters/${roomId}`,
@@ -42,6 +48,10 @@ export const API_ROUTES = {
 
   tenantMe: '/tenant/me',
   tenantInvoices: '/tenant/invoices',
+  tenantResidents: '/tenant/residents',
+  tenantResidentDetail: (id: string) => `/tenant/residents/${id}`,
+  tenantVehicles: '/tenant/vehicles',
+  tenantVehicleDetail: (id: string) => `/tenant/vehicles/${id}`,
 } as const
 
 export const HTTP_METHOD = {

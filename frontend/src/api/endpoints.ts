@@ -4,6 +4,11 @@ import type {
   ApiMessage,
   Contract,
   ContractInput,
+  HouseholdScope,
+  Resident,
+  ResidentInput,
+  Vehicle,
+  VehicleInput,
   ContractUpdate,
   DashboardSummary,
   Health,
@@ -92,6 +97,61 @@ export const contractsApi = {
   update: (id: string, payload: ContractUpdate) =>
     apiClient.patch<DataResponse<Contract>>(API_ROUTES.contractDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.contractDetail(id)),
+}
+
+export const householdApi = {
+  listResidents: (scope: HouseholdScope) =>
+    apiClient.get<PageResponse<Resident>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractResidents(scope.contractId)
+        : API_ROUTES.tenantResidents,
+    ),
+  addResident: (scope: HouseholdScope, payload: ResidentInput) =>
+    apiClient.post<DataResponse<Resident>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractResidents(scope.contractId)
+        : API_ROUTES.tenantResidents,
+      payload,
+    ),
+  updateResident: (scope: HouseholdScope, id: string, payload: Partial<ResidentInput>) =>
+    apiClient.patch<DataResponse<Resident>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractResidentDetail(scope.contractId, id)
+        : API_ROUTES.tenantResidentDetail(id),
+      payload,
+    ),
+  removeResident: (scope: HouseholdScope, id: string) =>
+    apiClient.delete<void>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractResidentDetail(scope.contractId, id)
+        : API_ROUTES.tenantResidentDetail(id),
+    ),
+  listVehicles: (scope: HouseholdScope) =>
+    apiClient.get<PageResponse<Vehicle>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractVehicles(scope.contractId)
+        : API_ROUTES.tenantVehicles,
+    ),
+  addVehicle: (scope: HouseholdScope, payload: VehicleInput) =>
+    apiClient.post<DataResponse<Vehicle>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractVehicles(scope.contractId)
+        : API_ROUTES.tenantVehicles,
+      payload,
+    ),
+  updateVehicle: (scope: HouseholdScope, id: string, payload: Partial<VehicleInput>) =>
+    apiClient.patch<DataResponse<Vehicle>>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractVehicleDetail(scope.contractId, id)
+        : API_ROUTES.tenantVehicleDetail(id),
+      payload,
+    ),
+  removeVehicle: (scope: HouseholdScope, id: string) =>
+    apiClient.delete<void>(
+      scope.kind === 'staff'
+        ? API_ROUTES.contractVehicleDetail(scope.contractId, id)
+        : API_ROUTES.tenantVehicleDetail(id),
+    ),
 }
 
 export const metersApi = {

@@ -4,6 +4,7 @@ import { SLICE } from '../constants'
 import authReducer from './slices/authSlice'
 import contractsReducer from './slices/contractsSlice'
 import dashboardReducer from './slices/dashboardSlice'
+import householdReducer from './slices/householdSlice'
 import healthReducer from './slices/healthSlice'
 import invoicesReducer from './slices/invoicesSlice'
 import leadsReducer from './slices/leadsSlice'
@@ -28,6 +29,7 @@ export const store = configureStore({
     [SLICE.dashboard]: dashboardReducer,
     [SLICE.publicSite]: publicReducer,
     [SLICE.tenant]: tenantReducer,
+    [SLICE.household]: householdReducer,
   },
 })
 
