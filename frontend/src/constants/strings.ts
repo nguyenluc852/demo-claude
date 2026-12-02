@@ -109,7 +109,7 @@ export const STRINGS = {
       'Hợp đồng ghi rõ ngày bắt đầu, tiền cọc, kỳ thanh toán và đơn giá điện nước đang áp dụng.',
     step4Title: 'Nhận tài khoản, làm tạm trú online',
     step4Body:
-      'Ngay khi ký, hệ thống gửi email xác thực kèm tài khoản riêng. Đăng nhập là xem lại được mọi kỳ hoá đơn đã chốt. Thủ tục tạm trú, tạm vắng sau khi ký cũng làm online.',
+      'Ngay khi ký, hệ thống gửi email xác thực kèm tài khoản riêng. Đăng nhập là xem lại được mọi kỳ hoá đơn đã chốt. Thủ tục tạm trú, tạm vắng cũng sẽ được thực hiện online ngay sau khi ký hợp đồng.',
     faqHeading: 'Hỏi nhanh, đáp thẳng',
     faqBody: 'Những câu khách hay hỏi nhất khi gọi tới.',
     faq1Q: 'Tiền điện nước tính thế nào?',
