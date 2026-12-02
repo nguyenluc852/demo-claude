@@ -258,7 +258,7 @@ class Business:
     PERIOD_FORMAT: Final = "%Y-%m"
 
 
-class Resend:
+class Brevo:
     """The mail provider's HTTP API.
 
     Mail leaves over HTTPS rather than SMTP because the hosting plan blocks
@@ -266,18 +266,20 @@ class Resend:
     that, but port 443 is never blocked.
     """
 
-    API_URL: Final = "https://api.resend.com/emails"
+    API_URL: Final = "https://api.brevo.com/v3/smtp/email"
     TIMEOUT_SECONDS: Final = 15.0
     # Payload keys the API defines; structural, like the Mongo field names.
-    FIELD_FROM: Final = "from"
+    FIELD_SENDER: Final = "sender"
+    FIELD_EMAIL: Final = "email"
     FIELD_TO: Final = "to"
     FIELD_SUBJECT: Final = "subject"
-    FIELD_HTML: Final = "html"
+    FIELD_HTML: Final = "htmlContent"
 
 
 class Header:
     REQUEST_ID: Final = "X-Request-ID"
     AUTHORIZATION: Final = "Authorization"
+    API_KEY: Final = "api-key"
     CRON_SECRET: Final = "X-Cron-Secret"
     CONTENT_DISPOSITION: Final = "Content-Disposition"
     ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"' 

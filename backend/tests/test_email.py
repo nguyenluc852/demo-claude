@@ -13,7 +13,7 @@ import pytest
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.config import settings
-from app.core.constants import AuthScheme, Header, Resend
+from app.core.constants import Brevo, Header
 from app.services.email import send_email
 
 TO = "tenant@example.com"
@@ -27,10 +27,10 @@ FROM = "no-reply@pytest.invalid"
 @pytest.fixture
 def api_key() -> Iterator[None]:
     """Turn the mailer on for one test, then put the suite back in log mode."""
-    settings.resend_api_key = API_KEY
+    settings.brevo_api_key = API_KEY
     settings.email_from = FROM
     yield
-    settings.resend_api_key = ""
+    settings.brevo_api_key = ""
     settings.email_from = ""
 
 
@@ -57,7 +57,7 @@ async def test_no_api_key_logs_instead_of_sending(monkeypatch: Any) -> None:
 
 async def test_a_key_without_a_sender_address_does_not_send(monkeypatch: Any) -> None:
     """Half-configured is not configured: the provider would reject every message."""
-    settings.resend_api_key = API_KEY
+    settings.brevo_api_key = API_KEY
     # A developer's own .env may carry EMAIL_FROM; this case is about its absence.
     settings.email_from = ""
     try:
@@ -68,32 +68,32 @@ async def test_a_key_without_a_sender_address_does_not_send(monkeypatch: Any) ->
         monkeypatch.setattr(httpx.AsyncClient, "__init__", explode)
         await send_email(TO, SUBJECT, BODY)
     finally:
-        settings.resend_api_key = ""
+        settings.brevo_api_key = ""
 
 
-async def test_sends_the_message_with_a_bearer_key(monkeypatch: Any, api_key: None) -> None:
+async def test_sends_the_message_with_an_api_key(monkeypatch: Any, api_key: None) -> None:
     seen: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["url"] = str(request.url)
-        seen["auth"] = request.headers[Header.AUTHORIZATION]
+        seen["key"] = request.headers[Header.API_KEY]
         seen["json"] = json.loads(request.content)
         return httpx.Response(200, json={"id": "msg_1"})
 
     monkeypatch.setattr(httpx.AsyncClient, "__init__", _transport(handler))
     await send_email(TO, SUBJECT, BODY)
 
-    assert seen["url"] == Resend.API_URL
-    assert seen["auth"] == f"{AuthScheme.BEARER} {API_KEY}"
-    assert seen["json"][Resend.FIELD_TO] == [TO]
-    assert seen["json"][Resend.FIELD_SUBJECT] == SUBJECT
-    assert seen["json"][Resend.FIELD_HTML] == BODY
-    assert seen["json"][Resend.FIELD_FROM] == settings.email_from
+    assert seen["url"] == Brevo.API_URL
+    assert seen["key"] == API_KEY
+    assert seen["json"][Brevo.FIELD_TO] == [{Brevo.FIELD_EMAIL: TO}]
+    assert seen["json"][Brevo.FIELD_SUBJECT] == SUBJECT
+    assert seen["json"][Brevo.FIELD_HTML] == BODY
+    assert seen["json"][Brevo.FIELD_SENDER] == {Brevo.FIELD_EMAIL: settings.email_from}
 
 
 async def test_rejected_message_raises_delivery_error(monkeypatch: Any, api_key: None) -> None:
     def handler(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(422, json={"message": "domain not verified"})
+        return httpx.Response(422, json={"message": "sender not verified"})
 
     monkeypatch.setattr(httpx.AsyncClient, "__init__", _transport(handler))
     with pytest.raises(EmailDeliveryError):
