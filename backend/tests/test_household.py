@@ -158,3 +158,57 @@ def test_lists_are_paginated_with_meta(client: TestClient, auth: dict[str, str])
     body = client.get(f"{_residents(contract_id)}?page=1&size=2", headers=auth).json()
     assert len(body["data"]) == 2
     assert body["meta"]["total"] == 3
+
+
+# --- rules that live on the contract itself ---------------------------------
+
+
+def _patch_contract(client: TestClient, auth: dict[str, str], contract_id: str, **body: Any) -> Any:
+    url = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract_id)}"
+    return client.patch(url, json=body, headers=auth)
+
+
+def test_lowering_occupants_below_the_residents_is_rejected(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    contract_id = _contract(client, auth, occupants=3)
+    _add_resident(client, auth, contract_id)
+    _add_resident(client, auth, contract_id)
+
+    refused = _patch_contract(client, auth, contract_id, occupants=2)
+    assert refused.status_code == status.HTTP_400_BAD_REQUEST
+    assert refused.json()["error"]["message"] == ErrorMessage.OCCUPANTS_BELOW_RESIDENTS
+
+
+def test_lowering_occupants_to_exactly_fit_is_allowed(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    contract_id = _contract(client, auth, occupants=3)
+    _add_resident(client, auth, contract_id)
+    _add_resident(client, auth, contract_id)
+    assert _patch_contract(client, auth, contract_id, occupants=3).status_code == 200
+
+
+def test_deleting_a_contract_removes_its_residents_and_vehicles(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    contract_id = _contract(client, auth, occupants=2)
+    _add_resident(client, auth, contract_id)
+    client.post(_vehicles(contract_id), json={"plate": PLATE}, headers=auth)
+
+    url = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract_id)}"
+    assert client.delete(url, headers=auth).status_code == 204
+    assert mongo_database[Collection.RESIDENTS].count_documents({}) == 0
+    assert mongo_database[Collection.VEHICLES].count_documents({}) == 0
+
+
+def test_terminating_a_contract_keeps_its_residents_and_vehicles(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    contract_id = _contract(client, auth, occupants=2)
+    _add_resident(client, auth, contract_id)
+    client.post(_vehicles(contract_id), json={"plate": PLATE}, headers=auth)
+
+    assert _patch_contract(client, auth, contract_id, status="terminated").status_code == 200
+    assert mongo_database[Collection.RESIDENTS].count_documents({}) == 1
+    assert mongo_database[Collection.VEHICLES].count_documents({}) == 1

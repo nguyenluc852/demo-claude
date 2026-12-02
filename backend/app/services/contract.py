@@ -11,12 +11,13 @@ from typing import Any
 from bson import ObjectId
 
 from app.common.documents import serialize, to_object_id
-from app.common.exceptions import ConflictError, EmailDeliveryError, NotFoundError
+from app.common.exceptions import BadRequestError, ConflictError, EmailDeliveryError, NotFoundError
 from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
 from app.services.auth import send_verification_email
+from app.services.household import household_service
 from app.services.room import room_service
 from app.services.user import user_service
 
@@ -140,9 +141,20 @@ class ContractService:
             changes["tenant_email"] = str(new_email).lower()
 
         if changes:
-            await self._collection.update_one(
-                {Field.ID: existing[Field.ID]}, {"$set": changes}
-            )
+            guard: dict[str, Any] = {Field.ID: existing[Field.ID]}
+            if Field.OCCUPANTS in changes:
+                # The holder takes one place: never fewer places than people already
+                # listed. Checked in the same write that changes `occupants`, so a
+                # resident added a moment earlier cannot slip past it.
+                guard["$expr"] = {
+                    "$lte": [
+                        {"$ifNull": [f"${Field.RESIDENT_COUNT}", 0]},
+                        changes[Field.OCCUPANTS] - 1,
+                    ]
+                }
+            updated = await self._collection.update_one(guard, {"$set": changes})
+            if updated.matched_count == 0:
+                raise BadRequestError(ErrorMessage.OCCUPANTS_BELOW_RESIDENTS)
 
         # A changed address is unproven until the new owner clicks the link.
         if new_email and str(new_email).lower() != str(existing["tenant_email"]).lower():
@@ -162,6 +174,7 @@ class ContractService:
 
     async def delete(self, contract_id: str) -> None:
         existing = await self.get_document(contract_id)
+        await household_service.delete_for_contract(str(existing[Field.ID]))
         await self._collection.delete_one({Field.ID: existing[Field.ID]})
         # The room must not stay marked occupied by a contract that no longer exists.
         await room_service.set_status(
