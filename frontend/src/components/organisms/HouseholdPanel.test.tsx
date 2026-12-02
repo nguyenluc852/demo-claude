@@ -65,15 +65,42 @@ function stubApi(
   return calls
 }
 
+const HOLDER_NAME = 'Vu Minh Duc'
+
 function renderPanel(scope: HouseholdScope, status: string, occupants: number) {
   return renderWithStore(
-    <HouseholdPanel scope={scope} contractStatus={status} occupants={occupants} />,
+    <HouseholdPanel
+      scope={scope}
+      contractStatus={status}
+      occupants={occupants}
+      holderName={HOLDER_NAME}
+    />,
   )
 }
 
 const addResidentButton = () => screen.queryByRole('button', { name: STRINGS.household.addResident })
 
 describe('HouseholdPanel', () => {
+  it('drops owners who already have a bike from the select', async () => {
+    const bike: Vehicle = {
+      id: 'v1',
+      contract_id: 'c1',
+      plate: '59A1-12345',
+      owner_resident_id: null,
+      created_at: '2026-01-01T00:00:00',
+    }
+    stubApi([resident('1', 'Tran B')], [bike])
+    renderPanel(staff, CONTRACT_STATUS.active, 3)
+    expect(await screen.findByRole('option', { name: 'Tran B' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: HOLDER_NAME })).toBeNull()
+  })
+
+  it('offers the holder by real name in the vehicle owner select', async () => {
+    stubApi([])
+    renderPanel(staff, CONTRACT_STATUS.active, 3)
+    expect(await screen.findByRole('option', { name: HOLDER_NAME })).toBeInTheDocument()
+  })
+
   it('shows how many places are left, holder included in the count', async () => {
     stubApi([resident('1', 'Tran B')])
     renderPanel(staff, CONTRACT_STATUS.active, 3) // holder + 2 more, one taken

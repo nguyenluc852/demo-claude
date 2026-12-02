@@ -273,6 +273,7 @@ export function ContractManager() {
             scope={{ kind: 'staff', contractId: householdFor.id }}
             contractStatus={householdFor.status}
             occupants={householdFor.occupants}
+            holderName={householdFor.tenant_name}
           />
         </Modal>
       ) : null}
