@@ -11,7 +11,13 @@ from typing import Any
 from bson import ObjectId
 
 from app.common.documents import serialize, to_object_id
-from app.common.exceptions import BadRequestError, ConflictError, EmailDeliveryError, NotFoundError
+from app.common.exceptions import (
+    BadRequestError,
+    ConflictError,
+    EmailDeliveryError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
@@ -97,6 +103,13 @@ class ContractService:
         if document is None:
             raise NotFoundError(ErrorMessage.CONTRACT_NOT_FOUND)
         return document
+
+    async def require_live(self, contract_id: str) -> None:
+        """Tenants may only edit while the lease runs; an ended one is read-only."""
+        document = await self.get_document(contract_id)
+        status = derive_status(str(document[Field.STATUS]), document["end_date"])
+        if status not in _LIVE_STATUSES:
+            raise ForbiddenError(ErrorMessage.CONTRACT_NOT_EDITABLE)
 
     async def active_for_room(self, room_id: str) -> dict[str, Any] | None:
         document: dict[str, Any] | None = await self._collection.find_one(

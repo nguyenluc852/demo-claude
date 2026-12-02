@@ -72,6 +72,10 @@ class Route:
     # Tenant self-service portal
     TENANT_ME: Final = "/tenant/me"
     TENANT_INVOICES: Final = "/tenant/invoices"
+    TENANT_RESIDENTS: Final = "/tenant/residents"
+    TENANT_RESIDENT_DETAIL: Final = "/tenant/residents/{resident_id}"
+    TENANT_VEHICLES: Final = "/tenant/vehicles"
+    TENANT_VEHICLE_DETAIL: Final = "/tenant/vehicles/{vehicle_id}"
 
 
 class Tag:
