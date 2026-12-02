@@ -169,7 +169,8 @@ export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPa
         )}
 
         {readOnly ? null : (
-          <form className="field-row" onSubmit={submitResident}>
+          <form className="household-form" onSubmit={submitResident}>
+            <div className="field-row">
             <FormField
               label={STRINGS.household.fullNameLabel}
               name="resident_full_name"
@@ -196,7 +197,8 @@ export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPa
                 setResidentForm((current) => ({ ...current, phone: event.target.value }))
               }
             />
-            <div className="row-actions">
+            </div>
+            <div className="household-actions">
               <Button
                 type="submit"
                 variant="accent"
@@ -287,7 +289,8 @@ export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPa
         )}
 
         {readOnly ? null : (
-          <form className="field-row" onSubmit={submitVehicle}>
+          <form className="household-form" onSubmit={submitVehicle}>
+            <div className="field-row">
             <FormField
               label={STRINGS.household.plateLabel}
               name="vehicle_plate"
@@ -304,7 +307,8 @@ export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPa
               options={ownerOptions}
               onChange={(value) => setVehicleForm((current) => ({ ...current, owner: value }))}
             />
-            <div className="row-actions">
+            </div>
+            <div className="household-actions">
               <Button
                 type="submit"
                 variant="accent"
