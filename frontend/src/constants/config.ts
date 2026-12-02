@@ -138,6 +138,13 @@ export const ROUTE_PATH = {
 export const LOCALE = 'vi-VN' as const
 export const CURRENCY = 'VND' as const
 
+/**
+ * Advisor's Zalo, in international form without the leading 0 or '+': Zalo's
+ * link takes the number exactly like this.
+ */
+export const ZALO_PHONE = '818099855881' as const
+export const ZALO_URL = `https://zalo.me/${ZALO_PHONE}` as const
+
 export const CONTACT_FORM_ANCHOR = 'contact-form' as const
 export const ROOMS_ANCHOR = 'rooms' as const
 export const AMENITIES_ANCHOR = 'amenities' as const

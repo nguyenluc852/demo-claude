@@ -11,6 +11,7 @@ import {
   SiteFooter,
   SiteHeader,
 } from '../components/organisms'
+import { ZaloButton } from '../components/molecules'
 import { SiteLayout } from '../components/templates'
 import type { PublicRoom } from '../types/models'
 
@@ -19,7 +20,7 @@ export function HomePage() {
   const [bookingRoom, setBookingRoom] = useState<PublicRoom | null>(null)
 
   return (
-    <SiteLayout header={<SiteHeader />} footer={<SiteFooter />}>
+    <SiteLayout header={<SiteHeader />} footer={<SiteFooter />} floating={<ZaloButton />}>
       <HomeHero />
       <PropertyBand />
       <AmenitiesSection />
