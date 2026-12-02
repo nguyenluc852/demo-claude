@@ -1,6 +1,6 @@
 """Outbound mail: the HTML invoice and the tenant verification link.
 
-Delivery goes through the Resend HTTP API. With no API key configured the
+Delivery goes through the Brevo HTTP API. With no API key configured the
 mailer logs the message instead of sending it, so a dev machine needs no mail
 account to exercise the flows that trigger email.
 """
@@ -11,7 +11,7 @@ import httpx
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.config import settings
-from app.core.constants import AuthScheme, Header, Resend, ServiceCode
+from app.core.constants import Brevo, Header, ServiceCode
 from app.core.messages import EmailTemplate
 from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
 
@@ -75,7 +75,7 @@ async def send_email(to: str, subject: str, html_body: str) -> None:
     """Deliver one message, or log it when no mail credential is configured."""
     if not settings.email_enabled:
         # Name the missing half. Guessing which one is unset costs a deploy cycle.
-        missing = "RESEND_API_KEY" if not settings.resend_api_key else "EMAIL_FROM"
+        missing = "BREVO_API_KEY" if not settings.brevo_api_key else "EMAIL_FROM"
         logger.info(
             "Email disabled (%s not set) — message to %s not sent. Subject: %s",
             missing,
@@ -86,16 +86,16 @@ async def send_email(to: str, subject: str, html_body: str) -> None:
         return
 
     payload = {
-        Resend.FIELD_FROM: settings.email_from,
-        Resend.FIELD_TO: [to],
-        Resend.FIELD_SUBJECT: subject,
-        Resend.FIELD_HTML: html_body,
+        Brevo.FIELD_SENDER: {Brevo.FIELD_EMAIL: settings.email_from},
+        Brevo.FIELD_TO: [{Brevo.FIELD_EMAIL: to}],
+        Brevo.FIELD_SUBJECT: subject,
+        Brevo.FIELD_HTML: html_body,
     }
-    headers = {Header.AUTHORIZATION: f"{AuthScheme.BEARER} {settings.resend_api_key}"}
+    headers = {Header.API_KEY: settings.brevo_api_key}
 
     try:
-        async with httpx.AsyncClient(timeout=Resend.TIMEOUT_SECONDS) as client:
-            response = await client.post(Resend.API_URL, json=payload, headers=headers)
+        async with httpx.AsyncClient(timeout=Brevo.TIMEOUT_SECONDS) as client:
+            response = await client.post(Brevo.API_URL, json=payload, headers=headers)
     except httpx.HTTPError as exc:
         # Network-level failure. The key lives in a header, so nothing secret
         # reaches the log here.

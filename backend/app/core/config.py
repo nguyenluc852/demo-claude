@@ -21,15 +21,16 @@ class Settings(BaseSettings):
 
     public_base_url: str = "http://localhost:5173"
 
-    # Mail goes out over the Resend HTTP API. Either value missing means the
+    # Mail goes out over the Brevo HTTP API. Either value missing means the
     # mailer logs the message instead of sending it, so a dev machine needs no
     # credential.
     #
     # email_from has no default on purpose. A plausible-looking one
     # ("no-reply@motel.local") is worse than none: the provider accepts the
-    # request, then rejects every message because the domain is not verified,
-    # and the deployment looks configured while nothing is delivered.
-    resend_api_key: str = ""
+    # request, then rejects every message because the sender is not verified,
+    # and the deployment looks configured while nothing is delivered. It must be
+    # a sender verified in Brevo.
+    brevo_api_key: str = ""
     email_from: str = ""
 
     invoice_cron_day: int = 5
@@ -53,7 +54,7 @@ class Settings(BaseSettings):
     @property
     def email_enabled(self) -> bool:
         """Both halves are required: a key with no sender address cannot deliver."""
-        return bool(self.resend_api_key and self.email_from)
+        return bool(self.brevo_api_key and self.email_from)
 
     @property
     def payment_due_days(self) -> int:

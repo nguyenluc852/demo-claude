@@ -17,7 +17,7 @@ settings.mongodb_db = f"{settings.mongodb_db}_test"
 # email, so a developer with a real mail credential in .env would have the suite
 # mail strangers from their own account on every run. Clearing the key makes
 # services/email.py log the message instead — the flows still run end to end.
-settings.resend_api_key = ""
+settings.brevo_api_key = ""
 
 from app.main import app  # noqa: E402  (import order is deliberate, see above)
 from app.services.item import item_service  # noqa: E402
