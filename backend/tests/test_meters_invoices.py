@@ -2,6 +2,7 @@
 
 from fastapi.testclient import TestClient
 
+from app.common.periods import current_period
 from app.core.constants import InvoiceStatus, MeterFilter, QueryParam, Route, ServiceCode
 from app.core.messages import ErrorCode
 from tests.conftest import API
@@ -114,7 +115,7 @@ def test_tabs_filter_the_grid(client: TestClient, auth: dict[str, str]) -> None:
     )
     assert len(missing.json()["data"]) == 1
 
-    save_reading(client, auth, room_id, PERIOD, 150, 12)
+    save_reading(client, auth, room_id, current_period(), 150, 12)
     complete = client.get(
         f"{API}{Route.METERS}?{QueryParam.FILTER}={MeterFilter.COMPLETE}", headers=auth
     )
