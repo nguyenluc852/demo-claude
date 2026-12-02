@@ -30,6 +30,7 @@ import {
   StatusBadge,
   TextareaField,
 } from '../molecules'
+import { HouseholdPanel } from './HouseholdPanel'
 
 const TODAY = () => new Date().toISOString().slice(0, 10)
 
@@ -79,6 +80,8 @@ export function ContractManager() {
   const [editing, setEditing] = useState<Contract | null>(null)
   const [form, setForm] = useState<ContractInput>(EMPTY_FORM)
   const [statusValue, setStatusValue] = useState('')
+  /** The contract whose people and bikes are open in the second dialog. */
+  const [householdFor, setHouseholdFor] = useState<Contract | null>(null)
 
   useEffect(() => {
     void dispatch(fetchContracts())
@@ -233,6 +236,9 @@ export function ContractManager() {
                   </td>
                   <td>
                     <div className="row-actions">
+                      <Button size="sm" variant="ghost" onClick={() => setHouseholdFor(contract)}>
+                        {STRINGS.household.manage}
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
                         {STRINGS.common.edit}
                       </Button>
@@ -252,6 +258,24 @@ export function ContractManager() {
           </table>
         </div>
       )}
+
+      {householdFor ? (
+        <Modal
+          title={`${STRINGS.household.heading} · ${householdFor.room_number ?? ''}`}
+          onClose={() => setHouseholdFor(null)}
+          footer={
+            <Button variant="secondary" onClick={() => setHouseholdFor(null)}>
+              {STRINGS.common.close}
+            </Button>
+          }
+        >
+          <HouseholdPanel
+            scope={{ kind: 'staff', contractId: householdFor.id }}
+            contractStatus={householdFor.status}
+            occupants={householdFor.occupants}
+          />
+        </Modal>
+      ) : null}
 
       {open ? (
         <Modal
