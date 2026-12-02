@@ -44,6 +44,21 @@ class ErrorMessage:
 
     # Contracts
     CONTRACT_NOT_FOUND: Final = "Không tìm thấy hợp đồng"
+    RESIDENT_NOT_FOUND: Final = "Không tìm thấy người ở cùng"
+    VEHICLE_NOT_FOUND: Final = "Không tìm thấy xe"
+    RESIDENT_LIMIT_REACHED: Final = "Đã đủ số người ở theo hợp đồng, không thể thêm người ở cùng"
+    PLATE_TAKEN: Final = "Biển số này đã được đăng ký cho một xe khác"
+    PLATE_INVALID: Final = "Biển số phải gồm 4–15 chữ cái hoặc chữ số"
+    RESIDENT_OWNS_VEHICLE: Final = (
+        "Người này đang đứng tên một xe, hãy đổi chủ xe hoặc xóa xe trước"
+    )
+    OWNER_NOT_IN_CONTRACT: Final = (
+        "Chủ xe phải là người đứng tên hoặc người ở cùng của hợp đồng này"
+    )
+    OCCUPANTS_BELOW_RESIDENTS: Final = (
+        "Số người ở không được ít hơn số người đã khai trong hợp đồng"
+    )
+    CONTRACT_NOT_EDITABLE: Final = "Hợp đồng đã chấm dứt, không thể thay đổi thông tin này"
     ROOM_ALREADY_OCCUPIED: Final = "Phòng này đã có hợp đồng đang hiệu lực"
     CONTRACT_END_BEFORE_START: Final = "Ngày hết hạn phải sau ngày bắt đầu"
 
