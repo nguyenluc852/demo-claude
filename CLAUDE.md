@@ -179,18 +179,17 @@ Quy trình đầy đủ nằm trong `DEPLOY.md` — đây chỉ là những gì 
 
 ## Email và lập lịch
 
-`services/email.py` gửi mail qua HTTP API của Resend (`httpx`, port 443) — **không phải
+`services/email.py` gửi mail qua HTTP API của Brevo (`httpx`, port 443) — **không phải
 SMTP**: Render chặn outbound 25/465/587 ở tầng network nên mọi lần gửi qua SMTP đều
-timeout sau 60 giây. **Thiếu `RESEND_API_KEY` hoặc `EMAIL_FROM` thì nó ghi log nội
+timeout sau 60 giây. **Thiếu `BREVO_API_KEY` hoặc `EMAIL_FROM` thì nó ghi log nội
 dung thay vì gửi thật** (`settings.email_enabled` cần cả hai), nên không cần mail
 server để chạy thử các luồng có gửi email.
 
-**`EMAIL_FROM` phải thuộc một domain đã xác minh trong Resend**, không phải email bạn
-dùng để đăng ký. Để nguyên giá trị mẫu `@example.com` thì Resend trả 403 kèm
-"domain is not verified" — nhìn ở giao diện chỉ thấy "Không gửi được email", còn lý
-do thật nằm nguyên văn trong log backend. `onboarding@resend.dev` gửi được ngay vì
-Resend tự xác minh sẵn domain đó, nhưng người gửi dùng chung ấy thường chỉ gửi được
-tới chính email tài khoản Resend.
+**`EMAIL_FROM` phải là sender đã xác minh trong Brevo** (Senders, Domains & Dedicated
+IPs). Một địa chỉ email đã verify là đủ, không cần domain, và gửi được tới mọi người
+nhận; gói free cho 300 mail/ngày. Chưa verify thì Brevo từ chối — nhìn ở giao diện chỉ
+thấy "Không gửi được email", còn lý do thật nằm nguyên văn trong log backend. Sender là
+địa chỉ Gmail dễ rơi vào spam hơn sender trên domain riêng đã authenticate.
 
 **Nhà cung cấp mail chết không được làm đổ vỡ nghiệp vụ.** Ký hợp đồng ghi hợp đồng,
 trạng thái phòng và tài khoản khách thuê xong rồi mới gửi mail, mà không có transaction

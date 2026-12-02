@@ -59,7 +59,7 @@ jobs:
       CONTRACT_ROOM: ${{ inputs.room }}
       CONTRACT_EMAIL: ${{ inputs.email }}
       # Script nào lỡ khởi tạo mailer cũng chỉ ghi log, không gửi thật.
-      RESEND_API_KEY: ""
+      BREVO_API_KEY: ""
 
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +100,7 @@ jobs:
 
       # Đổi email khách thuê của hợp đồng đang hiệu lực. Đi qua
       # contract_service.update() nên vẫn reset trạng thái xác thực như khi sửa
-      # trong CMS — link xác minh chỉ được ghi log vì RESEND_API_KEY để trống ở đây.
+      # trong CMS — link xác minh chỉ được ghi log vì BREVO_API_KEY để trống ở đây.
       - name: Set contract email
         if: inputs.action == 'set-contract-email'
         run: python -m scripts.set_contract_email

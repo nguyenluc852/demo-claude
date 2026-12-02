@@ -50,16 +50,16 @@ services:
       - key: CORS_ORIGINS
         value: '["https://claudedom.vercel.app"]'
 
-      # Mail leaves over the Resend HTTP API, not SMTP: Render blocks outbound
+      # Mail leaves over the Brevo HTTP API, not SMTP: Render blocks outbound
       # 25/465/587 at the network layer, so every SMTP send here times out after
       # 60s no matter which TLS mode is used. Port 443 is never blocked.
-      # Clear RESEND_API_KEY and services/email.py logs the message instead of
+      # Clear BREVO_API_KEY and services/email.py logs the message instead of
       # sending it — every flow still runs, the mail just never leaves.
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
-      # Must be on a domain verified in Resend, or the provider rejects every
-      # message with "domain is not verified". onboarding@resend.dev needs no
-      # verified domain but only delivers to the Resend account's own address.
+      # Must be a sender verified in Brevo (Senders, Domains & Dedicated IPs),
+      # or the provider rejects the message. A single verified address is enough
+      # — no domain needed — and it can deliver to any recipient.
       # Leaving this unset keeps the mailer in log mode — deliberate, so a half
       # configured deployment does not look like a working one.
       - key: EMAIL_FROM
