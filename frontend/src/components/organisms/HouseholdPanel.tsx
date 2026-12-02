@@ -54,10 +54,21 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
   const readOnly = scope.kind === 'tenant' && contractStatus === CONTRACT_STATUS.terminated
   const slots = Math.max(occupants - 1 - residents.length, 0)
   const full = slots === 0
+  // One bike per person: whoever already has one drops out of the select, except
+  // the owner of the bike being edited (they must stay selectable to keep it).
+  const takenOwners = new Set(
+    vehicles.filter((row) => row.id !== editingVehicle).map((row) => row.owner_resident_id ?? ''),
+  )
   const ownerOptions: readonly (readonly [string, string])[] = [
-    ['', holderName],
+    ['', holderName] as const,
     ...residents.map((row) => [row.id, row.full_name] as const),
-  ]
+  ].filter(([value]) => !takenOwners.has(value))
+  // The select shows its first option when the stored value was filtered out, so
+  // submit what is shown, not what is stored.
+  const ownerValue = ownerOptions.some(([value]) => value === vehicleForm.owner)
+    ? vehicleForm.owner
+    : (ownerOptions[0]?.[0] ?? '')
+  const noOwnerLeft = ownerOptions.length === 0
   const ownerName = (id: string | null) =>
     id === null
       ? holderName
@@ -81,7 +92,7 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
 
   async function submitVehicle(event: FormEvent) {
     event.preventDefault()
-    const payload = { plate: vehicleForm.plate, owner_resident_id: vehicleForm.owner || null }
+    const payload = { plate: vehicleForm.plate, owner_resident_id: ownerValue || null }
     const result = editingVehicle
       ? await dispatch(updateVehicle({ scope, id: editingVehicle, payload }))
       : await dispatch(addVehicle({ scope, payload }))
@@ -305,8 +316,9 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
             <SelectField
               label={STRINGS.household.ownerLabel}
               name="vehicle_owner"
-              value={vehicleForm.owner}
+              value={ownerValue}
               options={ownerOptions}
+              disabled={noOwnerLeft}
               onChange={(value) => setVehicleForm((current) => ({ ...current, owner: value }))}
             />
             </div>
@@ -314,6 +326,7 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
               <Button
                 type="submit"
                 variant="accent"
+                disabled={noOwnerLeft}
                 loading={submitting}
                 loadingLabel={STRINGS.common.saving}
               >
