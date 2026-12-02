@@ -21,6 +21,8 @@ interface HouseholdPanelProps {
   contractStatus: string
   /** From the contract; the holder takes one of these places. */
   occupants: number
+  /** The contract holder's real name, shown wherever the holder is an option. */
+  holderName: string
 }
 
 const EMPTY_RESIDENT = { full_name: '', id_card: '', phone: '' }
@@ -31,7 +33,7 @@ const EMPTY_VEHICLE = { plate: '', owner: '' }
  * decides which endpoints it talks to, and a tenant whose contract has ended
  * sees the same data without the controls.
  */
-export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPanelProps) {
+export function HouseholdPanel({ scope, contractStatus, occupants, holderName }: HouseholdPanelProps) {
   const dispatch = useAppDispatch()
   const { residents, vehicles, submitting, pendingIds, error } = useAppSelector(
     (state) => state[SLICE.household],
@@ -53,12 +55,12 @@ export function HouseholdPanel({ scope, contractStatus, occupants }: HouseholdPa
   const slots = Math.max(occupants - 1 - residents.length, 0)
   const full = slots === 0
   const ownerOptions: readonly (readonly [string, string])[] = [
-    ['', STRINGS.household.ownerHolder],
+    ['', holderName],
     ...residents.map((row) => [row.id, row.full_name] as const),
   ]
   const ownerName = (id: string | null) =>
     id === null
-      ? STRINGS.household.ownerHolder
+      ? holderName
       : (residents.find((row) => row.id === id)?.full_name ?? STRINGS.common.unknown)
 
   async function submitResident(event: FormEvent) {

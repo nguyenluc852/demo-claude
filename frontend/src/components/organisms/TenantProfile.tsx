@@ -77,6 +77,7 @@ export function TenantProfile() {
           scope={{ kind: 'tenant' }}
           contractStatus={contract.status}
           occupants={contract.occupants}
+          holderName={contract.tenant_name}
         />
       </section>
 

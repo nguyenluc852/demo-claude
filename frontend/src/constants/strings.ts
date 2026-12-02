@@ -262,7 +262,6 @@ export const STRINGS = {
     phoneLabel: 'Số điện thoại',
     plateLabel: 'Biển số',
     ownerLabel: 'Chủ xe',
-    ownerHolder: 'Người đứng tên hợp đồng',
     residentsEmpty: 'Chưa có người ở cùng.',
     vehiclesEmpty: 'Chưa có xe nào.',
     addResident: 'Thêm người',
