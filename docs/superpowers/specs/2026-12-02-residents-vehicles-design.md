@@ -1,6 +1,6 @@
 # Người ở cùng và xe máy theo hợp đồng — thiết kế
 
-Trạng thái: **bản nháp chờ duyệt**.
+Trạng thái: **đã duyệt** (2026-12-02). Màn hình tìm kiếm toàn nhà: **chưa làm** (mặc định đã đề xuất).
 
 ## Mục đích
 Một phòng có thể có nhiều người và nhiều xe máy, nhưng hệ thống chỉ biết người đứng tên hợp
