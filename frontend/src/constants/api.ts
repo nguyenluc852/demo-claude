@@ -45,6 +45,7 @@ export const API_ROUTES = {
 
   publicRooms: '/public/rooms',
   publicLeads: '/public/leads',
+  publicServices: '/public/services',
 
   tenantMe: '/tenant/me',
   tenantInvoices: '/tenant/invoices',

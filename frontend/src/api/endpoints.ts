@@ -19,6 +19,7 @@ import type {
   MeterRow,
   MeterSave,
   PublicRoom,
+  PublicService,
   RegisterRequest,
   RevenueSeries,
   Room,
@@ -210,6 +211,7 @@ export const dashboardApi = {
 
 export const publicApi = {
   rooms: () => apiClient.get<PageResponse<PublicRoom>>(API_ROUTES.publicRooms),
+  services: () => apiClient.get<PageResponse<PublicService>>(API_ROUTES.publicServices),
   submitLead: (payload: LeadInput) =>
     apiClient.post<DataResponse<ApiMessage>>(API_ROUTES.publicLeads, payload),
 }

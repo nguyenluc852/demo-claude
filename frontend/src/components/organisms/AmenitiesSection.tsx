@@ -18,6 +18,7 @@ const EXTRAS = [
   { icon: 'camera', label: STRINGS.home.extraCamera },
   { icon: 'broom', label: STRINGS.home.extraCleaning },
   { icon: 'laundry', label: STRINGS.home.extraLaundry },
+  { icon: 'elevator', label: STRINGS.home.extraElevator },
 ] as const satisfies readonly { icon: IconName; label: string }[]
 
 export function AmenitiesSection() {

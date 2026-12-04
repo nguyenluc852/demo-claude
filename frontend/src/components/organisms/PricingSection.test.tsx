@@ -1,0 +1,63 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { SERVICE_CATEGORY, SERVICE_UNIT, STRINGS } from '../../constants'
+import { renderWithStore } from '../../test/utils'
+import type { PublicService } from '../../types/models'
+import { formatMoney } from '../../utils/format'
+import { serviceUnitLabel } from '../../utils/labels'
+import { PricingSection } from './PricingSection'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const SERVICES: PublicService[] = [
+  { name: 'Internet', unit_price: 100000, unit: SERVICE_UNIT.perMonth, category: SERVICE_CATEGORY.fixed },
+  { name: 'Điện', unit_price: 3500, unit: SERVICE_UNIT.perKwh, category: SERVICE_CATEGORY.metered },
+]
+
+function stub(rows: PublicService[]) {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ data: rows, meta: { page: 1, size: 100, total: rows.length } }),
+      ),
+  )
+}
+
+describe('PricingSection', () => {
+  it('shows each service with its price and unit, metered ones first', async () => {
+    stub(SERVICES)
+    renderWithStore(<PricingSection />)
+
+    await waitFor(() => expect(screen.getByText('Điện')).toBeInTheDocument())
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByText('Điện')).toBeInTheDocument()
+    // formatMoney emits a non-breaking space that getByText would normalise away.
+    expect(rows[0].querySelector('td.num')?.textContent).toBe(formatMoney(3500))
+    expect(within(rows[0]).getByText(serviceUnitLabel(SERVICE_UNIT.perKwh))).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Internet')).toBeInTheDocument()
+  })
+
+  it('labels every data cell with its column header', async () => {
+    stub(SERVICES)
+    renderWithStore(<PricingSection />)
+
+    await waitFor(() => expect(screen.getByText('Điện')).toBeInTheDocument())
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    const labels = within(screen.getAllByRole('row')[1])
+      .getAllByRole('cell')
+      .map((c) => c.getAttribute('data-label'))
+    expect(labels).toEqual(headers)
+  })
+
+  it('shows the empty state, not an empty table, when nothing is on offer', async () => {
+    stub([])
+    renderWithStore(<PricingSection />)
+
+    await waitFor(() => expect(screen.getByText(STRINGS.home.pricingEmpty)).toBeInTheDocument())
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})
