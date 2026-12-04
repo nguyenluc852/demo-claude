@@ -1,7 +1,9 @@
 """The visitor-facing surface, the tenant portal, and the dashboard aggregates."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +18,8 @@ from app.core.constants import (
     Limits,
     QueryParam,
     Route,
+    ServiceCategory,
+    ServiceUnit,
     UserRole,
 )
 from app.core.messages import ErrorCode, ErrorMessage
@@ -569,3 +573,69 @@ def test_old_lead_without_visit_fields_still_lists(
     lead = response.json()["data"][0]
     assert lead["visit_date"] is None
     assert lead["visit_time"] is None
+
+
+PUBLIC_SERVICE_KEYS = {"name", "unit_price", "unit", "category"}
+
+
+@pytest.fixture
+def toggled_services(client: TestClient, auth: dict[str, str]) -> Iterator[tuple[str, str]]:
+    """One switched-on and one switched-off service, removed afterwards.
+
+    The services collection is shared across the suite (it is not wiped between
+    cases), so codes are unique per run and the rows are deleted on the way out.
+    """
+    suffix = uuid4().hex[:8]
+    created: list[dict[str, Any]] = []
+    for active in (True, False):
+        response = client.post(
+            f"{API}{Route.SERVICES}",
+            json={
+                "code": f"test-{active}-{suffix}",
+                "name": f"Dich vu {active} {suffix}",
+                "unit_price": 20_000,
+                "unit": ServiceUnit.PER_MONTH,
+                "category": ServiceCategory.FIXED,
+                "active": active,
+            },
+            headers=auth,
+        )
+        assert response.status_code == 201, response.text
+        created.append(response.json()["data"])
+    yield created[0]["name"], created[1]["name"]
+    for service in created:
+        client.delete(
+            f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}", headers=auth
+        )
+
+
+def test_public_services_list_only_active_prices(
+    client: TestClient, toggled_services: tuple[str, str]
+) -> None:
+    active_name, inactive_name = toggled_services
+    response = client.get(f"{API}{Route.PUBLIC_SERVICES}")
+    assert response.status_code == 200
+    names = [service["name"] for service in response.json()["data"]]
+    assert active_name in names
+    assert inactive_name not in names
+
+
+def test_public_services_hide_internal_fields(
+    client: TestClient, toggled_services: tuple[str, str]
+) -> None:
+    services = client.get(f"{API}{Route.PUBLIC_SERVICES}").json()["data"]
+    assert services
+    for service in services:
+        assert set(service) == PUBLIC_SERVICE_KEYS
+
+
+def test_public_services_put_metered_prices_first(client: TestClient) -> None:
+    body = client.get(f"{API}{Route.PUBLIC_SERVICES}").json()
+    categories = [service["category"] for service in body["data"]]
+    assert categories == sorted(categories, key=lambda c: c != ServiceCategory.METERED)
+    assert body["meta"]["total"] == len(body["data"])
+
+
+def test_public_services_needs_no_token_but_admin_list_does(client: TestClient) -> None:
+    assert client.get(f"{API}{Route.PUBLIC_SERVICES}").status_code == 200
+    assert client.get(f"{API}{Route.SERVICES}").status_code == 401

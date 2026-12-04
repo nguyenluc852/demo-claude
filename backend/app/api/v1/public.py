@@ -8,8 +8,10 @@ from app.core.messages import SuccessMessage
 from app.schemas.auth import MessageResponse
 from app.schemas.lead import LeadCreate
 from app.schemas.room import PublicRoomSchema
+from app.schemas.service import PublicServiceSchema
 from app.services.lead import lead_service
 from app.services.room import room_service
+from app.services.service_setting import service_setting_service
 
 router = APIRouter(tags=[Tag.PUBLIC])
 
@@ -21,6 +23,17 @@ async def public_rooms() -> PageResponse[PublicRoomSchema]:
         data=rooms,
         meta=PageMeta(
             page=Pagination.DEFAULT_PAGE, size=Pagination.GRID_SIZE, total=len(rooms)
+        ),
+    )
+
+
+@router.get(Route.PUBLIC_SERVICES, response_model=PageResponse[PublicServiceSchema])
+async def public_services() -> PageResponse[PublicServiceSchema]:
+    services = await service_setting_service.list_public(Pagination.GRID_SIZE)
+    return PageResponse(
+        data=services,
+        meta=PageMeta(
+            page=Pagination.DEFAULT_PAGE, size=Pagination.GRID_SIZE, total=len(services)
         ),
     )
 

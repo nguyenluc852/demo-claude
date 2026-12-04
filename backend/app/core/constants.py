@@ -68,6 +68,7 @@ class Route:
     # Public (unauthenticated) surface for the homepage
     PUBLIC_ROOMS: Final = "/public/rooms"
     PUBLIC_LEADS: Final = "/public/leads"
+    PUBLIC_SERVICES: Final = "/public/services"
 
     # Tenant self-service portal
     TENANT_ME: Final = "/tenant/me"
@@ -134,6 +135,9 @@ class Field:
     PLATE: Final = "plate"
     VISIT_DATE: Final = "visit_date"
     VISIT_TIME: Final = "visit_time"
+    NAME: Final = "name"
+    ACTIVE: Final = "active"
+    CATEGORY: Final = "category"
 
 
 class UserRole:

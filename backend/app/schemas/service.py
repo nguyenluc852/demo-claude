@@ -50,3 +50,12 @@ class ServiceUpdate(BaseModel):
 class ServiceSchema(ServiceBase):
     id: str
     created_at: datetime
+
+
+class PublicServiceSchema(BaseModel):
+    """What the homepage price list shows: no id, code, flag, or timestamps."""
+
+    name: str
+    unit_price: float
+    unit: str
+    category: str

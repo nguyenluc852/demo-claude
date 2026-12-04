@@ -18,7 +18,16 @@ from app.core.constants import (
 )
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
-from app.schemas.service import ServiceCreate, ServiceSchema, ServiceUpdate
+from app.schemas.service import (
+    PublicServiceSchema,
+    ServiceCreate,
+    ServiceSchema,
+    ServiceUpdate,
+)
+
+# `list` is a method on this service and shadows the builtin inside the class
+# body, so the return type is spelled out here, as services/room.py does.
+PublicServices = list[PublicServiceSchema]
 
 DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
     {
@@ -87,6 +96,18 @@ class ServiceSettingService:
         """Active prices keyed by code — the lookup the invoice formula uses."""
         cursor = self._collection.find({"active": True})
         return {str(doc[Field.CODE]): doc async for doc in cursor}
+
+    async def list_public(self, limit: int) -> PublicServices:
+        """Switched-on prices for visitors, metered services first, then by name.
+
+        Category order follows `ServiceCategory.ALL` rather than the alphabet, so
+        electricity and water lead the list the homepage shows.
+        """
+        cursor = (
+            self._collection.find({Field.ACTIVE: True}).sort(Field.NAME, 1).limit(limit)
+        )
+        services = [PublicServiceSchema.model_validate(doc) async for doc in cursor]
+        return sorted(services, key=lambda s: ServiceCategory.ALL.index(s.category))
 
     async def get(self, service_id: str) -> ServiceSchema:
         document = await self._collection.find_one(
