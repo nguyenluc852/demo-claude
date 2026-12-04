@@ -127,7 +127,20 @@ export function InvoiceManager() {
                     <strong className="num">{invoice.room_number}</strong>
                   </td>
                   <td data-label={STRINGS.invoice.columnTenant}>{invoice.tenant_name}</td>
-                  <td className="num" data-label={STRINGS.invoice.columnPeriod}>{invoice.period}</td>
+                  <td className="num" data-label={STRINGS.invoice.columnPeriod}>
+                    {invoice.period}
+                    {invoice.days_stayed !== null && invoice.days_in_period !== null ? (
+                      <div>
+                        <StatusBadge
+                          label={STRINGS.invoice.daysStayedOf(
+                            invoice.days_stayed,
+                            invoice.days_in_period,
+                          )}
+                          tone="warning"
+                        />
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="num" data-label={STRINGS.invoice.columnTotal}>
                     {formatMoney(invoice.total)}
                   </td>

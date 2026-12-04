@@ -232,7 +232,16 @@ export interface Invoice {
   status: string
   due_date: string
   sent_at: string | null
+  /** Set only on a final invoice: days lived in the month, and days the month has. */
+  days_stayed: number | null
+  days_in_period: number | null
   created_at: string
+}
+
+export interface FinalInvoiceInput {
+  move_out_date: string
+  electric_new: number
+  water_new: number
 }
 
 export interface ServicePrice {

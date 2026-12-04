@@ -12,6 +12,7 @@ import type {
   Vehicle,
   VehicleInput,
   ContractUpdate,
+  FinalInvoiceInput,
   DashboardSummary,
   Health,
   Invoice,
@@ -116,6 +117,8 @@ export const contractsApi = {
   update: (id: string, payload: ContractUpdate) =>
     apiClient.patch<DataResponse<Contract>>(API_ROUTES.contractDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.contractDetail(id)),
+  finalInvoice: (id: string, payload: FinalInvoiceInput) =>
+    apiClient.post<DataResponse<Invoice>>(API_ROUTES.contractFinalInvoice(id), payload),
 }
 
 export const householdApi = {

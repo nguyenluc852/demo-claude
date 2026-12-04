@@ -4,7 +4,13 @@ import { authApi, contractsApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
 import { selectedBuildingId } from './buildingsSlice'
-import type { Contract, ContractInput, ContractUpdate } from '../../types/models'
+import type {
+  Contract,
+  ContractInput,
+  ContractUpdate,
+  FinalInvoiceInput,
+  Invoice,
+} from '../../types/models'
 
 interface ContractsState {
   entities: Contract[]
@@ -14,6 +20,10 @@ interface ContractsState {
   resendingIds: string[]
   notice: string | null
   error: string | null
+  /** The final-invoice dialog locks as one block, so it has its own flag. */
+  finalSubmitting: boolean
+  finalInvoice: Invoice | null
+  finalError: string | null
 }
 
 const initialState: ContractsState = {
@@ -23,6 +33,9 @@ const initialState: ContractsState = {
   resendingIds: [],
   notice: null,
   error: null,
+  finalSubmitting: false,
+  finalInvoice: null,
+  finalError: null,
 }
 
 export const fetchContracts = createAsyncThunk(
@@ -60,6 +73,13 @@ export const resendVerification = createAsyncThunk(
   },
 )
 
+/** Issues the move-out invoice; the backend does the day-count, we only show it. */
+export const issueFinalInvoice = createAsyncThunk(
+  `${SLICE.contracts}/finalInvoice`,
+  async ({ contractId, payload }: { contractId: string; payload: FinalInvoiceInput }) =>
+    (await contractsApi.finalInvoice(contractId, payload)).data,
+)
+
 const contractsSlice = createSlice({
   name: SLICE.contracts,
   initialState,
@@ -69,6 +89,10 @@ const contractsSlice = createSlice({
     },
     clearNotice: (state) => {
       state.notice = null
+    },
+    resetFinalInvoice: (state) => {
+      state.finalInvoice = null
+      state.finalError = null
     },
   },
   extraReducers: (builder) => {
@@ -115,6 +139,20 @@ const contractsSlice = createSlice({
         state.error = action.error.message ?? STRINGS.errors.generic
       })
 
+      .addCase(issueFinalInvoice.pending, (state) => {
+        state.finalSubmitting = true
+        state.finalError = null
+        state.finalInvoice = null
+      })
+      .addCase(issueFinalInvoice.fulfilled, (state, action) => {
+        state.finalSubmitting = false
+        state.finalInvoice = action.payload
+      })
+      .addCase(issueFinalInvoice.rejected, (state, action) => {
+        state.finalSubmitting = false
+        state.finalError = action.error.message ?? STRINGS.errors.generic
+      })
+
     for (const thunk of [createContract, updateContract, deleteContract]) {
       builder
         .addCase(thunk.pending, (state) => {
@@ -129,5 +167,5 @@ const contractsSlice = createSlice({
   },
 })
 
-export const { clearError, clearNotice } = contractsSlice.actions
+export const { clearError, clearNotice, resetFinalInvoice } = contractsSlice.actions
 export default contractsSlice.reducer
