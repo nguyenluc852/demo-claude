@@ -55,6 +55,14 @@ export function InvoiceLineTable({ invoice }: InvoiceLineTableProps) {
           ))}
         </tbody>
       </table>
+      {invoice.days_stayed !== null && invoice.days_in_period !== null ? (
+        <p data-tone="muted">
+          {STRINGS.invoice.prorated}:{' '}
+          <span className="num">
+            {STRINGS.invoice.daysStayedOf(invoice.days_stayed, invoice.days_in_period)}
+          </span>
+        </p>
+      ) : null}
     </div>
   )
 }
