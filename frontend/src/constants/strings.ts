@@ -139,7 +139,9 @@ export const STRINGS = {
     contactBody:
       'Để lại thông tin, chúng tôi sẽ gọi lại trong ngày để hẹn lịch xem phòng.',
     contactAddressLabel: 'Địa chỉ',
-    contactAddress: 'Ngõ 8/75 Phú Đô, Từ Liêm, Hà Nội',
+    mapTitle: 'Bản đồ vị trí nhà trọ',
+    mapOpenLink: 'Mở Google Maps để chỉ đường',
+    contactAddress:'Ngõ 8/75 Phú Đô, Từ Liêm, Hà Nội',
     contactPhoneLabel: 'Gọi trực tiếp',
     contactPhone: '0912 345 678',
     contactHoursLabel: 'Giờ xem phòng',

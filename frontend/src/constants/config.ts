@@ -152,6 +152,10 @@ export const AMENITIES_ANCHOR = 'amenities' as const
 export const PROCESS_ANCHOR = 'process' as const
 export const FAQ_ANCHOR = 'faq' as const
 
+/** Key-less Google Maps endpoints; the encoded address is appended. */
+export const MAPS_EMBED_BASE = 'https://www.google.com/maps?output=embed&q=' as const
+export const MAPS_SEARCH_BASE = 'https://www.google.com/maps/search/?api=1&query=' as const
+
 /** Opening window for room viewings; mirrors Limits.VISIT_TIME_* in the backend. */
 export const VISIT_TIME_MIN = '08:00' as const
 export const VISIT_TIME_MAX = '20:00' as const

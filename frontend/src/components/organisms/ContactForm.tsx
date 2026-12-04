@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { clearLeadMessage, submitLead } from '../../store/slices/publicSlice'
 import type { PublicRoom } from '../../types/models'
 import { Button, Icon, Text } from '../atoms'
-import { FormField, Notice, TextareaField } from '../molecules'
+import { FormField, MapEmbed, Notice, TextareaField } from '../molecules'
 
 interface ContactFormProps {
   /** Set when the visitor arrived here from a room's "book this room" button. */
@@ -174,6 +174,7 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
                 <dd className="num">{STRINGS.home.contactHours}</dd>
               </div>
             </dl>
+            <MapEmbed address={STRINGS.home.contactAddress} />
             <p className="contact-promise">
               <Icon name="check" />
               {STRINGS.home.contactPromise}
