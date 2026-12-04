@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { metersApi } from '../../api/endpoints'
 import { METER_FILTER, SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { MeterRow, MeterSave } from '../../types/models'
 
 interface MetersState {
@@ -37,8 +38,10 @@ const initialState: MetersState = {
 
 export const fetchMeterGrid = createAsyncThunk(
   `${SLICE.meters}/fetch`,
-  async (query: MeterQuery) =>
-    (await metersApi.grid(query.period, query.filter, query.search)).data,
+  async (query: MeterQuery, { getState }) =>
+    (
+      await metersApi.grid(query.period, query.filter, query.search, selectedBuildingId(getState))
+    ).data,
 )
 
 export const saveReading = createAsyncThunk(

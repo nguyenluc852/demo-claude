@@ -21,6 +21,7 @@ import { Button, Input, Spinner } from '../atoms'
 import { EmptyState, FormField, Modal, Notice, SelectField, StatusBadge } from '../molecules'
 
 const EMPTY_FORM: ServiceInput = {
+  building_id: '',
   code: '',
   name: '',
   unit_price: 0,
@@ -34,13 +35,15 @@ export function ServiceManager() {
   const { entities, status, submitting, error } = useAppSelector(
     (state) => state[SLICE.services],
   )
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<ServicePrice | null>(null)
   const [form, setForm] = useState<ServiceInput>(EMPTY_FORM)
 
   useEffect(() => {
     void dispatch(fetchServices())
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   function openCreate() {
     setEditing(null)
@@ -51,6 +54,7 @@ export function ServiceManager() {
   function openEdit(service: ServicePrice) {
     setEditing(service)
     setForm({
+      building_id: service.building_id,
       code: service.code,
       name: service.name,
       unit_price: service.unit_price,

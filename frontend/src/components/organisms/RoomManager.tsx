@@ -34,6 +34,7 @@ const SUGGESTED_IMAGES = [
 ] as const
 
 const EMPTY_FORM: RoomInput = {
+  building_id: '',
   room_number: '',
   floor: 1,
   room_type: ROOM_TYPE.studio,
@@ -49,6 +50,7 @@ const AMENITY_SEPARATOR = ','
 
 function toForm(room: Room): RoomInput {
   return {
+    building_id: room.building_id,
     room_number: room.room_number,
     floor: room.floor,
     room_type: room.room_type,
@@ -65,6 +67,9 @@ export function RoomManager() {
   const dispatch = useAppDispatch()
   const { entities, status, submitting, error } = useAppSelector((state) => state[SLICE.rooms])
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Room | null>(null)
   const [open, setOpen] = useState(false)
@@ -73,7 +78,7 @@ export function RoomManager() {
 
   useEffect(() => {
     void dispatch(fetchRooms(search || undefined))
-  }, [dispatch, search])
+  }, [dispatch, search, buildingId])
 
   function openCreate() {
     setEditing(null)

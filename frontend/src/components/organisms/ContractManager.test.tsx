@@ -18,6 +18,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const room: Room = {
   id: 'room-1',
+  building_id: 'building-1',
   room_number: '301',
   floor: 3,
   room_type: ROOM_TYPE.studio,
@@ -32,6 +33,7 @@ const room: Room = {
 
 const unverified: Contract = {
   id: 'contract-1',
+  building_id: 'building-1',
   room_id: room.id,
   room_number: room.room_number,
   tenant_name: 'Nguyen Van A',
@@ -43,6 +45,7 @@ const unverified: Contract = {
   deposit: 2_000_000,
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
+  electric_vehicles: 0,
   note: null,
   status: CONTRACT_STATUS.active,
   email_verified: false,

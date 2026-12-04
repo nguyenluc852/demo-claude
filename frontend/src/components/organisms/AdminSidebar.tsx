@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 
 import { ROUTE_PATH, SLICE, STRINGS, USER_ROLE } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { logout } from '../../store/slices/authSlice'
+import { fetchBuildings, selectBuilding } from '../../store/slices/buildingsSlice'
 import { Button, Logo, Text } from '../atoms'
+import { BuildingSwitcher } from '../molecules'
 import { roleLabel } from '../../utils/labels'
 
 const LINKS = [
@@ -22,6 +24,11 @@ const NAV_ID = 'admin-nav'
 export function AdminSidebar() {
   const dispatch = useAppDispatch()
   const { user } = useAppSelector((state) => state[SLICE.auth])
+  const { entities: buildings, selectedId } = useAppSelector((state) => state[SLICE.buildings])
+
+  useEffect(() => {
+    void dispatch(fetchBuildings())
+  }, [dispatch])
   /* Only consulted below the shell's breakpoint, where the rail becomes a bar
      across the top: eight links laid out there cost several rows of screen. On
      a desktop the rail is always open and this stays false. */
@@ -45,6 +52,14 @@ export function AdminSidebar() {
         </div>
         <small>{STRINGS.app.tagline}</small>
       </div>
+
+      {/* Outside the collapsible nav on purpose: which building every screen shows
+          is context the operator needs even with the menu shut on a phone. */}
+      <BuildingSwitcher
+        buildings={buildings}
+        value={selectedId}
+        onChange={(id) => dispatch(selectBuilding(id))}
+      />
 
       {/* Closing on navigation: the panel covers the page it just moved to,
           so leaving it open would hide the result of the tap. */}

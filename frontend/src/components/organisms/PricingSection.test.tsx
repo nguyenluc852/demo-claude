@@ -11,8 +11,8 @@ import { PricingSection } from './PricingSection'
 afterEach(() => vi.unstubAllGlobals())
 
 const SERVICES: PublicService[] = [
-  { name: 'Internet', unit_price: 100000, unit: SERVICE_UNIT.perMonth, category: SERVICE_CATEGORY.fixed },
-  { name: 'Điện', unit_price: 3500, unit: SERVICE_UNIT.perKwh, category: SERVICE_CATEGORY.metered },
+  { building_name: 'Toa A', name: 'Internet', unit_price: 100000, unit: SERVICE_UNIT.perMonth, category: SERVICE_CATEGORY.fixed },
+  { building_name: 'Toa A', name: 'Điện', unit_price: 3500, unit: SERVICE_UNIT.perKwh, category: SERVICE_CATEGORY.metered },
 ]
 
 function stub(rows: PublicService[]) {

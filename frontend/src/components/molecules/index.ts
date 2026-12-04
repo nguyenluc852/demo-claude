@@ -1,4 +1,5 @@
 export * from './AmenityCard'
+export * from './BuildingSwitcher'
 export * from './EmptyState'
 export * from './FaqItem'
 export * from './FormField'

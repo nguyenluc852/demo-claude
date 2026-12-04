@@ -22,6 +22,7 @@ export const SLICE = {
   publicSite: 'publicSite',
   tenant: 'tenant',
   household: 'household',
+  buildings: 'buildings',
 } as const
 
 /** Async thunk request states. */
@@ -97,7 +98,11 @@ export const SERVICE_UNIT = {
   perRoom: 'room',
   perPerson: 'person',
   perMonth: 'month',
+  perEv: 'ev',
 } as const
+
+/** Most electric vehicles one contract may declare; mirrors Limits.EV_MAX in the backend. */
+export const EV_MAX = 20 as const
 
 export const METER_FILTER = {
   all: 'all',
@@ -116,6 +121,7 @@ export const REVENUE_RANGE = {
 /** Where the JWT is kept so a reload does not sign the user out. */
 export const STORAGE_KEY = {
   token: 'motel.token',
+  building: 'motel.building',
 } as const
 
 export const ROUTE_PATH = {
@@ -130,6 +136,7 @@ export const ROUTE_PATH = {
   adminInvoices: '/admin/invoices',
   adminServices: '/admin/services',
   adminUsers: '/admin/users',
+  adminBuildings: '/admin/buildings',
   adminLeads: '/admin/leads',
   tenant: '/tenant',
   tenantProfile: '/tenant/profile',

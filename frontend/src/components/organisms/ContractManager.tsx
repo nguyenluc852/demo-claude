@@ -45,6 +45,7 @@ const EMPTY_FORM: ContractInput = {
   deposit: 0,
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
+  electric_vehicles: 0,
   note: '',
 }
 
@@ -60,6 +61,7 @@ function toForm(contract: Contract): ContractInput {
     deposit: contract.deposit,
     payment_cycle: contract.payment_cycle,
     occupants: contract.occupants,
+    electric_vehicles: contract.electric_vehicles,
     note: contract.note ?? '',
   }
 }
@@ -79,6 +81,8 @@ export function ContractManager() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Contract | null>(null)
   const [form, setForm] = useState<ContractInput>(EMPTY_FORM)
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
   const [statusValue, setStatusValue] = useState('')
   /** The contract whose people and bikes are open in the second dialog. */
   const [householdFor, setHouseholdFor] = useState<Contract | null>(null)
@@ -86,7 +90,7 @@ export function ContractManager() {
   useEffect(() => {
     void dispatch(fetchContracts())
     void dispatch(fetchRooms(undefined))
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   // A new contract may only target a room that is not already let.
   const selectableRooms = rooms

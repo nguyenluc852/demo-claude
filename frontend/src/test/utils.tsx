@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { render } from '@testing-library/react'
+import { vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 
 import { SLICE } from '../constants'
 import authReducer from '../store/slices/authSlice'
+import buildingsReducer from '../store/slices/buildingsSlice'
 import contractsReducer from '../store/slices/contractsSlice'
 import dashboardReducer from '../store/slices/dashboardSlice'
 import householdReducer from '../store/slices/householdSlice'
@@ -36,6 +38,7 @@ export function makeStore() {
       [SLICE.publicSite]: publicReducer,
       [SLICE.tenant]: tenantReducer,
       [SLICE.household]: householdReducer,
+      [SLICE.buildings]: buildingsReducer,
     },
   })
 }
@@ -63,4 +66,24 @@ export function renderWithStore(
   }
 
   return { store, ...render(ui, { wrapper: Wrapper }) }
+}
+
+/**
+ * Node 26 ships a half-working `localStorage` global that shadows jsdom's, so
+ * tests that exercise persistence install a plain in-memory one.
+ */
+export function stubMemoryStorage(): Storage {
+  const data = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+    clear: () => data.clear(),
+    key: (index: number) => [...data.keys()][index] ?? null,
+    get length() {
+      return data.size
+    },
+  } satisfies Storage
+  vi.stubGlobal('localStorage', storage)
+  return storage
 }

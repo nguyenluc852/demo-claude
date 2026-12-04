@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { roomsApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { Room, RoomGridItem, RoomInput } from '../../types/models'
 
 interface RoomsState {
@@ -25,12 +26,13 @@ const initialState: RoomsState = {
 
 export const fetchRooms = createAsyncThunk(
   `${SLICE.rooms}/fetch`,
-  async (search: string | undefined) => (await roomsApi.list(search)).data,
+  async (search: string | undefined, { getState }) =>
+    (await roomsApi.list(search, undefined, selectedBuildingId(getState))).data,
 )
 
 export const fetchRoomGrid = createAsyncThunk(
   `${SLICE.rooms}/grid`,
-  async () => (await roomsApi.grid()).data,
+  async (_: void, { getState }) => (await roomsApi.grid(selectedBuildingId(getState))).data,
 )
 
 export const createRoom = createAsyncThunk(

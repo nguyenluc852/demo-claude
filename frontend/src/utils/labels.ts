@@ -100,6 +100,7 @@ const UNIT_LABELS: Record<string, string> = {
   [SERVICE_UNIT.perRoom]: STRINGS.serviceUnit.perRoom,
   [SERVICE_UNIT.perPerson]: STRINGS.serviceUnit.perPerson,
   [SERVICE_UNIT.perMonth]: STRINGS.serviceUnit.perMonth,
+  [SERVICE_UNIT.perEv]: STRINGS.serviceUnit.perEv,
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
