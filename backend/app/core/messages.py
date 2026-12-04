@@ -175,6 +175,11 @@ class EmailTemplate:
     WORK_METERED: Final = "{old} → {new} · {usage} {unit} × {price}"
     WORK_FIXED: Final = "{quantity} × {price}"
     WORK_RENT: Final = "Giá thuê cố định theo hợp đồng"
+    # A final invoice bills rent and fixed fees for the days stayed only.
+    WORK_RENT_PRORATED: Final = "Tính theo {days_stayed}/{days_in_period} ngày ở"
+    WORK_FIXED_PRORATED: Final = (
+        "{quantity} × {price} × {days_stayed}/{days_in_period} ngày"
+    )
 
     ROW_RENT: Final = "Tiền phòng"
     ROW_ELECTRICITY: Final = "Tiền điện"
