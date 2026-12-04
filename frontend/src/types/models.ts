@@ -232,7 +232,16 @@ export interface Invoice {
   status: string
   due_date: string
   sent_at: string | null
+  /** Set only on a final invoice: days lived in the month, and days the month has. */
+  days_stayed: number | null
+  days_in_period: number | null
   created_at: string
+}
+
+export interface FinalInvoiceInput {
+  move_out_date: string
+  electric_new: number
+  water_new: number
 }
 
 export interface ServicePrice {
@@ -258,6 +267,27 @@ export interface ServiceInput {
 }
 
 export type ServiceUpdate = Partial<Omit<ServiceInput, 'code' | 'building_id'>>
+
+export interface MoveOutNotice {
+  id: string
+  contract_id: string
+  room_number: string | null
+  building_id: string
+  tenant_name: string
+  tenant_phone: string
+  move_out_date: string
+  reason: string | null
+  status: string
+  /** Given fewer than SHORT_NOTICE_DAYS ahead; a warning only, never a refusal. */
+  short_notice: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MoveOutInput {
+  move_out_date: string
+  reason: string | null
+}
 
 export interface Lead {
   id: string

@@ -18,8 +18,17 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   được tin cậy ngay khi tạo nên bỏ qua bước này. Sửa email trên hợp đồng sẽ reset trạng
   thái xác thực và gửi link mới.
 - **Lưu đủ cả hai chỉ số của một kỳ thì kỳ đó xuất hóa đơn.** Chỉ một chỉ số thì không.
-  Lưu lại lần nữa sẽ tính lại chính kỳ đó chứ không tạo hóa đơn thứ hai. Chỉ số nhỏ hơn
-  chỉ số kỳ trước bị từ chối.
+  Lưu lại lần nữa sẽ tính lại chính kỳ đó chứ không tạo hóa đơn thứ hai — **nhưng chỉ khi
+  hóa đơn còn `draft`**. Chỉ số nhỏ hơn chỉ số kỳ trước bị từ chối.
+- **Hóa đơn đã phát hành không bao giờ bị lưu lại chỉ số ghi đè.** Hóa đơn của kỳ không còn
+  là `draft` (đã gửi, chưa trả, trả một phần, trả đủ — kể cả hóa đơn cuối) thì lưu chỉ số kỳ
+  đó bị từ chối 409 (`INVOICE_PERIOD_ISSUED`), kiểm **trước khi ghi bất cứ thứ gì**, kể cả chỉ
+  số. `upsert_for_period` tự kiểm lần nữa. Seed bước qua những kỳ đó chứ không dừng.
+- **Một kỳ của một phòng thuộc đúng một hợp đồng.** Hóa đơn của kỳ đã thuộc hợp đồng khác
+  (khách cũ trả phòng giữa tháng, khách mới vào cùng tháng) thì lưu chỉ số kỳ đó bị từ chối
+  409 (`INVOICE_PERIOD_OTHER_CONTRACT`) với **mọi trạng thái, kể cả nháp**, cũng trước khi ghi
+  chỉ số. Hệ quả đã chấp nhận: kỳ đó không lập hóa đơn cho khách mới qua lưới chỉ số; khách
+  mới bắt đầu tính từ kỳ sau.
 - **Dòng hóa đơn chụp lại đơn giá tại thời điểm xuất**, nên sửa bảng giá trong Cài đặt
   chung không bao giờ ghi đè hóa đơn đã phát hành. **Mỗi tòa có bảng giá riêng** (mã dịch vụ
   duy nhất trong một tòa), hóa đơn lấy giá của tòa chứa phòng; tòa mới được bù bảng giá mặc
@@ -31,6 +40,22 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
 - **Gửi lại hóa đơn không bao giờ ghi đè trạng thái thanh toán.** Gửi lần đầu chuyển
   hóa đơn nháp sang `unpaid`; gửi lại một hóa đơn đã trả một phần hoặc đã trả đủ thì
   giữ nguyên trạng thái đó.
+- **Hóa đơn cuối là hóa đơn của chính kỳ chứa ngày trả phòng, tính theo ngày ở.** Tiền phòng
+  và mọi phí cố định nhân `ngày ở / số ngày của tháng` (ngày trả tính là một ngày ở; hợp đồng
+  bắt đầu cùng tháng thì đếm từ ngày bắt đầu); điện nước theo chỉ số thực. Ngày trả không
+  được trước ngày bắt đầu hợp đồng, cũng không được thuộc kỳ sau kỳ hiện tại (400). Nó thay
+  hóa đơn nháp của kỳ đó chứ không thêm cái thứ hai, kỳ đã gửi/đã trả thì từ chối (409) chứ
+  không ghi đè, và **không tự chấm dứt hợp đồng** hay đổi trạng thái phòng — chấm dứt là bước
+  riêng, làm sau. Khi hóa đơn cuối còn nháp, lưu lại chỉ số của kỳ đó giữ nguyên tỷ lệ
+  (`days_stayed`/`days_in_period` trên hóa đơn) — chỉ kế thừa từ hóa đơn của chính hợp đồng
+  đó; đã gửi thì lưu lại bị chặn như mọi hóa đơn đã phát hành.
+- **Thông báo trả phòng chỉ là thông tin.** Mỗi hợp đồng tối đa một bản ghi (index unique
+  `contract_id`); khách gửi, sửa, rút qua `/tenant/move-out` với hợp đồng lấy từ
+  `user.contract_id`, hợp đồng đã chấm dứt thì chỉ xem. Sửa thì trạng thái về `new` dù nhân
+  viên đã đánh dấu `seen`. Ngày dự kiến không được ở quá khứ nhưng có thể sau ngày hết hạn hợp
+  đồng. Báo ngắn hơn `Limits.SHORT_NOTICE_DAYS` chỉ gắn cờ `short_notice`, không chặn. Thông
+  báo không bao giờ tự chấm dứt hợp đồng hay đổi trạng thái phòng; xóa hợp đồng thì xóa luôn
+  thông báo.
 - **Cổng khách thuê không bao giờ thấy hóa đơn `draft`.** Nháp là hóa đơn chưa phát
   hành: lưu lại chỉ số sẽ tính lại chính nó, nên hiện ra là báo cho khách một con số
   còn được phép đổi. `InvoiceStatus.TENANT_VISIBLE` chốt danh sách trạng thái được

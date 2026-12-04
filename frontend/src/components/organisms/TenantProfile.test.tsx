@@ -80,6 +80,9 @@ function stubTenantApi(activeContract: Contract) {
         Response.json({ data: { contract: activeContract, room, balance } }),
       )
     }
+    if (input.endsWith(API_ROUTES.tenantMoveOut)) {
+      return Promise.resolve(Response.json({ data: null }))
+    }
     throw new Error(`Unexpected request: ${input}`)
   })
   vi.stubGlobal('fetch', fetchMock)

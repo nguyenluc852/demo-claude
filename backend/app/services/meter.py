@@ -9,7 +9,7 @@ from typing import Any
 
 from app.common.documents import serialize
 from app.common.exceptions import BadRequestError, NotFoundError
-from app.common.periods import current_period, previous_period
+from app.common.periods import Proration, current_period, previous_period
 from app.core.constants import (
     Collection,
     ContractStatus,
@@ -118,8 +118,19 @@ class MeterService:
                 rows.append(row)
         return rows
 
-    async def save(self, room_id: str, payload: MeterReadingSave) -> MeterRow:
-        """Persist one room's readings and rebuild that period's invoice."""
+    async def save(
+        self, room_id: str, payload: MeterReadingSave, proration: Proration | None = None
+    ) -> MeterRow:
+        """Persist one room's readings and rebuild that period's invoice.
+
+        Refused with a 409 once that invoice has been issued (anything but a
+        draft), or when it belongs to another contract (the previous tenant of
+        a room re-let mid-month): nothing is written, not even the readings.
+
+        Without `proration`, a period already billed as a final invoice keeps the
+        proration stored on it: re-saving its meters must not quietly turn it
+        back into a full month.
+        """
         room = await room_service.get_document(room_id)
         contract = await get_collection(Collection.CONTRACTS).find_one(
             {Field.ROOM_ID: room_id, Field.STATUS: {"$in": _LIVE_STATUSES}}
@@ -128,6 +139,14 @@ class MeterService:
             raise NotFoundError(ErrorMessage.METER_NO_ACTIVE_CONTRACT)
 
         period = payload.period
+        contract_id = str(contract[Field.ID])
+        # Before any write, readings included: an issued invoice, or one that
+        # belongs to the previous tenant, stays with the readings it was billed
+        # from.
+        invoice_service.ensure_rebuildable(
+            await invoice_service.find_for_period(room_id, period), contract_id
+        )
+
         existing = await self._reading(room_id, period)
         if existing is None:
             electric_old, water_old = await self._carried_forward(room_id, period)
@@ -144,7 +163,7 @@ class MeterService:
 
         document: dict[str, Any] = {
             Field.ROOM_ID: room_id,
-            Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.CONTRACT_ID: contract_id,
             Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "electric_old": electric_old,
@@ -159,6 +178,8 @@ class MeterService:
 
         # Only a period with both meters closed can be billed.
         if payload.electric_new is not None and payload.water_new is not None:
+            if proration is None:
+                proration = await self._stored_proration(room_id, period, contract_id)
             await invoice_service.upsert_for_period(
                 room=room,
                 contract=contract,
@@ -169,6 +190,7 @@ class MeterService:
                     ServiceCode.ELECTRICITY: (electric_old, payload.electric_new),
                     ServiceCode.WATER: (water_old, payload.water_new),
                 },
+                proration=proration,
             )
 
         invoice = await get_collection(Collection.INVOICES).find_one(
@@ -187,6 +209,23 @@ class MeterService:
             water_new=payload.water_new,
             invoice_id=str(invoice[Field.ID]) if invoice else None,
         )
+
+    async def _stored_proration(
+        self, room_id: str, period: str, contract_id: str
+    ) -> Proration | None:
+        """The day counts of this contract's own final invoice for the period.
+
+        Another contract's proration is never inherited: those days were the
+        previous tenant's stay, not this one's.
+        """
+        invoice = await invoice_service.find_for_period(room_id, period)
+        if invoice is None or str(invoice.get(Field.CONTRACT_ID)) != contract_id:
+            return None
+        days_stayed = invoice.get(Field.DAYS_STAYED)
+        days_in_period = invoice.get(Field.DAYS_IN_PERIOD)
+        if days_stayed is None or days_in_period is None:
+            return None
+        return Proration(days_stayed=int(days_stayed), days_in_period=int(days_in_period))
 
     async def history(self, room_id: str, limit: int) -> list[dict[str, Any]]:
         cursor = self._collection.find({Field.ROOM_ID: room_id}).sort(Field.PERIOD, -1).limit(limit)

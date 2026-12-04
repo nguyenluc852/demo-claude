@@ -17,6 +17,7 @@ const LINKS = [
   { to: ROUTE_PATH.adminInvoices, label: STRINGS.nav.invoices, end: false },
   { to: ROUTE_PATH.adminServices, label: STRINGS.nav.services, end: false },
   { to: ROUTE_PATH.adminLeads, label: STRINGS.nav.leads, end: false },
+  { to: ROUTE_PATH.adminMoveOut, label: STRINGS.nav.moveOut, end: false },
 ] as const
 
 const NAV_ID = 'admin-nav'

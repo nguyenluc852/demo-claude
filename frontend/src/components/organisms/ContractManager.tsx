@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { EV_MAX, PAYMENT_CYCLE, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { CONTRACT_STATUS, EV_MAX, PAYMENT_CYCLE, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   clearNotice,
@@ -30,6 +30,7 @@ import {
   StatusBadge,
   TextareaField,
 } from '../molecules'
+import { FinalInvoiceModal } from './FinalInvoiceModal'
 import { HouseholdPanel } from './HouseholdPanel'
 
 const TODAY = () => new Date().toISOString().slice(0, 10)
@@ -90,6 +91,8 @@ export function ContractManager() {
   const [usesEv, setUsesEv] = useState(false)
   /** The contract whose people and bikes are open in the second dialog. */
   const [householdFor, setHouseholdFor] = useState<Contract | null>(null)
+  /** The contract being closed out with a prorated invoice. */
+  const [finalFor, setFinalFor] = useState<Contract | null>(null)
 
   useEffect(() => {
     void dispatch(fetchContracts())
@@ -257,6 +260,11 @@ export function ContractManager() {
                       <Button size="sm" variant="ghost" onClick={() => setHouseholdFor(contract)}>
                         {STRINGS.household.manage}
                       </Button>
+                      {contract.status === CONTRACT_STATUS.terminated ? null : (
+                        <Button size="sm" variant="ghost" onClick={() => setFinalFor(contract)}>
+                          {STRINGS.finalInvoice.action}
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
                         {STRINGS.common.edit}
                       </Button>
@@ -295,6 +303,8 @@ export function ContractManager() {
           />
         </Modal>
       ) : null}
+
+      {finalFor ? <FinalInvoiceModal contract={finalFor} onClose={() => setFinalFor(null)} /> : null}
 
       {open ? (
         <Modal

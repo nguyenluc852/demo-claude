@@ -141,7 +141,7 @@ def render_verification_email(verify_url: str) -> str:
     )
 
 
-def _work(line: InvoiceLine) -> str:
+def _work(line: InvoiceLine, invoice: InvoiceSchema) -> str:
     """The arithmetic behind one line, in words."""
     is_metered = line.code in (ServiceCode.ELECTRICITY, ServiceCode.WATER)
     if is_metered:
@@ -151,6 +151,13 @@ def _work(line: InvoiceLine) -> str:
             usage=_number(line.quantity),
             unit=line.unit,
             price=_money(line.unit_price),
+        )
+    if invoice.days_in_period is not None:
+        return EmailTemplate.WORK_FIXED_PRORATED.format(
+            quantity=_number(line.quantity),
+            price=_money(line.unit_price),
+            days_stayed=invoice.days_stayed,
+            days_in_period=invoice.days_in_period,
         )
     return EmailTemplate.WORK_FIXED.format(
         quantity=_number(line.quantity), price=_money(line.unit_price)
@@ -169,10 +176,17 @@ def _row(name: str, work: str, amount: float) -> str:
 
 
 def _meter_rows(invoice: InvoiceSchema) -> str:
-    rows = [
-        _row(EmailTemplate.ROW_RENT, EmailTemplate.WORK_RENT, invoice.room_charge)
-    ]
-    rows.extend(_row(line.name, _work(line), line.amount) for line in invoice.lines)
+    rent_work = (
+        EmailTemplate.WORK_RENT
+        if invoice.days_in_period is None
+        else EmailTemplate.WORK_RENT_PRORATED.format(
+            days_stayed=invoice.days_stayed, days_in_period=invoice.days_in_period
+        )
+    )
+    rows = [_row(EmailTemplate.ROW_RENT, rent_work, invoice.room_charge)]
+    rows.extend(
+        _row(line.name, _work(line, invoice), line.amount) for line in invoice.lines
+    )
     return "".join(rows)
 
 

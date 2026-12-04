@@ -13,6 +13,7 @@ from app.api.v1 import (
     items,
     leads,
     meters,
+    move_out,
     public,
     rooms,
     services,
@@ -35,6 +36,8 @@ api_router.include_router(contracts.router)
 api_router.include_router(household.staff_router)
 api_router.include_router(household.tenant_router)
 api_router.include_router(meters.router)
+api_router.include_router(move_out.tenant_router)
+api_router.include_router(move_out.staff_router)
 api_router.include_router(invoices.router)
 api_router.include_router(services.router)
 api_router.include_router(leads.router)

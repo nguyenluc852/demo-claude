@@ -23,6 +23,8 @@ export const SLICE = {
   tenant: 'tenant',
   household: 'household',
   buildings: 'buildings',
+  moveOut: 'moveOut',
+  moveOutNotices: 'moveOutNotices',
 } as const
 
 /** Async thunk request states. */
@@ -78,6 +80,14 @@ export const LEAD_STATUS = {
   contacted: 'contacted',
   closed: 'closed',
 } as const
+
+export const NOTICE_STATUS = {
+  new: 'new',
+  seen: 'seen',
+} as const
+
+/** Notice shorter than this many days is flagged. Mirrors Limits.SHORT_NOTICE_DAYS. */
+export const SHORT_NOTICE_DAYS = 30
 
 export const SERVICE_CATEGORY = {
   metered: 'metered',
@@ -138,6 +148,7 @@ export const ROUTE_PATH = {
   adminUsers: '/admin/users',
   adminBuildings: '/admin/buildings',
   adminLeads: '/admin/leads',
+  adminMoveOut: '/admin/move-out',
   tenant: '/tenant',
   tenantProfile: '/tenant/profile',
 } as const

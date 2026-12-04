@@ -15,7 +15,7 @@ from app.core.constants import InvoiceStatus, ServiceCode, ServiceUnit
 from app.core.messages import EmailTemplate, PdfText
 from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
 from app.services.email import render_invoice_email
-from app.services.pdf import _summary_rows, render_invoice_pdf
+from app.services.pdf import _proration_rows, _summary_rows, render_invoice_pdf
 
 ROOM_CHARGE = 3_000_000.0
 ELECTRIC_AMOUNT = 875_000.0
@@ -164,3 +164,52 @@ def test_email_carries_the_bank_details_with_the_transfer_reference() -> None:
     assert PLACEHOLDER_MARKER not in html
     assert invoice.room_number is not None
     assert f"{invoice.room_number} {invoice.period}" in html
+
+
+def test_invoice_pdf_mentions_the_prorated_days() -> None:
+    """A final invoice bills part of a month; the PDF has to say how much."""
+    final = _invoice().model_copy(update={"days_stayed": 15, "days_in_period": 30})
+
+    [row] = _proration_rows(final)
+
+    assert row[LABEL_COLUMN].startswith(PdfText.PRORATION_LABEL)
+    assert row[1] == PdfText.PRORATION_VALUE.format(days_stayed=15, days_in_period=30)
+    assert render_invoice_pdf(final, _settlement()).startswith(PDF_MAGIC)
+
+
+def test_a_full_month_pdf_has_no_proration_note() -> None:
+    assert _proration_rows(_invoice()) == []
+
+
+RATIO = {"days_stayed": 15, "days_in_period": 30}
+
+
+def _final_invoice() -> InvoiceSchema:
+    base = _invoice()
+    fixed = InvoiceLine(
+        code="cleaning",
+        name="Phi ve sinh",
+        unit=ServiceUnit.PER_ROOM,
+        unit_price=100_000.0,
+        quantity=1.0,
+        amount=50_000.0,
+    )
+    return base.model_copy(update={**RATIO, "lines": [*base.lines, fixed]})
+
+
+def test_final_invoice_email_shows_the_ratio_on_rent_and_fixed_lines() -> None:
+    html = render_invoice_email(_final_invoice(), _settlement())
+
+    assert EmailTemplate.WORK_RENT_PRORATED.format(**RATIO) in html
+    fixed_work = EmailTemplate.WORK_FIXED_PRORATED.format(
+        quantity="1", price=_money(100_000.0), **RATIO
+    )
+    assert fixed_work in html
+    assert EmailTemplate.WORK_RENT not in html
+
+
+def test_regular_invoice_email_is_unchanged() -> None:
+    html = render_invoice_email(_invoice(), _settlement())
+
+    assert EmailTemplate.WORK_RENT in html
+    assert EmailTemplate.WORK_RENT_PRORATED.format(**RATIO) not in html

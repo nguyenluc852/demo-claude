@@ -3,21 +3,9 @@ from typing import Self
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.common.validators import one_of
+from app.common.validators import matches_format, one_of
 from app.core.constants import Business, LeadStatus, Limits
 from app.core.messages import ErrorMessage
-
-
-def _matches_format(value: str, pattern: str) -> bool:
-    """True only for the exact zero-padded form, so "8:30" or "2026-1-5" fail.
-
-    A bare strptime accepts single-digit fields; the round trip does not, and the
-    zero padding is what lets visit times compare correctly as strings.
-    """
-    try:
-        return datetime.strptime(value, pattern).strftime(pattern) == value
-    except ValueError:
-        return False
 
 
 class LeadCreate(BaseModel):
@@ -33,7 +21,7 @@ class LeadCreate(BaseModel):
     @field_validator("visit_date")
     @classmethod
     def _valid_visit_date(cls, value: str | None) -> str | None:
-        if value is not None and not _matches_format(value, Business.VISIT_DATE_FORMAT):
+        if value is not None and not matches_format(value, Business.VISIT_DATE_FORMAT):
             raise ValueError(ErrorMessage.LEAD_VISIT_INVALID)
         return value
 
@@ -42,7 +30,7 @@ class LeadCreate(BaseModel):
     def _valid_visit_time(cls, value: str | None) -> str | None:
         if value is None:
             return value
-        if not _matches_format(value, Business.VISIT_TIME_FORMAT) or not (
+        if not matches_format(value, Business.VISIT_TIME_FORMAT) or not (
             Limits.VISIT_TIME_MIN <= value <= Limits.VISIT_TIME_MAX
         ):
             raise ValueError(ErrorMessage.LEAD_VISIT_INVALID)

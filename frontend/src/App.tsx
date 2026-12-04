@@ -10,6 +10,7 @@ import {
   HomePage,
   InvoicesPage,
   LeadsPage,
+  MoveOutNoticesPage,
   LoginPage,
   MetersPage,
   NotFoundPage,
@@ -51,6 +52,7 @@ export default function App() {
         <Route path={ROUTE_PATH.adminInvoices} element={adminRoute(<InvoicesPage />)} />
         <Route path={ROUTE_PATH.adminServices} element={adminRoute(<ServicesPage />)} />
         <Route path={ROUTE_PATH.adminLeads} element={adminRoute(<LeadsPage />)} />
+        <Route path={ROUTE_PATH.adminMoveOut} element={adminRoute(<MoveOutNoticesPage />)} />
         <Route
           path={ROUTE_PATH.adminBuildings}
           element={adminRoute(<BuildingsPage />, ADMIN_ONLY)}
