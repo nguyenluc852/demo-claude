@@ -39,6 +39,7 @@ _MANAGED_COLLECTIONS = (
     Collection.LEADS,
     Collection.RESIDENTS,
     Collection.VEHICLES,
+    Collection.BUILDINGS,
 )
 
 

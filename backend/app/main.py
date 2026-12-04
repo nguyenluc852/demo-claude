@@ -15,6 +15,7 @@ from app.core.constants import ApiPrefix, AppMeta
 from app.core.messages import ErrorCode, ErrorMessage
 from app.db import mongo
 from app.services import scheduler
+from app.services.building import building_service
 from app.services.service_setting import service_setting_service
 
 
@@ -22,6 +23,8 @@ from app.services.service_setting import service_setting_service
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Own the Mongo connection and the monthly mailer for the process lifetime."""
     await mongo.connect()
+    # Adopt records from before buildings existed, before anything reads them.
+    await building_service.ensure_default()
     await service_setting_service.ensure_defaults()
     # Off where the process sleeps between requests; the dispatch endpoint in
     # api/v1/invoices.py then carries the monthly run instead.
