@@ -5,6 +5,7 @@ import {
   ContactForm,
   FaqSection,
   HomeHero,
+  PricingSection,
   ProcessSection,
   PropertyBand,
   RoomShowcase,
@@ -24,6 +25,7 @@ export function HomePage() {
       <HomeHero />
       <PropertyBand />
       <AmenitiesSection />
+      <PricingSection />
       <RoomShowcase onBookRoom={setBookingRoom} />
       <ProcessSection />
       <FaqSection />

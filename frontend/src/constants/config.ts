@@ -151,6 +151,7 @@ export const ROOMS_ANCHOR = 'rooms' as const
 export const AMENITIES_ANCHOR = 'amenities' as const
 export const PROCESS_ANCHOR = 'process' as const
 export const FAQ_ANCHOR = 'faq' as const
+export const PRICING_ANCHOR = 'pricing' as const
 
 /** Key-less Google Maps endpoints; the encoded address is appended. */
 export const MAPS_EMBED_BASE = 'https://www.google.com/maps?output=embed&q=' as const

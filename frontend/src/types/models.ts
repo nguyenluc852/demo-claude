@@ -66,6 +66,14 @@ export interface RoomGridItem extends Room {
   occupancy: RoomOccupancy
 }
 
+/** One active service price, as the homepage may see it: no id, code or timestamps. */
+export interface PublicService {
+  name: string
+  unit_price: number
+  unit: string
+  category: string
+}
+
 export interface PublicRoom {
   id: string
   room_number: string
