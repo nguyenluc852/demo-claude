@@ -16,7 +16,12 @@ from typing import Any
 from bson import ObjectId
 
 from app.common.documents import canonical_id, serialize, to_object_id
-from app.common.exceptions import BadRequestError, EmailDeliveryError, NotFoundError
+from app.common.exceptions import (
+    BadRequestError,
+    ConflictError,
+    EmailDeliveryError,
+    NotFoundError,
+)
 from app.common.money import to_vnd
 from app.common.periods import Proration
 from app.core.config import settings
@@ -155,11 +160,15 @@ class InvoiceService:
         """Create or refresh the draft invoice a meter reading implies.
 
         Re-saving a reading recalculates the same period rather than duplicating
-        it, but an invoice that has already been sent or paid keeps its status.
+        it. Only a draft is recalculated: an invoice that has been issued is
+        refused outright (see `ensure_rebuildable`), never rewritten.
 
         With `proration` this is a final invoice: rent and fixed fees are billed
         for the days stayed only, and the two day counts are kept on the invoice.
         """
+        existing = await self.find_for_period(str(room[Field.ID]), period)
+        self.ensure_rebuildable(existing)
+
         ratio = proration.ratio if proration else 1.0
         room_charge = to_vnd(float(room.get("base_price", 0)) * ratio)
         occupants = int(contract.get("occupants", 1))
@@ -174,10 +183,6 @@ class InvoiceService:
             ratio=ratio,
         )
         total = to_vnd(room_charge + sum(line.amount for line in lines))
-
-        existing = await self._collection.find_one(
-            {Field.ROOM_ID: str(room[Field.ID]), Field.PERIOD: period}
-        )
 
         payload: dict[str, Any] = {
             Field.ROOM_ID: str(room[Field.ID]),
@@ -207,6 +212,20 @@ class InvoiceService:
 
         await self._collection.update_one({Field.ID: existing[Field.ID]}, {"$set": payload})
         return await self._decorate({**existing, **payload})
+
+    @staticmethod
+    def ensure_rebuildable(existing: dict[str, Any] | None) -> None:
+        """Refuse to recalculate a period whose invoice has been issued.
+
+        Once sent, the amount on an invoice is what the tenant was told, so its
+        lines, total and due date are frozen. Callers check this *before*
+        writing anything (the readings included); `upsert_for_period` checks it
+        again in case one forgets.
+        """
+        if existing is None:
+            return
+        if existing[Field.STATUS] != InvoiceStatus.DRAFT:
+            raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
 
     async def find_for_period(self, room_id: str, period: str) -> dict[str, Any] | None:
         """The one invoice a room can have for a period, if it exists yet."""

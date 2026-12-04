@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from bson import ObjectId
 from pymongo import ReturnDocument
 
+from app.common.exceptions import ConflictError
 from app.common.periods import current_period, shift_period
 from app.core.config import settings
 from app.core.constants import (
@@ -282,10 +283,16 @@ async def seed() -> None:
         for period in periods:
             electric += electric_step
             water += water_step
-            await meter_service.save(
-                room_id,
-                MeterReadingSave(period=period, electric_new=electric, water_new=water),
-            )
+            # A period whose invoice is no longer a draft (issued by an earlier
+            # run, or by hand) refuses a re-save. It is not the seed's to touch,
+            # so step over it rather than abort the run.
+            try:
+                await meter_service.save(
+                    room_id,
+                    MeterReadingSave(period=period, electric_new=electric, water_new=water),
+                )
+            except ConflictError:
+                continue
         await issue_invoices(room_id, periods)
         print(f"metered and issued {number} for {', '.join(periods)}")
 

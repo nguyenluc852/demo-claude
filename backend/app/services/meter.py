@@ -123,6 +123,9 @@ class MeterService:
     ) -> MeterRow:
         """Persist one room's readings and rebuild that period's invoice.
 
+        Refused with a 409 once that invoice has been issued (anything but a
+        draft): nothing is written, not even the readings.
+
         Without `proration`, a period already billed as a final invoice keeps the
         proration stored on it: re-saving its meters must not quietly turn it
         back into a full month.
@@ -135,6 +138,12 @@ class MeterService:
             raise NotFoundError(ErrorMessage.METER_NO_ACTIVE_CONTRACT)
 
         period = payload.period
+        # Before any write, readings included: an issued invoice and the readings
+        # it was billed from stay exactly as the tenant was sent them.
+        invoice_service.ensure_rebuildable(
+            await invoice_service.find_for_period(room_id, period)
+        )
+
         existing = await self._reading(room_id, period)
         if existing is None:
             electric_old, water_old = await self._carried_forward(room_id, period)
