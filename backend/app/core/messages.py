@@ -89,6 +89,7 @@ class ErrorMessage:
     PAYMENT_EXCEEDS_TOTAL: Final = "Số tiền thanh toán vượt quá tổng hóa đơn"
     PAYMENT_NEGATIVE: Final = "Số tiền thanh toán không hợp lệ"
     FINAL_INVOICE_DATE_INVALID: Final = "Ngày trả phòng không được trước ngày bắt đầu hợp đồng"
+    FINAL_INVOICE_DATE_FUTURE: Final = "Ngày trả phòng không được thuộc kỳ sau kỳ hiện tại"
     FINAL_INVOICE_ALREADY_ISSUED: Final = (
         "Hóa đơn của kỳ này đã được gửi hoặc thanh toán, không thể lập hóa đơn cuối"
     )

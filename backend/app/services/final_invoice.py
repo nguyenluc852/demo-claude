@@ -35,7 +35,7 @@ class FinalInvoiceService:
         period = format_period(move_out)
         # A date in a future period would bill readings that cannot exist yet.
         if period > current_period():
-            raise BadRequestError(ErrorMessage.FINAL_INVOICE_DATE_INVALID)
+            raise BadRequestError(ErrorMessage.FINAL_INVOICE_DATE_FUTURE)
         # Checked before anything is written: an issued invoice is never rebuilt.
         existing = await invoice_service.find_for_period(room_id, period)
         if existing is not None and existing[Field.STATUS] != InvoiceStatus.DRAFT:

@@ -261,7 +261,7 @@ def test_final_invoice_rejects_a_date_after_the_current_period(
     response = _issue(client, auth, contract_id, far_future)
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert response.json()["error"]["message"] == ErrorMessage.FINAL_INVOICE_DATE_INVALID
+    assert response.json()["error"]["message"] == ErrorMessage.FINAL_INVOICE_DATE_FUTURE
     assert _invoices_of(client, auth, far_future[:7]) == []
 
 
