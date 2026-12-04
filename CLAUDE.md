@@ -140,6 +140,10 @@ chỉ **tạo** operator, gặp tài khoản đã có thì bỏ qua — sửa t�
 email, tìm theo `SEED_ADMIN_USERNAME`). Cả ba đọc secret từ env; xem rule
 `secrets-from-env`.
 
+Về tòa nhà: seed tạo "Tòa A" và "Tòa B" rồi chia tám phòng 4/4 **chỉ khi chạy trên
+database chưa có tòa nào** (tức trước lần khởi động API đầu tiên). Nếu API đã khởi động và
+gán phòng vào "Tòa 1", seed chỉ thêm hai tòa rỗng và **không** chuyển phòng cũ.
+
 ### Frontend (từ thư mục `frontend/`)
 
 ```bash

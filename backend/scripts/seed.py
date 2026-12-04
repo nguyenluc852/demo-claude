@@ -195,8 +195,12 @@ async def seed() -> None:
     admin = admin_account()
 
     await mongo.connect()
-    # Buildings first, so the adoption below lands any orphans in Tòa A (the
-    # oldest building) instead of making a third, empty "Tòa 1".
+    # Tòa A/B are created first. That only decides which building is the
+    # oldest (the default) when the database has no building yet, i.e. the seed
+    # runs before the API has ever started: then Tòa A is the default and the
+    # rooms below split 4/4 between A and B. If the API already started, it made
+    # "Tòa 1" and adopted every room into it; the seed then adds Tòa A/B empty
+    # and does NOT move those rooms (they are found by number below and kept).
     buildings = await ensure_buildings()
     await building_service.ensure_default()
     await service_setting_service.ensure_defaults()
@@ -219,8 +223,9 @@ async def seed() -> None:
     for number, floor, room_type, area, price in ROOMS:
         # Looked up by number in *any* building: a database the API started
         # against before this seed already has these rooms in the default
-        # building, and creating them again in Tòa A/B would double every room
-        # and contract. Only rooms that do not exist yet go to their building.
+        # building ("Tòa 1"), and creating them again in Tòa A/B would double
+        # every room and contract. Existing rooms stay where they are; only
+        # rooms that do not exist yet go to their building from ROOM_BUILDING.
         existing = await mongo.get_collection(Collection.ROOMS).find_one(
             {Field.ROOM_NUMBER: number}, sort=[(Field.ID, 1)]
         )
