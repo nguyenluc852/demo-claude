@@ -21,6 +21,9 @@ export const API_ROUTES = {
 
   contracts: '/contracts',
   contractDetail: (id: string) => `/contracts/${id}`,
+  tenantMoveOut: '/tenant/move-out',
+  moveOutNotices: '/move-out-notices',
+  moveOutNoticeDetail: (id: string) => `/move-out-notices/${id}`,
   contractFinalInvoice: (id: string) => `/contracts/${id}/final-invoice`,
   contractResidents: (id: string) => `/contracts/${id}/residents`,
   contractResidentDetail: (id: string, residentId: string) =>

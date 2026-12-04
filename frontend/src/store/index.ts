@@ -9,6 +9,8 @@ import householdReducer from './slices/householdSlice'
 import healthReducer from './slices/healthSlice'
 import invoicesReducer from './slices/invoicesSlice'
 import leadsReducer from './slices/leadsSlice'
+import moveOutReducer from './slices/moveOutSlice'
+import moveOutNoticesReducer from './slices/moveOutNoticesSlice'
 import metersReducer from './slices/metersSlice'
 import publicReducer from './slices/publicSlice'
 import roomsReducer from './slices/roomsSlice'
@@ -27,6 +29,8 @@ export const store = configureStore({
     [SLICE.services]: servicesReducer,
     [SLICE.users]: usersReducer,
     [SLICE.leads]: leadsReducer,
+    [SLICE.moveOut]: moveOutReducer,
+    [SLICE.moveOutNotices]: moveOutNoticesReducer,
     [SLICE.dashboard]: dashboardReducer,
     [SLICE.publicSite]: publicReducer,
     [SLICE.tenant]: tenantReducer,

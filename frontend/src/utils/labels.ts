@@ -8,6 +8,7 @@ import {
   CONTRACT_STATUS,
   INVOICE_STATUS,
   LEAD_STATUS,
+  NOTICE_STATUS,
   PAYMENT_CYCLE,
   ROOM_STATUS,
   ROOM_TYPE,
@@ -77,6 +78,16 @@ const LEAD_STATUS_LABELS: Record<string, string> = {
   [LEAD_STATUS.closed]: STRINGS.leadStatus.closed,
 }
 
+const NOTICE_STATUS_LABELS: Record<string, string> = {
+  [NOTICE_STATUS.new]: STRINGS.noticeStatus.new,
+  [NOTICE_STATUS.seen]: STRINGS.noticeStatus.seen,
+}
+
+const NOTICE_STATUS_TONES: Record<string, BadgeStatus> = {
+  [NOTICE_STATUS.new]: 'warning',
+  [NOTICE_STATUS.seen]: 'neutral',
+}
+
 const LEAD_STATUS_TONES: Record<string, BadgeStatus> = {
   [LEAD_STATUS.new]: 'warning',
   [LEAD_STATUS.contacted]: 'positive',
@@ -121,6 +132,9 @@ export const invoiceStatusTone = (value: string): BadgeStatus =>
 export const leadStatusLabel = (value: string) => lookup(LEAD_STATUS_LABELS, value)
 export const leadStatusTone = (value: string): BadgeStatus =>
   LEAD_STATUS_TONES[value] ?? 'neutral'
+export const noticeStatusLabel = (value: string) => lookup(NOTICE_STATUS_LABELS, value)
+export const noticeStatusTone = (value: string): BadgeStatus =>
+  NOTICE_STATUS_TONES[value] ?? 'neutral'
 export const roleLabel = (value: string) => lookup(ROLE_LABELS, value)
 export const paymentCycleLabel = (value: string) => lookup(CYCLE_LABELS, value)
 export const serviceUnitLabel = (value: string) => lookup(UNIT_LABELS, value)

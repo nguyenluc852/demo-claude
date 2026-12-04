@@ -268,6 +268,27 @@ export interface ServiceInput {
 
 export type ServiceUpdate = Partial<Omit<ServiceInput, 'code' | 'building_id'>>
 
+export interface MoveOutNotice {
+  id: string
+  contract_id: string
+  room_number: string | null
+  building_id: string
+  tenant_name: string
+  tenant_phone: string
+  move_out_date: string
+  reason: string | null
+  status: string
+  /** Given fewer than SHORT_NOTICE_DAYS ahead; a warning only, never a refusal. */
+  short_notice: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MoveOutInput {
+  move_out_date: string
+  reason: string | null
+}
+
 export interface Lead {
   id: string
   name: string
