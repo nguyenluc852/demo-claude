@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { API_ROUTES, NOTICE_STATUS, QUERY_PARAM, SLICE, STRINGS } from '../../constants'
-import { selectBuilding } from '../../store/slices/buildingsSlice'
+import { fetchBuildings, selectBuilding } from '../../store/slices/buildingsSlice'
 import { makeStore, renderWithStore, stubMemoryStorage } from '../../test/utils'
 import type { MoveOutNotice } from '../../types/models'
 import { MoveOutNoticeManager } from './MoveOutNoticeManager'
@@ -73,6 +73,26 @@ describe('MoveOutNoticeManager', () => {
     // The action cell is the one deliberately unlabelled.
     expect(labelled.slice(0, -1)).toEqual(headers.slice(0, -1))
     expect(labelled.at(-1)).toBeNull()
+  })
+
+  it('names the building of each notice, or falls back when it is unknown', async () => {
+    stub([first, { ...second, building_id: 'gone' }])
+    const store = makeStore()
+    store.dispatch(
+      fetchBuildings.fulfilled(
+        [{ id: 'b1', name: 'Toa A', address: null, created_at: '2026-01-01T00:00:00' }],
+        '',
+        undefined,
+      ),
+    )
+    renderWithStore(<MoveOutNoticeManager />, store)
+    await screen.findByText(first.tenant_name)
+
+    expect(rowOf(first.tenant_name).getByText('Toa A')).toBeInTheDocument()
+    const orphan = screen.getByText(second.tenant_name).closest('tr') as HTMLElement
+    expect(orphan.querySelector(`[data-label="${STRINGS.moveOut.buildingColumn}"]`)).toHaveTextContent(
+      STRINGS.common.unknown,
+    )
   })
 
   it('flags only the short-notice row', async () => {

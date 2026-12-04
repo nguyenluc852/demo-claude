@@ -101,7 +101,9 @@ describe('MoveOutPanel', () => {
     stub({ ...notice, short_notice: true })
     renderWithStore(<MoveOutPanel contractStatus={CONTRACT_STATUS.active} />)
 
-    expect(await screen.findByText(STRINGS.moveOut.shortNotice)).toBeInTheDocument()
+    const hint = await screen.findByText(STRINGS.moveOut.shortNoticeHint)
+    expect(hint).toBeInTheDocument()
+    expect(hint).not.toHaveAttribute('data-tone', 'danger')
   })
 
   it('sends one request when the send button is clicked twice', async () => {

@@ -16,6 +16,7 @@ export function MoveOutNoticeManager() {
   )
   /* Switching building reloads this list: the dependency below is what makes it. */
   const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+  const buildings = useAppSelector((state) => state[SLICE.buildings].entities)
 
   useEffect(() => {
     void dispatch(fetchMoveOutNotices())
@@ -39,6 +40,7 @@ export function MoveOutNoticeManager() {
           <table>
             <thead>
               <tr>
+                <th>{STRINGS.moveOut.buildingColumn}</th>
                 <th>{STRINGS.moveOut.roomLabel}</th>
                 <th>{STRINGS.moveOut.tenantLabel}</th>
                 <th>{STRINGS.moveOut.phoneLabel}</th>
@@ -54,6 +56,10 @@ export function MoveOutNoticeManager() {
                 const pending = pendingIds.includes(notice.id)
                 return (
                   <tr key={notice.id}>
+                    <td data-label={STRINGS.moveOut.buildingColumn}>
+                      {buildings.find((b) => b.id === notice.building_id)?.name ??
+                        STRINGS.common.unknown}
+                    </td>
                     <td data-label={STRINGS.moveOut.roomLabel}>
                       <strong className="num">{notice.room_number}</strong>
                     </td>

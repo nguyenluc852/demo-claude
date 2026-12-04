@@ -77,7 +77,7 @@ export function MoveOutPanel({ contractStatus }: MoveOutPanelProps) {
             {STRINGS.moveOut.sentHeading}: <strong className="num">{formatDate(notice.move_out_date)}</strong>
           </p>
           {notice.short_notice ? (
-            <Notice message={STRINGS.moveOut.shortNotice} tone="danger" />
+            <Notice message={STRINGS.moveOut.shortNoticeHint} />
           ) : null}
           {notice.reason ? <p>{notice.reason}</p> : null}
         </div>

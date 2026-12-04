@@ -480,6 +480,8 @@ export const STRINGS = {
     withdrawConfirm: 'Rút thông báo trả phòng này?',
     sentHeading: 'Bạn đã báo trả phòng',
     shortNotice: 'Báo trước quá ngắn',
+    shortNoticeHint: 'Thông báo này gửi sát ngày trả phòng. Thông báo vẫn được ghi nhận.',
+    buildingColumn: 'Tòa',
     readOnly: 'Hợp đồng đã chấm dứt, bạn chỉ xem được thông báo này.',
     adminHeading: 'Thông báo trả phòng',
     empty: 'Chưa có thông báo trả phòng nào.',
