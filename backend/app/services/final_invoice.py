@@ -9,7 +9,7 @@ taken afterwards: meters can only be recorded while the contract is live.
 from datetime import datetime
 
 from app.common.exceptions import BadRequestError, ConflictError, NotFoundError
-from app.common.periods import format_period, proration_for
+from app.common.periods import current_period, format_period, proration_for
 from app.core.constants import Business, ContractStatus, Field, InvoiceStatus
 from app.core.messages import ErrorMessage
 from app.schemas.invoice import FinalInvoiceInput, InvoiceSchema
@@ -33,6 +33,9 @@ class FinalInvoiceService:
 
         room_id = str(contract[Field.ROOM_ID])
         period = format_period(move_out)
+        # A date in a future period would bill readings that cannot exist yet.
+        if period > current_period():
+            raise BadRequestError(ErrorMessage.FINAL_INVOICE_DATE_INVALID)
         # Checked before anything is written: an issued invoice is never rebuilt.
         existing = await invoice_service.find_for_period(room_id, period)
         if existing is not None and existing[Field.STATUS] != InvoiceStatus.DRAFT:

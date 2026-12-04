@@ -252,6 +252,30 @@ def test_final_invoice_rejects_a_date_before_the_contract_started(
     assert response.json()["error"]["message"] == ErrorMessage.FINAL_INVOICE_DATE_INVALID
 
 
+def test_final_invoice_rejects_a_date_after_the_current_period(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    _, contract_id = _occupied(client, auth)
+    far_future = "2062-06-15"
+
+    response = _issue(client, auth, contract_id, far_future)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json()["error"]["message"] == ErrorMessage.FINAL_INVOICE_DATE_INVALID
+    assert _invoices_of(client, auth, far_future[:7]) == []
+
+
+def test_final_invoice_accepts_a_date_in_the_current_period(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    _, contract_id = _occupied(client, auth)
+    today = date.today().isoformat()
+
+    response = _issue(client, auth, contract_id, today)
+
+    assert response.status_code == status.HTTP_201_CREATED
+
+
 @pytest.mark.parametrize("bad", ["2026-6-15", "15/06/2026", "2026-02-30", ""])
 def test_final_invoice_rejects_a_malformed_date(
     client: TestClient, auth: dict[str, str], bad: str
