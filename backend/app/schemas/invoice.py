@@ -2,8 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.common.validators import one_of
-from app.core.constants import InvoiceStatus, Limits
+from app.common.validators import matches_format, one_of
+from app.core.constants import Business, InvoiceStatus, Limits
+from app.core.messages import ErrorMessage
 
 
 class InvoiceLine(BaseModel):
@@ -41,6 +42,25 @@ class InvoiceSchema(BaseModel):
     due_date: datetime
     sent_at: datetime | None
     created_at: datetime
+    # Set only on a final invoice, which bills rent and fixed fees for the days
+    # stayed out of the days in the period.
+    days_stayed: int | None = None
+    days_in_period: int | None = None
+
+
+class FinalInvoiceInput(BaseModel):
+    """The move-out day plus the meters read on it."""
+
+    move_out_date: str
+    electric_new: float = Field(ge=0, le=Limits.METER_MAX)
+    water_new: float = Field(ge=0, le=Limits.METER_MAX)
+
+    @field_validator("move_out_date")
+    @classmethod
+    def _valid_date(cls, value: str) -> str:
+        if not matches_format(value, Business.DATE_FORMAT):
+            raise ValueError(ErrorMessage.DATE_FORMAT_INVALID)
+        return value
 
 
 class InvoiceSettlement(BaseModel):

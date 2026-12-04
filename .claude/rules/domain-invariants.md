@@ -31,6 +31,12 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
 - **Gửi lại hóa đơn không bao giờ ghi đè trạng thái thanh toán.** Gửi lần đầu chuyển
   hóa đơn nháp sang `unpaid`; gửi lại một hóa đơn đã trả một phần hoặc đã trả đủ thì
   giữ nguyên trạng thái đó.
+- **Hóa đơn cuối là hóa đơn của chính kỳ chứa ngày trả phòng, tính theo ngày ở.** Tiền phòng
+  và mọi phí cố định nhân `ngày ở / số ngày của tháng` (ngày trả tính là một ngày ở; hợp đồng
+  bắt đầu cùng tháng thì đếm từ ngày bắt đầu); điện nước theo chỉ số thực. Nó thay hóa đơn
+  nháp của kỳ đó chứ không thêm cái thứ hai, kỳ đã gửi/đã trả thì từ chối (409) chứ không ghi
+  đè, và **không tự chấm dứt hợp đồng** hay đổi trạng thái phòng — chấm dứt là bước riêng, làm
+  sau. Lưu lại chỉ số của kỳ đó giữ nguyên tỷ lệ (`days_stayed`/`days_in_period` trên hóa đơn).
 - **Cổng khách thuê không bao giờ thấy hóa đơn `draft`.** Nháp là hóa đơn chưa phát
   hành: lưu lại chỉ số sẽ tính lại chính nó, nên hiện ra là báo cho khách một con số
   còn được phép đổi. `InvoiceStatus.TENANT_VISIBLE` chốt danh sách trạng thái được

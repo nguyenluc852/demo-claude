@@ -40,6 +40,7 @@ class Route:
     CONTRACT_RESIDENT_DETAIL: Final = "/contracts/{contract_id}/residents/{resident_id}"
     CONTRACT_VEHICLES: Final = "/contracts/{contract_id}/vehicles"
     CONTRACT_VEHICLE_DETAIL: Final = "/contracts/{contract_id}/vehicles/{vehicle_id}"
+    CONTRACT_FINAL_INVOICE: Final = "/contracts/{contract_id}/final-invoice"
 
     # Meter readings
     METERS: Final = "/meters"
@@ -147,6 +148,10 @@ class Field:
     BUILDING_ID: Final = "building_id"
     ADDRESS: Final = "address"
     ELECTRIC_VEHICLES: Final = "electric_vehicles"
+    START_DATE: Final = "start_date"
+    # A final invoice bills part of its period; both stay null on a full month.
+    DAYS_STAYED: Final = "days_stayed"
+    DAYS_IN_PERIOD: Final = "days_in_period"
 
 
 class UserRole:
@@ -178,6 +183,8 @@ class ContractStatus:
     TERMINATED: Final = "terminated"
     OVERDUE: Final = "overdue"
     ALL: Final = (ACTIVE, EXPIRING, TERMINATED, OVERDUE)
+    # Stored statuses under which the lease still runs.
+    LIVE: Final = (ACTIVE, EXPIRING, OVERDUE)
 
 
 class PaymentCycle:
@@ -295,7 +302,9 @@ class Business:
     MONEY_ROUNDING: Final = 0
     VERIFICATION_TOKEN_BYTES: Final = 32
     PERIOD_FORMAT: Final = "%Y-%m"
-    VISIT_DATE_FORMAT: Final = "%Y-%m-%d"
+    # A calendar day as the API exchanges it (`YYYY-MM-DD`).
+    DATE_FORMAT: Final = "%Y-%m-%d"
+    VISIT_DATE_FORMAT: Final = DATE_FORMAT
     VISIT_TIME_FORMAT: Final = "%H:%M"
     # The building every pre-existing record is adopted into on first start.
     DEFAULT_BUILDING_NAME: Final = "Tòa 1"
