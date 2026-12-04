@@ -157,11 +157,10 @@ class RoomService:
             await building_service.get(building_id)
             # Contracts, readings, and invoices hold a copy of the old building;
             # moving the room would split its history across two buildings.
-            had_contract = await get_collection(Collection.CONTRACTS).find_one(
-                {Field.ROOM_ID: room_id}
-            )
-            if had_contract is not None:
-                raise ConflictError(ErrorMessage.ROOM_BUILDING_LOCKED)
+            # Readings and invoices outlive a deleted contract, so all three count.
+            for name in (Collection.CONTRACTS, Collection.METER_READINGS, Collection.INVOICES):
+                if await get_collection(name).find_one({Field.ROOM_ID: room_id}) is not None:
+                    raise ConflictError(ErrorMessage.ROOM_BUILDING_LOCKED)
 
         room_number = str(changes.get(Field.ROOM_NUMBER, existing[Field.ROOM_NUMBER]))
         if (Field.ROOM_NUMBER in changes or Field.BUILDING_ID in changes) and (

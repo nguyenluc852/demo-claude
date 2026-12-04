@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.core.constants import ContractStatus, Field, QueryParam, RoomStatus, Route
 from app.core.messages import ErrorCode, ErrorMessage
 from tests.conftest import API
-from tests.factories import create_building, create_contract, create_room
+from tests.factories import create_building, create_contract, create_room, save_reading
 
 ROOM_BODY: dict[str, Any] = {
     "room_number": "201",
@@ -201,3 +201,25 @@ def test_public_rooms_show_the_building_name(client: TestClient, auth: dict[str,
         [row["name"] for row in client.get(f"{API}{Route.BUILDINGS}", headers=auth).json()["data"]]
     )
     assert all(Field.BUILDING_ID not in row for row in rows)
+
+
+def test_room_building_stays_locked_after_its_contract_is_deleted(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    """The invoice outlives the contract and still carries the old building."""
+    other = create_building(client, auth, name="Toa B")
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"])
+    assert save_reading(client, auth, room["id"], "2026-08", 150, 12).status_code == 200
+    deleted = client.delete(
+        f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract['id'])}", headers=auth
+    )
+    assert deleted.status_code == 204
+
+    response = client.patch(
+        f"{API}{Route.ROOM_DETAIL.format(room_id=room['id'])}",
+        json={Field.BUILDING_ID: other["id"]},
+        headers=auth,
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["message"] == ErrorMessage.ROOM_BUILDING_LOCKED
