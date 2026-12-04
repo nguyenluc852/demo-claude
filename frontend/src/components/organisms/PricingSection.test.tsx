@@ -60,4 +60,32 @@ describe('PricingSection', () => {
     await waitFor(() => expect(screen.getByText(STRINGS.home.pricingEmpty)).toBeInTheDocument())
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
+
+  it('groups the prices under one heading per building', async () => {
+    stub([
+      { building_name: 'Toa A', name: 'Điện', unit_price: 3500, unit: SERVICE_UNIT.perKwh, category: SERVICE_CATEGORY.metered },
+      { building_name: 'Toa B', name: 'Điện', unit_price: 4000, unit: SERVICE_UNIT.perKwh, category: SERVICE_CATEGORY.metered },
+    ])
+    renderWithStore(<PricingSection />)
+
+    await screen.findByRole('heading', { name: 'Toa A' })
+    expect(screen.getByRole('heading', { name: 'Toa B' })).toBeInTheDocument()
+    expect(screen.getAllByRole('table')).toHaveLength(2)
+    for (const table of screen.getAllByRole('table')) {
+      const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent)
+      const labels = within(within(table).getAllByRole('row')[1])
+        .getAllByRole('cell')
+        .map((c) => c.getAttribute('data-label'))
+      expect(labels).toEqual(headers)
+    }
+  })
+
+  it('labels the electric vehicle fee with its own unit', async () => {
+    stub([
+      { building_name: 'Toa A', name: 'Phí xe điện', unit_price: 100000, unit: SERVICE_UNIT.perEv, category: SERVICE_CATEGORY.fixed },
+    ])
+    renderWithStore(<PricingSection />)
+
+    expect(await screen.findByText(STRINGS.serviceUnit.perEv)).toBeInTheDocument()
+  })
 })

@@ -96,6 +96,10 @@ export function RoomShowcase({ onBookRoom }: RoomShowcaseProps) {
           <ImageGallery images={selected.images} alt={selected.room_number} />
           <div className="field-row">
             <div className="field">
+              <span>{STRINGS.buildings.columnLabel}</span>
+              <strong>{selected.building_name}</strong>
+            </div>
+            <div className="field">
               <span>{STRINGS.room.priceLabel}</span>
               <strong className="num">
                 {formatMoney(selected.base_price)}

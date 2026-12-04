@@ -292,6 +292,8 @@ export const STRINGS = {
     depositLabel: 'Tiền cọc',
     cycleLabel: 'Kỳ thanh toán',
     occupantsLabel: 'Số người ở',
+    usesEvLabel: 'Dùng xe điện',
+    evCountLabel: 'Số xe điện',
     noteLabel: 'Ghi chú',
     statusLabel: 'Trạng thái',
     emailVerified: 'Email đã xác minh',

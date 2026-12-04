@@ -71,7 +71,10 @@ export function AdminSidebar() {
         ))}
         {/* Account administration is the admin's alone; a manager never sees it. */}
         {user?.role === USER_ROLE.admin ? (
-          <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
+          <>
+            <NavLink to={ROUTE_PATH.adminBuildings}>{STRINGS.nav.buildings}</NavLink>
+            <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
+          </>
         ) : null}
       </nav>
 

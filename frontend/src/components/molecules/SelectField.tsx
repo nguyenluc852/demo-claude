@@ -9,6 +9,7 @@ interface SelectFieldProps {
   onChange: (value: string) => void
   disabled?: boolean
   placeholder?: string
+  required?: boolean
 }
 
 export function SelectField({
@@ -19,6 +20,7 @@ export function SelectField({
   onChange,
   disabled,
   placeholder,
+  required,
 }: SelectFieldProps) {
   return (
     <label className="field" htmlFor={name}>
@@ -28,6 +30,7 @@ export function SelectField({
         name={name}
         value={value}
         disabled={disabled}
+        required={required}
         onChange={(event) => onChange(event.target.value)}
       >
         {placeholder ? <option value="">{placeholder}</option> : null}

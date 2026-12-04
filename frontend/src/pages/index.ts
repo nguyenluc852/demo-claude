@@ -1,3 +1,4 @@
+export * from './BuildingsPage'
 export * from './ContractsPage'
 export * from './DashboardPage'
 export * from './HomePage'

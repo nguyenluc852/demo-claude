@@ -36,7 +36,12 @@ export function ServiceManager() {
     (state) => state[SLICE.services],
   )
   /* Switching building reloads this list: the dependency below is what makes it. */
-  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+  const { entities: buildings, selectedId: buildingId } = useAppSelector(
+    (state) => state[SLICE.buildings],
+  )
+  const buildingName = (id: string) => buildings.find((b) => b.id === id)?.name ?? STRINGS.common.unknown
+  const showBuilding = buildingId === null
+  const [needBuilding, setNeedBuilding] = useState(false)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<ServicePrice | null>(null)
   const [form, setForm] = useState<ServiceInput>(EMPTY_FORM)
@@ -46,8 +51,14 @@ export function ServiceManager() {
   }, [dispatch, buildingId])
 
   function openCreate() {
+    // A price belongs to one building, so "all buildings" cannot receive one.
+    if (buildingId === null) {
+      setNeedBuilding(true)
+      return
+    }
+    setNeedBuilding(false)
     setEditing(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, building_id: buildingId })
     setOpen(true)
   }
 
@@ -72,7 +83,7 @@ export function ServiceManager() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (editing) {
-      const { code: _code, ...editable } = form
+      const { code: _code, building_id: _building, ...editable } = form
       const result = await dispatch(updateService({ id: editing.id, payload: editable }))
       if (updateService.fulfilled.match(result)) {
         setOpen(false)
@@ -102,6 +113,9 @@ export function ServiceManager() {
 
       <p data-tone="muted">{STRINGS.service.subtitle}</p>
 
+      {needBuilding && buildingId === null ? (
+        <Notice message={STRINGS.buildings.pickFirst} />
+      ) : null}
       {error && !open ? <Notice message={error} tone="danger" /> : null}
       {status === STATUS.loading ? <Spinner label={STRINGS.common.loading} /> : null}
 
@@ -112,6 +126,7 @@ export function ServiceManager() {
           <table>
             <thead>
               <tr>
+                {showBuilding ? <th>{STRINGS.buildings.columnLabel}</th> : null}
                 <th>{STRINGS.service.codeLabel}</th>
                 <th>{STRINGS.service.nameLabel}</th>
                 <th className="num">{STRINGS.service.priceLabel}</th>
@@ -124,6 +139,11 @@ export function ServiceManager() {
             <tbody>
               {entities.map((service) => (
                 <tr key={service.id}>
+                  {showBuilding ? (
+                    <td data-label={STRINGS.buildings.columnLabel}>
+                      {buildingName(service.building_id)}
+                    </td>
+                  ) : null}
                   <td data-label={STRINGS.service.codeLabel}>
                     <code>{service.code}</code>
                   </td>

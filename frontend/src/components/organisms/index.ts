@@ -1,5 +1,6 @@
 export * from './AdminSidebar'
 export * from './AmenitiesSection'
+export * from './BuildingManager'
 export * from './ContactForm'
 export * from './ContractManager'
 export * from './FaqSection'
