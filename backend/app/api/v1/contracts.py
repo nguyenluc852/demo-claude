@@ -14,9 +14,10 @@ async def list_contracts(
     pagination: PaginationDep,
     _: StaffDep,
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[ContractSchema]:
     contracts, total = await contract_service.list(
-        pagination.offset, pagination.size, status_filter
+        pagination.offset, pagination.size, status_filter, building_id
     )
     return PageResponse(
         data=contracts,

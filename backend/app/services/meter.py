@@ -66,7 +66,11 @@ class MeterService:
         )
 
     async def grid(
-        self, period: str | None = None, tab: str = MeterFilter.ALL, search: str = ""
+        self,
+        period: str | None = None,
+        tab: str = MeterFilter.ALL,
+        search: str = "",
+        building_id: str | None = None,
     ) -> list[MeterRow]:
         """One row per occupied room, both meters side by side."""
         target = period or current_period()
@@ -76,7 +80,7 @@ class MeterService:
         async for contract in contracts.find({Field.STATUS: {"$in": _LIVE_STATUSES}}):
             by_room[str(contract[Field.ROOM_ID])] = contract
 
-        rooms, _ = await room_service.list(0, Pagination.GRID_SIZE)
+        rooms, _ = await room_service.list(0, Pagination.GRID_SIZE, building_id=building_id)
         invoices = get_collection(Collection.INVOICES)
 
         rows: list[MeterRow] = []
@@ -141,6 +145,7 @@ class MeterService:
         document: dict[str, Any] = {
             Field.ROOM_ID: room_id,
             Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "electric_old": electric_old,
             "electric_new": payload.electric_new,

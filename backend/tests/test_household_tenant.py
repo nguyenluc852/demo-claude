@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.core.constants import AuthScheme, Collection, ContractStatus, Field, Header, Route
 from app.core.messages import ErrorMessage
+from app.schemas.household import ResidentInput, ResidentUpdate, VehicleInput, VehicleUpdate
 from tests.conftest import API
 from tests.factories import create_contract, create_room
 
@@ -98,6 +99,28 @@ def test_a_tenant_cannot_change_occupants_or_pick_the_contract(
 
     contracts = mongo_database[Collection.CONTRACTS]
     assert {doc["occupants"] for doc in contracts.find()} == {3}
+
+
+def test_a_tenant_cannot_change_electric_vehicles(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    """Like `occupants`, the EV count is billed, so only staff set it."""
+    alice, contract_id = _tenant(client, mongo_database, auth, "a@example.com", "101")
+
+    refused = client.patch(
+        _url(Route.CONTRACT_DETAIL, contract_id=contract_id),
+        json={Field.ELECTRIC_VEHICLES: 5},
+        headers=alice,
+    )
+    assert refused.status_code == status.HTTP_403_FORBIDDEN
+
+    # The self-service bodies have no such field, so it cannot ride along either.
+    for schema in (ResidentInput, ResidentUpdate, VehicleInput, VehicleUpdate):
+        assert Field.ELECTRIC_VEHICLES not in schema.model_fields, schema.__name__
+    sneaky = {**RESIDENT, Field.ELECTRIC_VEHICLES: 5}
+    assert client.post(_url(Route.TENANT_RESIDENTS), json=sneaky, headers=alice).status_code == 201
+    contract = mongo_database[Collection.CONTRACTS].find_one({})
+    assert contract.get(Field.ELECTRIC_VEHICLES, 0) == 0
 
 
 def test_a_tenant_is_blocked_on_a_terminated_contract_but_staff_can_still_clear_a_plate(

@@ -41,6 +41,13 @@ class ErrorMessage:
     ROOM_NOT_FOUND: Final = "Không tìm thấy phòng"
     ROOM_NUMBER_TAKEN: Final = "Số phòng này đã tồn tại"
     ROOM_HAS_ACTIVE_CONTRACT: Final = "Phòng đang có hợp đồng hiệu lực, không thể xóa"
+    ROOM_BUILDING_LOCKED: Final = (
+        "Phòng đã từng có hợp đồng, không thể chuyển sang tòa khác"
+    )
+
+    # Buildings
+    BUILDING_NOT_FOUND: Final = "Không tìm thấy tòa nhà"
+    BUILDING_HAS_ROOMS: Final = "Tòa nhà còn phòng, không thể xóa"
 
     # Contracts
     CONTRACT_NOT_FOUND: Final = "Không tìm thấy hợp đồng"

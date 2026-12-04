@@ -53,9 +53,14 @@ def _remaining(doc: dict[str, Any]) -> float:
     return max(float(doc[Field.TOTAL]) - float(doc.get(Field.PAID_AMOUNT, 0.0)), 0.0)
 
 
-def _fixed_quantity(unit: str, occupants: int) -> float:
-    """Per-person fees scale with the household; per-room and per-month do not."""
-    return float(occupants) if unit == ServiceUnit.PER_PERSON else 1.0
+def _fixed_quantity(unit: str, occupants: int, electric_vehicles: int) -> float:
+    """Per-person fees scale with the household and per-EV fees with the
+    contract's electric vehicles; per-room and per-month fees do not."""
+    if unit == ServiceUnit.PER_PERSON:
+        return float(occupants)
+    if unit == ServiceUnit.PER_EV:
+        return float(electric_vehicles)
+    return 1.0
 
 
 class InvoiceService:
@@ -82,10 +87,12 @@ class InvoiceService:
         electric_usage: float,
         water_usage: float,
         occupants: int,
+        electric_vehicles: int,
         meters: dict[str, tuple[float, float]],
+        building_id: str,
     ) -> list[InvoiceLine]:
-        """Turn the current price list plus this period's usage into billed lines."""
-        prices = await service_setting_service.active_map()
+        """Turn the room's building's price list plus this period's usage into lines."""
+        prices = await service_setting_service.active_map(building_id)
         lines: list[InvoiceLine] = []
 
         usage_by_code = {
@@ -106,7 +113,10 @@ class InvoiceService:
                 old_new = meters.get(code)
                 meter_old, meter_new = old_new if old_new else (None, None)
             else:
-                quantity = _fixed_quantity(unit, occupants)
+                quantity = _fixed_quantity(unit, occupants, electric_vehicles)
+                if unit == ServiceUnit.PER_EV and quantity == 0:
+                    # No electric vehicle, no charge — and no zero line either.
+                    continue
                 meter_old = meter_new = None
 
             lines.append(
@@ -139,7 +149,15 @@ class InvoiceService:
         """
         room_charge = to_vnd(float(room.get("base_price", 0)))
         occupants = int(contract.get("occupants", 1))
-        lines = await self.build_lines(electric_usage, water_usage, occupants, meters)
+        lines = await self.build_lines(
+            electric_usage=electric_usage,
+            water_usage=water_usage,
+            occupants=occupants,
+            # Contracts signed before the field existed have no EVs.
+            electric_vehicles=int(contract.get(Field.ELECTRIC_VEHICLES, 0)),
+            meters=meters,
+            building_id=str(room[Field.BUILDING_ID]),
+        )
         total = to_vnd(room_charge + sum(line.amount for line in lines))
 
         existing = await self._collection.find_one(
@@ -149,6 +167,7 @@ class InvoiceService:
         payload: dict[str, Any] = {
             Field.ROOM_ID: str(room[Field.ID]),
             Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "room_charge": room_charge,
             "lines": [line.model_dump() for line in lines],
@@ -180,6 +199,7 @@ class InvoiceService:
         period: str | None = None,
         contract_id: str | None = None,
         statuses: tuple[str, ...] | None = None,
+        building_id: str | None = None,
     ) -> tuple[list[InvoiceSchema], int]:
         query: dict[str, Any] = {}
         if status:
@@ -190,6 +210,8 @@ class InvoiceService:
             query[Field.PERIOD] = period
         if contract_id:
             query[Field.CONTRACT_ID] = contract_id
+        if building_id:
+            query[Field.BUILDING_ID] = building_id
 
         total: int = await self._collection.count_documents(query)
         cursor = (

@@ -6,10 +6,13 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from bson import ObjectId
 from fastapi.testclient import TestClient
 
+from app.common.periods import current_period
 from app.core.constants import (
     AuthScheme,
+    Business,
     Collection,
     Field,
     Header,
@@ -19,12 +22,20 @@ from app.core.constants import (
     QueryParam,
     Route,
     ServiceCategory,
+    ServiceCode,
     ServiceUnit,
     UserRole,
 )
 from app.core.messages import ErrorCode, ErrorMessage
 from tests.conftest import API
-from tests.factories import create_contract, create_room, save_reading
+from tests.factories import (
+    building_services,
+    create_building,
+    create_contract,
+    create_room,
+    default_building_id,
+    save_reading,
+)
 
 PERIOD = "2026-08"
 EARLIER_PERIOD = "2026-07"
@@ -487,12 +498,6 @@ def test_price_changes_do_not_rewrite_issued_invoices(
     assert billed["unit_price"] == 3_500
     assert invoice["total"] == EXPECTED_TOTAL
 
-    # Restore the seeded price so the shared services collection stays stable.
-    client.patch(
-        f"{API}{Route.SERVICE_DETAIL.format(service_id=electricity['id'])}",
-        json={"unit_price": 3_500},
-        headers=auth,
-    )
 
 
 VISIT_DATE = "2026-12-20"
@@ -575,22 +580,20 @@ def test_old_lead_without_visit_fields_still_lists(
     assert lead["visit_time"] is None
 
 
-PUBLIC_SERVICE_KEYS = {"name", "unit_price", "unit", "category"}
+PUBLIC_SERVICE_KEYS = {"building_name", "name", "unit_price", "unit", "category"}
 
 
 @pytest.fixture
 def toggled_services(client: TestClient, auth: dict[str, str]) -> Iterator[tuple[str, str]]:
-    """One switched-on and one switched-off service, removed afterwards.
-
-    The services collection is shared across the suite (it is not wiped between
-    cases), so codes are unique per run and the rows are deleted on the way out.
-    """
+    """One switched-on and one switched-off service in the default building."""
     suffix = uuid4().hex[:8]
+    building_id = default_building_id(client, auth)
     created: list[dict[str, Any]] = []
     for active in (True, False):
         response = client.post(
             f"{API}{Route.SERVICES}",
             json={
+                "building_id": building_id,
                 "code": f"test-{active}-{suffix}",
                 "name": f"Dich vu {active} {suffix}",
                 "unit_price": 20_000,
@@ -603,10 +606,6 @@ def toggled_services(client: TestClient, auth: dict[str, str]) -> Iterator[tuple
         assert response.status_code == 201, response.text
         created.append(response.json()["data"])
     yield created[0]["name"], created[1]["name"]
-    for service in created:
-        client.delete(
-            f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}", headers=auth
-        )
 
 
 def test_public_services_list_only_active_prices(
@@ -639,3 +638,175 @@ def test_public_services_put_metered_prices_first(client: TestClient) -> None:
 def test_public_services_needs_no_token_but_admin_list_does(client: TestClient) -> None:
     assert client.get(f"{API}{Route.PUBLIC_SERVICES}").status_code == 200
     assert client.get(f"{API}{Route.SERVICES}").status_code == 401
+
+
+def _new_service(building_id: str, code: str) -> dict[str, Any]:
+    return {
+        "building_id": building_id,
+        "code": code,
+        "name": f"Dich vu {code}",
+        "unit_price": 20_000,
+        "unit": ServiceUnit.PER_MONTH,
+        "category": ServiceCategory.FIXED,
+    }
+
+
+def test_service_code_is_unique_per_building_not_globally(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    first = create_building(client, auth, name="Toa A")
+    second = create_building(client, auth, name="Toa B")
+
+    for building in (first, second):
+        created = client.post(
+            f"{API}{Route.SERVICES}", json=_new_service(building["id"], "parking"), headers=auth
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["data"]["building_id"] == building["id"]
+
+    taken = client.post(
+        f"{API}{Route.SERVICES}", json=_new_service(first["id"], "parking"), headers=auth
+    )
+    assert taken.status_code == 409
+    assert taken.json()["error"]["message"] == ErrorMessage.SERVICE_CODE_TAKEN
+
+
+def test_service_creation_needs_an_existing_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    response = client.post(
+        f"{API}{Route.SERVICES}", json=_new_service(str(ObjectId()), "parking"), headers=auth
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == ErrorMessage.BUILDING_NOT_FOUND
+
+
+def test_new_building_gets_the_default_price_list(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, name="Toa Moi")
+
+    services = building_services(client, auth, building["id"])
+
+    codes = {service["code"] for service in services}
+    assert {
+        ServiceCode.ELECTRICITY,
+        ServiceCode.WATER,
+        "internet",
+        "security",
+        "sanitation",
+        ServiceCode.EV_CHARGING,
+    } <= codes
+    assert all(service["building_id"] == building["id"] for service in services)
+
+
+def test_service_list_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    default_id = default_building_id(client, auth)
+    other = create_building(client, auth, name="Toa B")
+
+    everything = client.get(f"{API}{Route.SERVICES}", headers=auth).json()
+    scoped = building_services(client, auth, other["id"])
+
+    assert {service["building_id"] for service in scoped} == {other["id"]}
+    assert everything["meta"]["total"] == len(scoped) + len(
+        building_services(client, auth, default_id)
+    )
+
+
+def test_public_services_are_labelled_with_their_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    create_building(client, auth, name="Toa B")
+
+    services = client.get(f"{API}{Route.PUBLIC_SERVICES}").json()["data"]
+
+    names = [service["building_name"] for service in services]
+    assert set(names) == {"Toa B", Business.DEFAULT_BUILDING_NAME}
+    # Grouped by building first, so each building's prices sit together.
+    assert names == sorted(names)
+    for service in services:
+        assert "building_id" not in service
+
+
+def _two_buildings(client: TestClient, auth: dict[str, str]) -> tuple[str, str]:
+    """Building A: two rooms, one let and billed this month. Building B: one room,
+    let and billed with a different usage, so every total differs between them."""
+    first = default_building_id(client, auth)
+    second = create_building(client, auth, name="Toa B")["id"]
+
+    let_a = create_room(client, auth, building_id=first)
+    create_room(client, auth, room_number="102", building_id=first)
+    create_contract(client, auth, let_a["id"])
+    save_reading(client, auth, let_a["id"], current_period(), 150, 12)
+
+    let_b = create_room(client, auth, building_id=second)
+    create_contract(
+        client, auth, let_b["id"], tenant_email="b@example.com", tenant_phone="0911111111"
+    )
+    save_reading(client, auth, let_b["id"], current_period(), 50, 4)
+    return first, second
+
+
+def _summary(client: TestClient, auth: dict[str, str], building_id: str | None) -> Any:
+    params = {QueryParam.BUILDING_ID: building_id} if building_id else {}
+    response = client.get(f"{API}{Route.DASHBOARD_SUMMARY}", params=params, headers=auth)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _revenue(client: TestClient, auth: dict[str, str], building_id: str | None) -> Any:
+    params: dict[str, Any] = {QueryParam.MONTHS: 12}
+    if building_id:
+        params[QueryParam.BUILDING_ID] = building_id
+    response = client.get(f"{API}{Route.DASHBOARD_REVENUE}", params=params, headers=auth)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _invoice_total(client: TestClient, auth: dict[str, str], building_id: str) -> float:
+    invoices = client.get(
+        f"{API}{Route.INVOICES}", params={QueryParam.BUILDING_ID: building_id}, headers=auth
+    ).json()["data"]
+    return float(sum(invoice["total"] for invoice in invoices))
+
+
+def test_summary_counts_only_the_chosen_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    first, second = _two_buildings(client, auth)
+    first_total = _invoice_total(client, auth, first)
+
+    data = _summary(client, auth, first)
+
+    assert data["total_rooms"] == 2
+    assert data["occupied_rooms"] == 1
+    assert data["available_rooms"] == 1
+    assert data["active_contracts"] == 1
+    assert data["unpaid_invoices"] == 1
+    assert data["outstanding_amount"] == first_total
+    assert data["current_month_revenue"] == first_total
+    assert first_total != _invoice_total(client, auth, second)
+
+
+def test_summary_without_a_building_adds_both(client: TestClient, auth: dict[str, str]) -> None:
+    first, second = _two_buildings(client, auth)
+
+    both = _summary(client, auth, None)
+    one, other = _summary(client, auth, first), _summary(client, auth, second)
+
+    assert both["total_rooms"] == 3
+    for key in both:
+        assert both[key] == one[key] + other[key], key
+
+
+def test_revenue_series_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    first, second = _two_buildings(client, auth)
+
+    one, other = _revenue(client, auth, first), _revenue(client, auth, second)
+    both = _revenue(client, auth, None)
+
+    assert one["total_revenue"] == _invoice_total(client, auth, first)
+    assert other["total_revenue"] == _invoice_total(client, auth, second)
+    assert both["total_revenue"] == one["total_revenue"] + other["total_revenue"]
+    this_month = next(p for p in one["points"] if p["period"] == current_period())
+    assert this_month["room_revenue"] == 3_000_000

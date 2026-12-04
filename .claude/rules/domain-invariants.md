@@ -21,7 +21,13 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   Lưu lại lần nữa sẽ tính lại chính kỳ đó chứ không tạo hóa đơn thứ hai. Chỉ số nhỏ hơn
   chỉ số kỳ trước bị từ chối.
 - **Dòng hóa đơn chụp lại đơn giá tại thời điểm xuất**, nên sửa bảng giá trong Cài đặt
-  chung không bao giờ ghi đè hóa đơn đã phát hành.
+  chung không bao giờ ghi đè hóa đơn đã phát hành. **Mỗi tòa có bảng giá riêng** (mã dịch vụ
+  duy nhất trong một tòa), hóa đơn lấy giá của tòa chứa phòng; tòa mới được bù bảng giá mặc
+  định, xóa tòa xóa luôn bảng giá của nó.
+- **Phí xe điện tính theo `electric_vehicles` của hợp đồng** (0..`Limits.EV_MAX`, mặc định 0):
+  dòng `ServiceCode.EV_CHARGING`, đơn vị `ServiceUnit.PER_EV`, số lượng bằng số xe; bằng 0
+  thì không có dòng. Con số này độc lập với danh sách xe máy đã khai, và như `occupants`, chỉ
+  nhân viên đổi. Sửa số xe chỉ ảnh hưởng hóa đơn tính sau đó.
 - **Gửi lại hóa đơn không bao giờ ghi đè trạng thái thanh toán.** Gửi lần đầu chuyển
   hóa đơn nháp sang `unpaid`; gửi lại một hóa đơn đã trả một phần hoặc đã trả đủ thì
   giữ nguyên trạng thái đó.

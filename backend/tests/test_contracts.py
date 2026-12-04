@@ -3,11 +3,20 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.common.exceptions import EmailDeliveryError
-from app.core.constants import Collection, ContractStatus, Field, RoomStatus, Route, UserRole
+from app.core.constants import (
+    Collection,
+    ContractStatus,
+    Field,
+    Limits,
+    QueryParam,
+    RoomStatus,
+    Route,
+    UserRole,
+)
 from app.core.messages import EmailTemplate, ErrorCode
 from app.services import auth as auth_service_module
 from tests.conftest import API
-from tests.factories import LONG_TERM_END, create_contract, create_room
+from tests.factories import LONG_TERM_END, create_building, create_contract, create_room
 
 
 def _room_status(client: TestClient, auth: dict[str, str], room_id: str) -> str:
@@ -234,3 +243,72 @@ def test_a_broken_mailer_does_not_swallow_the_occupied_room_conflict(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == ErrorCode.CONFLICT
+
+
+def test_contract_list_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    other = create_building(client, auth, name="Toa B")
+    here = create_contract(client, auth, create_room(client, auth)["id"])
+    there = create_contract(
+        client,
+        auth,
+        create_room(client, auth, building_id=other["id"])["id"],
+        tenant_email="there@example.com",
+    )
+    url = f"{API}{Route.CONTRACTS}"
+
+    only_other = client.get(url, params={QueryParam.BUILDING_ID: other["id"]}, headers=auth)
+    assert [row["id"] for row in only_other.json()["data"]] == [there["id"]]
+    assert only_other.json()["meta"]["total"] == 1
+    assert only_other.json()["data"][0][Field.BUILDING_ID] == other["id"]
+
+    everything = client.get(url, headers=auth).json()
+    assert sorted(row["id"] for row in everything["data"]) == sorted([here["id"], there["id"]])
+
+
+def test_contract_defaults_to_no_electric_vehicles(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"])
+    assert contract[Field.ELECTRIC_VEHICLES] == 0
+
+
+def test_contract_rejects_negative_or_excessive_electric_vehicles(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    base = {
+        "room_id": room["id"],
+        "tenant_name": "Nguyen Van A",
+        "tenant_id_card": "001234567",
+        "tenant_phone": "0912345678",
+        "tenant_email": "tenant@example.com",
+        "start_date": "2026-01-01T00:00:00Z",
+        "end_date": LONG_TERM_END,
+        "deposit": 3_000_000,
+    }
+    for count in (-1, Limits.EV_MAX + 1):
+        response = client.post(
+            f"{API}{Route.CONTRACTS}", json={**base, Field.ELECTRIC_VEHICLES: count}, headers=auth
+        )
+        assert response.status_code == 422, count
+
+    contract = create_contract(client, auth, room["id"])
+    detail = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract['id'])}"
+    for count in (-1, Limits.EV_MAX + 1):
+        refused = client.patch(detail, json={Field.ELECTRIC_VEHICLES: count}, headers=auth)
+        assert refused.status_code == 422, count
+
+
+def test_staff_can_change_electric_vehicles_back_to_zero(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"], **{Field.ELECTRIC_VEHICLES: 2})
+    assert contract[Field.ELECTRIC_VEHICLES] == 2
+    detail = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract['id'])}"
+
+    response = client.patch(detail, json={Field.ELECTRIC_VEHICLES: 0}, headers=auth)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"][Field.ELECTRIC_VEHICLES] == 0

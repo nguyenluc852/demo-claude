@@ -86,9 +86,15 @@ class ContractService:
         return ContractSchema.model_validate(data)
 
     async def list(
-        self, offset: int, limit: int, status: str | None = None
+        self,
+        offset: int,
+        limit: int,
+        status: str | None = None,
+        building_id: str | None = None,
     ) -> tuple[list[ContractSchema], int]:
         query: dict[str, Any] = {Field.STATUS: status} if status else {}
+        if building_id:
+            query[Field.BUILDING_ID] = building_id
         total: int = await self._collection.count_documents(query)
         cursor = self._collection.find(query).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
         return [await self._decorate(doc) async for doc in cursor], total
@@ -118,13 +124,16 @@ class ContractService:
         return document
 
     async def create(self, payload: ContractCreate) -> ContractSchema:
-        await room_service.get_document(payload.room_id)  # 404s on an unknown room
+        room = await room_service.get_document(payload.room_id)  # 404s on an unknown room
         if await self.active_for_room(payload.room_id) is not None:
             raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED)
 
         document: dict[str, Any] = {
             **payload.model_dump(),
             "tenant_email": payload.tenant_email.lower(),
+            # A snapshot of the room's building, so lists and revenue can be
+            # scoped without joining back to the room.
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.STATUS: ContractStatus.ACTIVE,
             Field.CREATED_AT: datetime.now(UTC),
         }

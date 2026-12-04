@@ -11,9 +11,12 @@ router = APIRouter(tags=[Tag.ROOMS])
 
 # Declared before the detail route so "grid" is not captured as a room id.
 @router.get(Route.ROOMS_GRID, response_model=PageResponse[RoomGridItem])
-async def room_grid(_: StaffDep) -> PageResponse[RoomGridItem]:
+async def room_grid(
+    _: StaffDep,
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
+) -> PageResponse[RoomGridItem]:
     """The colour-coded board on the dashboard, capped at one property's worth."""
-    items = await room_service.grid(Pagination.GRID_SIZE)
+    items = await room_service.grid(Pagination.GRID_SIZE, building_id)
     return PageResponse(
         data=items,
         meta=PageMeta(
@@ -28,9 +31,10 @@ async def list_rooms(
     _: StaffDep,
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
     search: str | None = Query(default=None, alias=QueryParam.SEARCH),
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[RoomSchema]:
     rooms, total = await room_service.list(
-        pagination.offset, pagination.size, status_filter, search
+        pagination.offset, pagination.size, status_filter, search, building_id
     )
     return PageResponse(
         data=rooms,

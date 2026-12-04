@@ -65,6 +65,10 @@ class Route:
     DASHBOARD_SUMMARY: Final = "/dashboard/summary"
     DASHBOARD_REVENUE: Final = "/dashboard/revenue"
 
+    # Buildings
+    BUILDINGS: Final = "/buildings"
+    BUILDING_DETAIL: Final = "/buildings/{building_id}"
+
     # Public (unauthenticated) surface for the homepage
     PUBLIC_ROOMS: Final = "/public/rooms"
     PUBLIC_LEADS: Final = "/public/leads"
@@ -93,6 +97,7 @@ class Tag:
     DASHBOARD: Final = "dashboard"
     PUBLIC: Final = "public"
     TENANT: Final = "tenant"
+    BUILDINGS: Final = "buildings"
 
 
 class Collection:
@@ -107,6 +112,7 @@ class Collection:
     LEADS: Final = "leads"
     RESIDENTS: Final = "residents"
     VEHICLES: Final = "vehicles"
+    BUILDINGS: Final = "buildings"
 
 
 class Field:
@@ -138,6 +144,9 @@ class Field:
     NAME: Final = "name"
     ACTIVE: Final = "active"
     CATEGORY: Final = "category"
+    BUILDING_ID: Final = "building_id"
+    ADDRESS: Final = "address"
+    ELECTRIC_VEHICLES: Final = "electric_vehicles"
 
 
 class UserRole:
@@ -213,6 +222,7 @@ class ServiceCode:
 
     ELECTRICITY: Final = "electricity"
     WATER: Final = "water"
+    EV_CHARGING: Final = "ev_charging"
 
 
 class ServiceUnit:
@@ -221,7 +231,9 @@ class ServiceUnit:
     PER_ROOM: Final = "room"
     PER_PERSON: Final = "person"
     PER_MONTH: Final = "month"
-    ALL: Final = (PER_KWH, PER_CUBIC_METER, PER_ROOM, PER_PERSON, PER_MONTH)
+    # Per electric vehicle per month; the quantity is the contract's EV count.
+    PER_EV: Final = "ev"
+    ALL: Final = (PER_KWH, PER_CUBIC_METER, PER_ROOM, PER_PERSON, PER_MONTH, PER_EV)
 
 
 class MeterFilter:
@@ -264,6 +276,7 @@ class Limits:
     FLOOR_MAX: Final = 100
     PLATE_MIN: Final = 4
     PLATE_MAX: Final = 15
+    EV_MAX: Final = 20
     # Viewing hours shown on the homepage; both ends are inclusive. Compared as
     # zero-padded "HH:MM" strings, which order the same way as the times do.
     VISIT_TIME_MIN: Final = "08:00"
@@ -284,6 +297,8 @@ class Business:
     PERIOD_FORMAT: Final = "%Y-%m"
     VISIT_DATE_FORMAT: Final = "%Y-%m-%d"
     VISIT_TIME_FORMAT: Final = "%H:%M"
+    # The building every pre-existing record is adopted into on first start.
+    DEFAULT_BUILDING_NAME: Final = "Tòa 1"
 
 
 class Brevo:
@@ -340,3 +355,4 @@ class QueryParam:
     MONTHS: Final = "months"
     TOKEN: Final = "token"
     ROOM_ID: Final = "room_id"
+    BUILDING_ID: Final = "building_id"

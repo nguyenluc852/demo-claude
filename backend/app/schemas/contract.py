@@ -18,6 +18,9 @@ class ContractBase(BaseModel):
     deposit: float = Field(ge=0, le=Limits.MONEY_MAX)
     payment_cycle: str = PaymentCycle.MONTHLY
     occupants: int = Field(default=1, ge=1)
+    # Billed per vehicle on every invoice; 0 means the contract has none. Staff
+    # only, like `occupants` — no tenant route accepts it.
+    electric_vehicles: int = Field(default=0, ge=0, le=Limits.EV_MAX)
     note: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
 
     @field_validator("payment_cycle")
@@ -52,6 +55,7 @@ class ContractUpdate(BaseModel):
     deposit: float | None = Field(default=None, ge=0, le=Limits.MONEY_MAX)
     payment_cycle: str | None = None
     occupants: int | None = Field(default=None, ge=1)
+    electric_vehicles: int | None = Field(default=None, ge=0, le=Limits.EV_MAX)
     note: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
     status: str | None = None
 
@@ -68,6 +72,8 @@ class ContractUpdate(BaseModel):
 
 class ContractSchema(ContractBase):
     id: str
+    # Copied from the room at signing; never taken from the request.
+    building_id: str | None = None
     status: str
     email_verified: bool = False
     room_number: str | None = None
