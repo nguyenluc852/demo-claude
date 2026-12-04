@@ -71,6 +71,14 @@ const PATHS = {
       <path d="m13.2 14 1.3 1.6 1.3-1.6" />
     </>
   ),
+  building: (
+    <>
+      <rect x="4.5" y="3" width="10" height="18" rx="1.5" />
+      <path d="M14.5 9h3a2 2 0 0 1 2 2v10h-5" />
+      <path d="M8 7.5h3M8 11h3M8 14.5h3" />
+      <path d="M2.5 21h19" />
+    </>
+  ),
   chevron: <path d="m6 9.5 6 6 6-6" />,
   pin: (
     <>
