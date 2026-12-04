@@ -37,6 +37,13 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   nháp của kỳ đó chứ không thêm cái thứ hai, kỳ đã gửi/đã trả thì từ chối (409) chứ không ghi
   đè, và **không tự chấm dứt hợp đồng** hay đổi trạng thái phòng — chấm dứt là bước riêng, làm
   sau. Lưu lại chỉ số của kỳ đó giữ nguyên tỷ lệ (`days_stayed`/`days_in_period` trên hóa đơn).
+- **Thông báo trả phòng chỉ là thông tin.** Mỗi hợp đồng tối đa một bản ghi (index unique
+  `contract_id`); khách gửi, sửa, rút qua `/tenant/move-out` với hợp đồng lấy từ
+  `user.contract_id`, hợp đồng đã chấm dứt thì chỉ xem. Sửa thì trạng thái về `new` dù nhân
+  viên đã đánh dấu `seen`. Ngày dự kiến không được ở quá khứ nhưng có thể sau ngày hết hạn hợp
+  đồng. Báo ngắn hơn `Limits.SHORT_NOTICE_DAYS` chỉ gắn cờ `short_notice`, không chặn. Thông
+  báo không bao giờ tự chấm dứt hợp đồng hay đổi trạng thái phòng; xóa hợp đồng thì xóa luôn
+  thông báo.
 - **Cổng khách thuê không bao giờ thấy hóa đơn `draft`.** Nháp là hóa đơn chưa phát
   hành: lưu lại chỉ số sẽ tính lại chính nó, nên hiện ra là báo cho khách một con số
   còn được phép đổi. `InvoiceStatus.TENANT_VISIBLE` chốt danh sách trạng thái được

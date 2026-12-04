@@ -99,6 +99,10 @@ class ErrorMessage:
     # Tenant portal
     TENANT_NO_CONTRACT: Final = "Tài khoản của bạn chưa được gắn với hợp đồng nào"
 
+    # Move-out notices
+    MOVE_OUT_DATE_IN_PAST: Final = "Ngày dự kiến trả phòng không được ở quá khứ"
+    MOVE_OUT_NOTICE_NOT_FOUND: Final = "Không tìm thấy thông báo trả phòng"
+
 
 class SuccessMessage:
     ITEM_CREATED: Final = "Item created"

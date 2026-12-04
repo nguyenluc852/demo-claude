@@ -82,6 +82,11 @@ class Route:
     TENANT_RESIDENT_DETAIL: Final = "/tenant/residents/{resident_id}"
     TENANT_VEHICLES: Final = "/tenant/vehicles"
     TENANT_VEHICLE_DETAIL: Final = "/tenant/vehicles/{vehicle_id}"
+    TENANT_MOVE_OUT: Final = "/tenant/move-out"
+
+    # Move-out notices, as staff see them
+    MOVE_OUT_NOTICES: Final = "/move-out-notices"
+    MOVE_OUT_NOTICE_DETAIL: Final = "/move-out-notices/{notice_id}"
 
 
 class Tag:
@@ -99,6 +104,7 @@ class Tag:
     PUBLIC: Final = "public"
     TENANT: Final = "tenant"
     BUILDINGS: Final = "buildings"
+    MOVE_OUT: Final = "move-out"
 
 
 class Collection:
@@ -114,6 +120,7 @@ class Collection:
     RESIDENTS: Final = "residents"
     VEHICLES: Final = "vehicles"
     BUILDINGS: Final = "buildings"
+    MOVE_OUT_NOTICES: Final = "move_out_notices"
 
 
 class Field:
@@ -152,6 +159,11 @@ class Field:
     # A final invoice bills part of its period; both stay null on a full month.
     DAYS_STAYED: Final = "days_stayed"
     DAYS_IN_PERIOD: Final = "days_in_period"
+    MOVE_OUT_DATE: Final = "move_out_date"
+    REASON: Final = "reason"
+    UPDATED_AT: Final = "updated_at"
+    TENANT_NAME: Final = "tenant_name"
+    TENANT_PHONE: Final = "tenant_phone"
 
 
 class UserRole:
@@ -216,6 +228,14 @@ class LeadStatus:
     CONTACTED: Final = "contacted"
     CLOSED: Final = "closed"
     ALL: Final = (NEW, CONTACTED, CLOSED)
+
+
+class NoticeStatus:
+    """Whether staff have read a move-out notice. Editing it makes it new again."""
+
+    NEW: Final = "new"
+    SEEN: Final = "seen"
+    ALL: Final = (NEW, SEEN)
 
 
 class ServiceCategory:
@@ -284,6 +304,8 @@ class Limits:
     PLATE_MIN: Final = 4
     PLATE_MAX: Final = 15
     EV_MAX: Final = 20
+    # Notice shorter than this is flagged to staff, never refused.
+    SHORT_NOTICE_DAYS: Final = 30
     # Viewing hours shown on the homepage; both ends are inclusive. Compared as
     # zero-padded "HH:MM" strings, which order the same way as the times do.
     VISIT_TIME_MIN: Final = "08:00"

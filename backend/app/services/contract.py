@@ -24,6 +24,7 @@ from app.db.mongo import get_collection
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
 from app.services.auth import send_verification_email
 from app.services.household import household_service
+from app.services.move_out import move_out_service
 from app.services.room import room_service
 from app.services.user import user_service
 
@@ -197,6 +198,7 @@ class ContractService:
     async def delete(self, contract_id: str) -> None:
         existing = await self.get_document(contract_id)
         await household_service.delete_for_contract(str(existing[Field.ID]))
+        await move_out_service.delete_for_contract(str(existing[Field.ID]))
         await self._collection.delete_one({Field.ID: existing[Field.ID]})
         # The room must not stay marked occupied by a contract that no longer exists.
         await room_service.set_status(
