@@ -10,18 +10,29 @@ from typing import Any
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
-from app.core.constants import AuthScheme, Business, Collection, Field, Header, Route, UserRole
+from app.core.constants import (
+    AuthScheme,
+    Business,
+    Collection,
+    Field,
+    Header,
+    Route,
+    ServiceCategory,
+    ServiceCode,
+    ServiceUnit,
+    UserRole,
+)
 from app.core.messages import ErrorMessage
 from app.services.building import building_service
+from app.services.service_setting import service_setting_service
 from tests.conftest import API
 
 MANAGER_EMAIL = "manager@motel.example.com"
 MANAGER_PASSWORD = "pytest-fixture-only"
 
-# Codes no other test bills against. The services collection is not wiped between
-# cases, and the price list is still read as a whole, so an orphan service left
-# active would turn up on every later invoice.
 ORPHAN_SERVICE_CODE = "pytest_orphan_service"
+# A price an operator set before buildings existed; the seeded default differs.
+LEGACY_ELECTRICITY_PRICE = 3_900.0
 
 
 def _manager_headers(client: TestClient, auth: dict[str, str]) -> dict[str, str]:
@@ -123,7 +134,14 @@ def test_cannot_delete_a_building_that_still_has_rooms(
     assert response.json()["error"]["message"] == ErrorMessage.BUILDING_HAS_ROOMS
 
     mongo_database[Collection.ROOMS].delete_many({Field.BUILDING_ID: building["id"]})
+    assert mongo_database[Collection.SERVICES].count_documents(
+        {Field.BUILDING_ID: building["id"]}
+    )
     assert client.delete(detail, headers=auth).status_code == 204
+    # Its price list goes with it rather than lingering as rows no screen shows.
+    assert mongo_database[Collection.SERVICES].count_documents(
+        {Field.BUILDING_ID: building["id"]}
+    ) == 0
 
 
 def test_ensure_default_creates_one_building_and_adopts_old_records(
@@ -138,18 +156,52 @@ def test_ensure_default_creates_one_building_and_adopts_old_records(
         Collection.SERVICES: {Field.CODE: ORPHAN_SERVICE_CODE, Field.ACTIVE: False},
     }
     ids = {name: mongo_database[name].insert_one(doc).inserted_id for name, doc in orphans.items()}
-    try:
-        default_id = _ensure_default(client)
 
-        buildings = list(mongo_database[Collection.BUILDINGS].find({}))
-        assert len(buildings) == 1
-        assert buildings[0][Field.NAME] == Business.DEFAULT_BUILDING_NAME
-        assert str(buildings[0][Field.ID]) == default_id
-        for name, inserted in ids.items():
-            adopted = mongo_database[name].find_one({Field.ID: inserted})
-            assert adopted[Field.BUILDING_ID] == default_id, name
-    finally:
-        mongo_database[Collection.SERVICES].delete_many({Field.CODE: ORPHAN_SERVICE_CODE})
+    default_id = _ensure_default(client)
+
+    buildings = list(mongo_database[Collection.BUILDINGS].find({}))
+    assert len(buildings) == 1
+    assert buildings[0][Field.NAME] == Business.DEFAULT_BUILDING_NAME
+    assert str(buildings[0][Field.ID]) == default_id
+    for name, inserted in ids.items():
+        adopted = mongo_database[name].find_one({Field.ID: inserted})
+        assert adopted[Field.BUILDING_ID] == default_id, name
+
+
+def test_migration_keeps_the_old_price_list_instead_of_colliding_with_defaults(
+    client: TestClient, mongo_database: Any
+) -> None:
+    """A database from before buildings: services carry the reserved codes but
+    no building. Creating the default building must not seed its own copy first,
+    or adopting the old rows would collide on the (building_id, code) index."""
+    mongo_database[Collection.BUILDINGS].delete_many({})
+    mongo_database[Collection.SERVICES].delete_many({})
+    mongo_database[Collection.SERVICES].insert_one(
+        {
+            Field.CODE: ServiceCode.ELECTRICITY,
+            Field.NAME: "Tien dien",
+            "unit_price": LEGACY_ELECTRICITY_PRICE,
+            "unit": ServiceUnit.PER_KWH,
+            Field.CATEGORY: ServiceCategory.METERED,
+            Field.ACTIVE: True,
+        }
+    )
+
+    default_id = _ensure_default(client)
+    portal: Any = client.portal
+    portal.call(service_setting_service.ensure_defaults)
+
+    electricity = list(
+        mongo_database[Collection.SERVICES].find(
+            {Field.BUILDING_ID: default_id, Field.CODE: ServiceCode.ELECTRICITY}
+        )
+    )
+    assert len(electricity) == 1
+    assert electricity[0]["unit_price"] == LEGACY_ELECTRICITY_PRICE
+    # The rest of the standard list is filled in around the kept row.
+    assert mongo_database[Collection.SERVICES].count_documents(
+        {Field.BUILDING_ID: default_id, Field.CODE: ServiceCode.WATER}
+    ) == 1
 
 
 def test_ensure_default_is_idempotent(client: TestClient, mongo_database: Any) -> None:

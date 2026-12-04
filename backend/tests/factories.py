@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from app.core.constants import PaymentCycle, RoomType, Route
+from app.core.constants import PaymentCycle, QueryParam, RoomType, Route
 from tests.conftest import API
 
 # A contract that must read as "active" has to end well beyond the 30-day
@@ -93,3 +93,28 @@ def save_reading(
         json={"period": period, "electric_new": electric, "water_new": water},
         headers=auth,
     )
+
+
+def building_services(
+    client: TestClient, auth: dict[str, str], building_id: str
+) -> list[dict[str, Any]]:
+    """The price list of one building, as staff see it."""
+    response = client.get(
+        f"{API}{Route.SERVICES}", params={QueryParam.BUILDING_ID: building_id}, headers=auth
+    )
+    assert response.status_code == 200, response.text
+    services: list[dict[str, Any]] = response.json()["data"]
+    return services
+
+
+def set_service_price(
+    client: TestClient, auth: dict[str, str], building_id: str, code: str, unit_price: float
+) -> None:
+    """Reprice one service of one building; every other building keeps its own."""
+    service = next(s for s in building_services(client, auth, building_id) if s["code"] == code)
+    response = client.patch(
+        f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}",
+        json={"unit_price": unit_price},
+        headers=auth,
+    )
+    assert response.status_code == 200, response.text

@@ -1,8 +1,8 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from app.common.deps import PaginationDep, StaffDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
-from app.core.constants import Route, Tag
+from app.core.constants import QueryParam, Route, Tag
 from app.schemas.service import ServiceCreate, ServiceSchema, ServiceUpdate
 from app.services.service_setting import service_setting_service
 
@@ -11,9 +11,13 @@ router = APIRouter(tags=[Tag.SERVICES])
 
 @router.get(Route.SERVICES, response_model=PageResponse[ServiceSchema])
 async def list_services(
-    pagination: PaginationDep, _: StaffDep
+    pagination: PaginationDep,
+    _: StaffDep,
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[ServiceSchema]:
-    services, total = await service_setting_service.list(pagination.offset, pagination.size)
+    services, total = await service_setting_service.list(
+        pagination.offset, pagination.size, building_id
+    )
     return PageResponse(
         data=services,
         meta=PageMeta(page=pagination.page, size=pagination.size, total=total),

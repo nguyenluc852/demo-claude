@@ -17,7 +17,13 @@ from app.core.constants import (
 )
 from app.core.messages import ErrorCode
 from tests.conftest import API
-from tests.factories import create_building, create_contract, create_room, save_reading
+from tests.factories import (
+    create_building,
+    create_contract,
+    create_room,
+    save_reading,
+    set_service_price,
+)
 
 PERIOD = "2026-08"
 NEXT_PERIOD = "2026-09"
@@ -267,3 +273,31 @@ def test_contract_meter_and_invoice_lists_filter_by_building(
         f"{API}{Route.INVOICES}", params={QueryParam.BUILDING_ID: other["id"]}, headers=auth
     ).json()["data"][0]
     assert invoice[Field.BUILDING_ID] == other["id"]
+
+
+def test_invoice_uses_the_price_of_the_rooms_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    first = create_building(client, auth, name="Toa A")
+    second = create_building(client, auth, name="Toa B")
+    set_service_price(client, auth, first["id"], ServiceCode.ELECTRICITY, 3_500)
+    set_service_price(client, auth, second["id"], ServiceCode.ELECTRICITY, 4_000)
+
+    for building in (first, second):
+        room = create_room(client, auth, building_id=building["id"])
+        create_contract(client, auth, room["id"])
+        assert save_reading(client, auth, room["id"], PERIOD, 150, 12).status_code == 200
+
+    def electricity_of(building_id: str) -> dict[str, Any]:
+        invoices = client.get(
+            f"{API}{Route.INVOICES}", params={QueryParam.BUILDING_ID: building_id}, headers=auth
+        ).json()["data"]
+        assert len(invoices) == 1
+        line: dict[str, Any] = next(
+            row for row in invoices[0]["lines"] if row["code"] == ServiceCode.ELECTRICITY
+        )
+        return line
+
+    assert electricity_of(first["id"])["amount"] == 150 * 3_500
+    assert electricity_of(second["id"])["amount"] == 150 * 4_000
+    assert electricity_of(second["id"])["unit_price"] == 4_000

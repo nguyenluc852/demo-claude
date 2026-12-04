@@ -83,9 +83,10 @@ class InvoiceService:
         water_usage: float,
         occupants: int,
         meters: dict[str, tuple[float, float]],
+        building_id: str,
     ) -> list[InvoiceLine]:
-        """Turn the current price list plus this period's usage into billed lines."""
-        prices = await service_setting_service.active_map()
+        """Turn the room's building's price list plus this period's usage into lines."""
+        prices = await service_setting_service.active_map(building_id)
         lines: list[InvoiceLine] = []
 
         usage_by_code = {
@@ -139,7 +140,13 @@ class InvoiceService:
         """
         room_charge = to_vnd(float(room.get("base_price", 0)))
         occupants = int(contract.get("occupants", 1))
-        lines = await self.build_lines(electric_usage, water_usage, occupants, meters)
+        lines = await self.build_lines(
+            electric_usage=electric_usage,
+            water_usage=water_usage,
+            occupants=occupants,
+            meters=meters,
+            building_id=str(room[Field.BUILDING_ID]),
+        )
         total = to_vnd(room_charge + sum(line.amount for line in lines))
 
         existing = await self._collection.find_one(

@@ -1,7 +1,13 @@
 """Master data: the unit prices every invoice is calculated from.
 
-Prices are read at invoice time and copied onto the invoice line, so changing a
-price here never rewrites an invoice that was already issued.
+Each building keeps its own price list, unique by `(building_id, code)`, and an
+invoice is priced from the list of the building its room sits in. Prices are
+read at invoice time and copied onto the invoice line, so changing a price here
+never rewrites an invoice that was already issued.
+
+Buildings are read straight from their collection rather than through
+`building_service`: that service seeds a new building's prices through this
+one, and importing it back would be circular.
 """
 
 from datetime import UTC, datetime
@@ -78,36 +84,77 @@ class ServiceSettingService:
     def _collection(self) -> Any:
         return get_collection(Collection.SERVICES)
 
-    async def ensure_defaults(self) -> None:
-        """Seed the standard price list once, so a fresh database can bill."""
-        for entry in DEFAULT_SERVICES:
-            await self._collection.update_one(
-                {Field.CODE: entry[Field.CODE]},
-                {"$setOnInsert": {**entry, Field.CREATED_AT: datetime.now(UTC)}},
-                upsert=True,
-            )
+    async def _building_names(self) -> dict[str, str]:
+        cursor = get_collection(Collection.BUILDINGS).find({}, {Field.NAME: 1})
+        return {str(doc[Field.ID]): str(doc[Field.NAME]) async for doc in cursor}
 
-    async def list(self, offset: int, limit: int) -> tuple[list[ServiceSchema], int]:
-        total: int = await self._collection.count_documents({})
-        cursor = self._collection.find({}).sort(Field.CODE, 1).skip(offset).limit(limit)
+    async def _require_building(self, building_id: str) -> None:
+        building = await get_collection(Collection.BUILDINGS).find_one(
+            {Field.ID: to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)}
+        )
+        if building is None:
+            raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+
+    async def ensure_defaults(self, building_id: str | None = None) -> None:
+        """Fill in the standard price list for one building, or for every one.
+
+        Only missing codes are inserted (`$setOnInsert`), so a price an operator
+        already changed is kept and a default added later reaches every building
+        on the next start.
+        """
+        targets = [building_id] if building_id else list(await self._building_names())
+        for target in targets:
+            for entry in DEFAULT_SERVICES:
+                await self._collection.update_one(
+                    {Field.BUILDING_ID: target, Field.CODE: entry[Field.CODE]},
+                    {"$setOnInsert": {**entry, Field.CREATED_AT: datetime.now(UTC)}},
+                    upsert=True,
+                )
+
+    async def list(
+        self, offset: int, limit: int, building_id: str | None = None
+    ) -> tuple[list[ServiceSchema], int]:
+        query: dict[str, Any] = {}
+        if building_id:
+            query[Field.BUILDING_ID] = building_id
+        total: int = await self._collection.count_documents(query)
+        cursor = (
+            self._collection.find(query)
+            .sort([(Field.BUILDING_ID, 1), (Field.CODE, 1)])
+            .skip(offset)
+            .limit(limit)
+        )
         return [ServiceSchema.model_validate(serialize(doc)) async for doc in cursor], total
 
-    async def active_map(self) -> dict[str, dict[str, Any]]:
-        """Active prices keyed by code — the lookup the invoice formula uses."""
-        cursor = self._collection.find({"active": True})
+    async def active_map(self, building_id: str) -> dict[str, dict[str, Any]]:
+        """One building's active prices keyed by code — what its invoices use."""
+        cursor = self._collection.find({Field.ACTIVE: True, Field.BUILDING_ID: building_id})
         return {str(doc[Field.CODE]): doc async for doc in cursor}
 
-    async def list_public(self, limit: int) -> PublicServices:
-        """Switched-on prices for visitors, metered services first, then by name.
+    async def delete_for_building(self, building_id: str) -> None:
+        """Drop a removed building's price list, so no row points at nothing."""
+        await self._collection.delete_many({Field.BUILDING_ID: building_id})
 
-        Category order follows `ServiceCategory.ALL` rather than the alphabet, so
-        electricity and water lead the list the homepage shows.
+    async def list_public(self, limit: int) -> PublicServices:
+        """Switched-on prices for visitors, grouped by building.
+
+        Within a building, category order follows `ServiceCategory.ALL` rather
+        than the alphabet, so electricity and water lead, then by name.
         """
+        names = await self._building_names()
         cursor = (
             self._collection.find({Field.ACTIVE: True}).sort(Field.NAME, 1).limit(limit)
         )
-        services = [PublicServiceSchema.model_validate(doc) async for doc in cursor]
-        return sorted(services, key=lambda s: ServiceCategory.ALL.index(s.category))
+        services = [
+            PublicServiceSchema.model_validate(
+                {**doc, "building_name": names.get(str(doc.get(Field.BUILDING_ID)), "")}
+            )
+            async for doc in cursor
+        ]
+        return sorted(
+            services,
+            key=lambda s: (s.building_name, ServiceCategory.ALL.index(s.category), s.name),
+        )
 
     async def get(self, service_id: str) -> ServiceSchema:
         document = await self._collection.find_one(
@@ -118,7 +165,10 @@ class ServiceSettingService:
         return ServiceSchema.model_validate(serialize(document))
 
     async def create(self, payload: ServiceCreate) -> ServiceSchema:
-        if await self._collection.find_one({Field.CODE: payload.code}):
+        await self._require_building(payload.building_id)
+        if await self._collection.find_one(
+            {Field.BUILDING_ID: payload.building_id, Field.CODE: payload.code}
+        ):
             raise ConflictError(ErrorMessage.SERVICE_CODE_TAKEN)
         document: dict[str, Any] = {**payload.model_dump(), Field.CREATED_AT: datetime.now(UTC)}
         result = await self._collection.insert_one(document)

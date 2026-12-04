@@ -19,6 +19,7 @@ from app.core.constants import Business, Collection, Field
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.building import BuildingCreate, BuildingSchema, BuildingUpdate
+from app.services.service_setting import service_setting_service
 
 # `list` is a method on this service and shadows the builtin inside the class
 # body, so the return type is spelled out here, as services/room.py does.
@@ -56,11 +57,17 @@ class BuildingService:
             raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
         return BuildingSchema.model_validate(serialize(document))
 
-    async def create(self, payload: BuildingCreate) -> BuildingSchema:
+    async def _insert(self, payload: BuildingCreate) -> BuildingSchema:
         document: dict[str, Any] = {**payload.model_dump(), Field.CREATED_AT: datetime.now(UTC)}
         result = await self._collection.insert_one(document)
         document[Field.ID] = result.inserted_id
         return BuildingSchema.model_validate(serialize(document))
+
+    async def create(self, payload: BuildingCreate) -> BuildingSchema:
+        """A new building can bill at once: it starts with the standard prices."""
+        building = await self._insert(payload)
+        await service_setting_service.ensure_defaults(building.id)
+        return building
 
     async def update(self, building_id: str, payload: BuildingUpdate) -> BuildingSchema:
         object_id = to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)
@@ -79,6 +86,9 @@ class BuildingService:
         result = await self._collection.delete_one({Field.ID: object_id})
         if result.deleted_count == 0:
             raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+        # No room left means no invoice can still be priced from this list, and
+        # issued invoices carry their own copy of every price.
+        await service_setting_service.delete_for_building(building_id)
 
     async def ensure_default(self) -> str:
         """Return the default building's id, creating it and adopting orphans.
@@ -92,7 +102,11 @@ class BuildingService:
             {}, sort=[(Field.ID, 1)]
         )
         if oldest is None:
-            created = await self.create(BuildingCreate(name=Business.DEFAULT_BUILDING_NAME))
+            # Inserted without seeding prices: a database from before buildings
+            # still has its price list, unscoped, and adopting it below would
+            # collide on (building_id, code) with a freshly seeded copy. The
+            # lifespan fills in any missing defaults after adoption.
+            created = await self._insert(BuildingCreate(name=Business.DEFAULT_BUILDING_NAME))
             default_id = created.id
         else:
             default_id = str(oldest[Field.ID])

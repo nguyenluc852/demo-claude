@@ -6,10 +6,12 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from bson import ObjectId
 from fastapi.testclient import TestClient
 
 from app.core.constants import (
     AuthScheme,
+    Business,
     Collection,
     Field,
     Header,
@@ -19,12 +21,20 @@ from app.core.constants import (
     QueryParam,
     Route,
     ServiceCategory,
+    ServiceCode,
     ServiceUnit,
     UserRole,
 )
 from app.core.messages import ErrorCode, ErrorMessage
 from tests.conftest import API
-from tests.factories import create_contract, create_room, save_reading
+from tests.factories import (
+    building_services,
+    create_building,
+    create_contract,
+    create_room,
+    default_building_id,
+    save_reading,
+)
 
 PERIOD = "2026-08"
 EARLIER_PERIOD = "2026-07"
@@ -487,12 +497,6 @@ def test_price_changes_do_not_rewrite_issued_invoices(
     assert billed["unit_price"] == 3_500
     assert invoice["total"] == EXPECTED_TOTAL
 
-    # Restore the seeded price so the shared services collection stays stable.
-    client.patch(
-        f"{API}{Route.SERVICE_DETAIL.format(service_id=electricity['id'])}",
-        json={"unit_price": 3_500},
-        headers=auth,
-    )
 
 
 VISIT_DATE = "2026-12-20"
@@ -575,22 +579,20 @@ def test_old_lead_without_visit_fields_still_lists(
     assert lead["visit_time"] is None
 
 
-PUBLIC_SERVICE_KEYS = {"name", "unit_price", "unit", "category"}
+PUBLIC_SERVICE_KEYS = {"building_name", "name", "unit_price", "unit", "category"}
 
 
 @pytest.fixture
 def toggled_services(client: TestClient, auth: dict[str, str]) -> Iterator[tuple[str, str]]:
-    """One switched-on and one switched-off service, removed afterwards.
-
-    The services collection is shared across the suite (it is not wiped between
-    cases), so codes are unique per run and the rows are deleted on the way out.
-    """
+    """One switched-on and one switched-off service in the default building."""
     suffix = uuid4().hex[:8]
+    building_id = default_building_id(client, auth)
     created: list[dict[str, Any]] = []
     for active in (True, False):
         response = client.post(
             f"{API}{Route.SERVICES}",
             json={
+                "building_id": building_id,
                 "code": f"test-{active}-{suffix}",
                 "name": f"Dich vu {active} {suffix}",
                 "unit_price": 20_000,
@@ -603,10 +605,6 @@ def toggled_services(client: TestClient, auth: dict[str, str]) -> Iterator[tuple
         assert response.status_code == 201, response.text
         created.append(response.json()["data"])
     yield created[0]["name"], created[1]["name"]
-    for service in created:
-        client.delete(
-            f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}", headers=auth
-        )
 
 
 def test_public_services_list_only_active_prices(
@@ -639,3 +637,90 @@ def test_public_services_put_metered_prices_first(client: TestClient) -> None:
 def test_public_services_needs_no_token_but_admin_list_does(client: TestClient) -> None:
     assert client.get(f"{API}{Route.PUBLIC_SERVICES}").status_code == 200
     assert client.get(f"{API}{Route.SERVICES}").status_code == 401
+
+
+def _new_service(building_id: str, code: str) -> dict[str, Any]:
+    return {
+        "building_id": building_id,
+        "code": code,
+        "name": f"Dich vu {code}",
+        "unit_price": 20_000,
+        "unit": ServiceUnit.PER_MONTH,
+        "category": ServiceCategory.FIXED,
+    }
+
+
+def test_service_code_is_unique_per_building_not_globally(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    first = create_building(client, auth, name="Toa A")
+    second = create_building(client, auth, name="Toa B")
+
+    for building in (first, second):
+        created = client.post(
+            f"{API}{Route.SERVICES}", json=_new_service(building["id"], "parking"), headers=auth
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["data"]["building_id"] == building["id"]
+
+    taken = client.post(
+        f"{API}{Route.SERVICES}", json=_new_service(first["id"], "parking"), headers=auth
+    )
+    assert taken.status_code == 409
+    assert taken.json()["error"]["message"] == ErrorMessage.SERVICE_CODE_TAKEN
+
+
+def test_service_creation_needs_an_existing_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    response = client.post(
+        f"{API}{Route.SERVICES}", json=_new_service(str(ObjectId()), "parking"), headers=auth
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == ErrorMessage.BUILDING_NOT_FOUND
+
+
+def test_new_building_gets_the_default_price_list(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, name="Toa Moi")
+
+    services = building_services(client, auth, building["id"])
+
+    codes = {service["code"] for service in services}
+    assert {
+        ServiceCode.ELECTRICITY,
+        ServiceCode.WATER,
+        "internet",
+        "security",
+        "sanitation",
+    } <= codes
+    assert all(service["building_id"] == building["id"] for service in services)
+
+
+def test_service_list_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    default_id = default_building_id(client, auth)
+    other = create_building(client, auth, name="Toa B")
+
+    everything = client.get(f"{API}{Route.SERVICES}", headers=auth).json()
+    scoped = building_services(client, auth, other["id"])
+
+    assert {service["building_id"] for service in scoped} == {other["id"]}
+    assert everything["meta"]["total"] == len(scoped) + len(
+        building_services(client, auth, default_id)
+    )
+
+
+def test_public_services_are_labelled_with_their_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    create_building(client, auth, name="Toa B")
+
+    services = client.get(f"{API}{Route.PUBLIC_SERVICES}").json()["data"]
+
+    names = [service["building_name"] for service in services]
+    assert set(names) == {"Toa B", Business.DEFAULT_BUILDING_NAME}
+    # Grouped by building first, so each building's prices sit together.
+    assert names == sorted(names)
+    for service in services:
+        assert "building_id" not in service
