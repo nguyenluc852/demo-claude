@@ -41,6 +41,7 @@ _MANAGED_COLLECTIONS = (
     Collection.VEHICLES,
     Collection.BUILDINGS,
     Collection.SERVICES,
+    Collection.MOVE_OUT_NOTICES,
 )
 
 

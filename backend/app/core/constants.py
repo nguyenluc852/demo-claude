@@ -40,6 +40,7 @@ class Route:
     CONTRACT_RESIDENT_DETAIL: Final = "/contracts/{contract_id}/residents/{resident_id}"
     CONTRACT_VEHICLES: Final = "/contracts/{contract_id}/vehicles"
     CONTRACT_VEHICLE_DETAIL: Final = "/contracts/{contract_id}/vehicles/{vehicle_id}"
+    CONTRACT_FINAL_INVOICE: Final = "/contracts/{contract_id}/final-invoice"
 
     # Meter readings
     METERS: Final = "/meters"
@@ -81,6 +82,11 @@ class Route:
     TENANT_RESIDENT_DETAIL: Final = "/tenant/residents/{resident_id}"
     TENANT_VEHICLES: Final = "/tenant/vehicles"
     TENANT_VEHICLE_DETAIL: Final = "/tenant/vehicles/{vehicle_id}"
+    TENANT_MOVE_OUT: Final = "/tenant/move-out"
+
+    # Move-out notices, as staff see them
+    MOVE_OUT_NOTICES: Final = "/move-out-notices"
+    MOVE_OUT_NOTICE_DETAIL: Final = "/move-out-notices/{notice_id}"
 
 
 class Tag:
@@ -98,6 +104,7 @@ class Tag:
     PUBLIC: Final = "public"
     TENANT: Final = "tenant"
     BUILDINGS: Final = "buildings"
+    MOVE_OUT: Final = "move-out"
 
 
 class Collection:
@@ -113,6 +120,7 @@ class Collection:
     RESIDENTS: Final = "residents"
     VEHICLES: Final = "vehicles"
     BUILDINGS: Final = "buildings"
+    MOVE_OUT_NOTICES: Final = "move_out_notices"
 
 
 class Field:
@@ -147,6 +155,15 @@ class Field:
     BUILDING_ID: Final = "building_id"
     ADDRESS: Final = "address"
     ELECTRIC_VEHICLES: Final = "electric_vehicles"
+    START_DATE: Final = "start_date"
+    # A final invoice bills part of its period; both stay null on a full month.
+    DAYS_STAYED: Final = "days_stayed"
+    DAYS_IN_PERIOD: Final = "days_in_period"
+    MOVE_OUT_DATE: Final = "move_out_date"
+    REASON: Final = "reason"
+    UPDATED_AT: Final = "updated_at"
+    TENANT_NAME: Final = "tenant_name"
+    TENANT_PHONE: Final = "tenant_phone"
 
 
 class UserRole:
@@ -178,6 +195,8 @@ class ContractStatus:
     TERMINATED: Final = "terminated"
     OVERDUE: Final = "overdue"
     ALL: Final = (ACTIVE, EXPIRING, TERMINATED, OVERDUE)
+    # Stored statuses under which the lease still runs.
+    LIVE: Final = (ACTIVE, EXPIRING, OVERDUE)
 
 
 class PaymentCycle:
@@ -209,6 +228,14 @@ class LeadStatus:
     CONTACTED: Final = "contacted"
     CLOSED: Final = "closed"
     ALL: Final = (NEW, CONTACTED, CLOSED)
+
+
+class NoticeStatus:
+    """Whether staff have read a move-out notice. Editing it makes it new again."""
+
+    NEW: Final = "new"
+    SEEN: Final = "seen"
+    ALL: Final = (NEW, SEEN)
 
 
 class ServiceCategory:
@@ -277,6 +304,8 @@ class Limits:
     PLATE_MIN: Final = 4
     PLATE_MAX: Final = 15
     EV_MAX: Final = 20
+    # Notice shorter than this is flagged to staff, never refused.
+    SHORT_NOTICE_DAYS: Final = 30
     # Viewing hours shown on the homepage; both ends are inclusive. Compared as
     # zero-padded "HH:MM" strings, which order the same way as the times do.
     VISIT_TIME_MIN: Final = "08:00"
@@ -295,7 +324,9 @@ class Business:
     MONEY_ROUNDING: Final = 0
     VERIFICATION_TOKEN_BYTES: Final = 32
     PERIOD_FORMAT: Final = "%Y-%m"
-    VISIT_DATE_FORMAT: Final = "%Y-%m-%d"
+    # A calendar day as the API exchanges it (`YYYY-MM-DD`).
+    DATE_FORMAT: Final = "%Y-%m-%d"
+    VISIT_DATE_FORMAT: Final = DATE_FORMAT
     VISIT_TIME_FORMAT: Final = "%H:%M"
     # The building every pre-existing record is adopted into on first start.
     DEFAULT_BUILDING_NAME: Final = "Tòa 1"

@@ -81,6 +81,11 @@ class ErrorMessage:
     INVOICE_NO_EMAIL: Final = "Hợp đồng chưa có email khách thuê để gửi hóa đơn"
     PAYMENT_EXCEEDS_TOTAL: Final = "Số tiền thanh toán vượt quá tổng hóa đơn"
     PAYMENT_NEGATIVE: Final = "Số tiền thanh toán không hợp lệ"
+    FINAL_INVOICE_DATE_INVALID: Final = "Ngày trả phòng không được trước ngày bắt đầu hợp đồng"
+    FINAL_INVOICE_ALREADY_ISSUED: Final = (
+        "Hóa đơn của kỳ này đã được gửi hoặc thanh toán, không thể lập hóa đơn cuối"
+    )
+    DATE_FORMAT_INVALID: Final = "Ngày phải có dạng YYYY-MM-DD"
 
     # Services / master data
     SERVICE_NOT_FOUND: Final = "Không tìm thấy dịch vụ"
@@ -93,6 +98,10 @@ class ErrorMessage:
 
     # Tenant portal
     TENANT_NO_CONTRACT: Final = "Tài khoản của bạn chưa được gắn với hợp đồng nào"
+
+    # Move-out notices
+    MOVE_OUT_DATE_IN_PAST: Final = "Ngày dự kiến trả phòng không được ở quá khứ"
+    MOVE_OUT_NOTICE_NOT_FOUND: Final = "Không tìm thấy thông báo trả phòng"
 
 
 class SuccessMessage:
@@ -186,4 +195,7 @@ class PdfText:
     PAID_LABEL: Final = "DA THANH TOAN"
     PREVIOUS_DUE_LABEL: Final = "CON NO KY TRUOC"
     AMOUNT_DUE_LABEL: Final = "CAN THANH TOAN"
+    # A final invoice bills rent and fixed fees for part of the month.
+    PRORATION_LABEL: Final = "Tinh theo ngay o"
+    PRORATION_VALUE: Final = "{days_stayed}/{days_in_period} ngay"
     FILENAME: Final = "invoice-{room_number}-{period}.pdf"

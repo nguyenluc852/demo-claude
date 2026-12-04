@@ -63,6 +63,23 @@ def _summary_rows(settlement: InvoiceSettlement) -> list[list[str]]:
     return rows
 
 
+def _proration_rows(invoice: InvoiceSchema) -> list[list[str]]:
+    """The "billed for X/Y days" line a final invoice adds under the period.
+
+    Pure for the same reason as `_summary_rows`: the PDF bytes are compressed.
+    """
+    if invoice.days_stayed is None or invoice.days_in_period is None:
+        return []
+    return [
+        [
+            f"{PdfText.PRORATION_LABEL}:",
+            PdfText.PRORATION_VALUE.format(
+                days_stayed=invoice.days_stayed, days_in_period=invoice.days_in_period
+            ),
+        ]
+    ]
+
+
 def render_invoice_pdf(invoice: InvoiceSchema, settlement: InvoiceSettlement) -> bytes:
     buffer = BytesIO()
     document = SimpleDocTemplate(
@@ -83,6 +100,7 @@ def render_invoice_pdf(invoice: InvoiceSchema, settlement: InvoiceSettlement) ->
     meta_rows = [
         [f"{PdfText.ROOM_LABEL}:", _ascii(invoice.room_number or "-")],
         [f"{PdfText.PERIOD_LABEL}:", invoice.period],
+        *_proration_rows(invoice),
         [f"{PdfText.TENANT_LABEL}:", _ascii(invoice.tenant_name or "-")],
         [f"{PdfText.ISSUED_LABEL}:", invoice.created_at.strftime("%d/%m/%Y")],
     ]

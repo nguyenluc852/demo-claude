@@ -92,3 +92,8 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase[dict[str, Any]]) -> None:
     )
 
     await db[Collection.LEADS].create_index(Field.CREATED_AT)
+
+    # One live notice per contract: the unique index is what stops two
+    # concurrent submits from leaving a second one behind.
+    await db[Collection.MOVE_OUT_NOTICES].create_index(Field.CONTRACT_ID, unique=True)
+    await db[Collection.MOVE_OUT_NOTICES].create_index(Field.BUILDING_ID)
