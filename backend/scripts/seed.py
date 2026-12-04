@@ -1,7 +1,7 @@
 """Populate the database with a small but realistic property.
 
-Idempotent: rooms, contracts, and readings are keyed on their natural keys, so
-re-running tops the data up instead of duplicating it.
+Idempotent: buildings, rooms, contracts, and readings are keyed on their natural
+keys, so re-running tops the data up instead of duplicating it.
 
     backend/.venv/bin/python -m scripts.seed
 """
@@ -10,6 +10,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 
 from app.common.periods import current_period, shift_period
 from app.core.config import settings
@@ -29,6 +30,7 @@ from app.schemas.lead import LeadCreate
 from app.schemas.meter import MeterReadingSave
 from app.schemas.room import RoomCreate
 from app.schemas.user import UserCreate
+from app.services.building import building_service
 from app.services.contract import contract_service
 from app.services.invoice import invoice_service
 from app.services.lead import lead_service
@@ -110,6 +112,10 @@ IMAGES = {
 
 AMENITIES = ["Điều hòa", "Nóng lạnh", "Tủ lạnh", "Giường + tủ", "Ban công", "Bếp từ"]
 
+BUILDING_A = "Tòa A"
+BUILDING_B = "Tòa B"
+BUILDINGS = (BUILDING_A, BUILDING_B)
+
 ROOMS = [
     ("101", 1, RoomType.STUDIO, 22.0, 3_200_000),
     ("102", 1, RoomType.STUDIO, 24.0, 3_400_000),
@@ -120,6 +126,33 @@ ROOMS = [
     ("301", 3, RoomType.ONE_BEDROOM, 33.0, 4_600_000),
     ("302", 3, RoomType.TWO_BEDROOM, 48.0, 6_800_000),
 ]
+
+# Room number -> building. Each building ends up with tenants and a vacancy.
+ROOM_BUILDING = {
+    "101": BUILDING_A,
+    "102": BUILDING_A,
+    "103": BUILDING_A,
+    "201": BUILDING_A,
+    "202": BUILDING_B,
+    "203": BUILDING_B,
+    "301": BUILDING_B,
+    "302": BUILDING_B,
+}
+
+
+async def ensure_buildings() -> dict[str, str]:
+    """Building name -> id, creating whichever of the two is missing."""
+    collection = mongo.get_collection(Collection.BUILDINGS)
+    ids: dict[str, str] = {}
+    for name in BUILDINGS:
+        document = await collection.find_one_and_update(
+            {Field.NAME: name},
+            {"$setOnInsert": {Field.NAME: name, Field.CREATED_AT: datetime.now(UTC)}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        ids[name] = str(document[Field.ID])
+    return ids
 
 # Room number -> tenant. The rooms left out stay available on the homepage.
 TENANTS = [
@@ -162,6 +195,10 @@ async def seed() -> None:
     admin = admin_account()
 
     await mongo.connect()
+    # Buildings first, so the adoption below lands any orphans in Tòa A (the
+    # oldest building) instead of making a third, empty "Tòa 1".
+    buildings = await ensure_buildings()
+    await building_service.ensure_default()
     await service_setting_service.ensure_defaults()
 
     # Both email and username are unique-indexed, so a re-run (or a database
@@ -180,14 +217,19 @@ async def seed() -> None:
 
     rooms: dict[str, str] = {}
     for number, floor, room_type, area, price in ROOMS:
+        # Looked up by number in *any* building: a database the API started
+        # against before this seed already has these rooms in the default
+        # building, and creating them again in Tòa A/B would double every room
+        # and contract. Only rooms that do not exist yet go to their building.
         existing = await mongo.get_collection(Collection.ROOMS).find_one(
-            {Field.ROOM_NUMBER: number}
+            {Field.ROOM_NUMBER: number}, sort=[(Field.ID, 1)]
         )
         if existing is not None:
             rooms[number] = str(existing[Field.ID])
             continue
         room = await room_service.create(
             RoomCreate(
+                building_id=buildings[ROOM_BUILDING[number]],
                 room_number=number,
                 floor=floor,
                 room_type=room_type,

@@ -149,6 +149,7 @@ class InvoiceService:
         payload: dict[str, Any] = {
             Field.ROOM_ID: str(room[Field.ID]),
             Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "room_charge": room_charge,
             "lines": [line.model_dump() for line in lines],
@@ -180,6 +181,7 @@ class InvoiceService:
         period: str | None = None,
         contract_id: str | None = None,
         statuses: tuple[str, ...] | None = None,
+        building_id: str | None = None,
     ) -> tuple[list[InvoiceSchema], int]:
         query: dict[str, Any] = {}
         if status:
@@ -190,6 +192,8 @@ class InvoiceService:
             query[Field.PERIOD] = period
         if contract_id:
             query[Field.CONTRACT_ID] = contract_id
+        if building_id:
+            query[Field.BUILDING_ID] = building_id
 
         total: int = await self._collection.count_documents(query)
         cursor = (

@@ -14,10 +14,35 @@ from tests.conftest import API
 LONG_TERM_END = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT00:00:00Z")
 
 
+def create_building(
+    client: TestClient, auth: dict[str, str], name: str = "Toa A", **overrides: Any
+) -> dict[str, Any]:
+    response = client.post(
+        f"{API}{Route.BUILDINGS}", json={"name": name, **overrides}, headers=auth
+    )
+    assert response.status_code == 201, response.text
+    result: dict[str, Any] = response.json()["data"]
+    return result
+
+
+def default_building_id(client: TestClient, auth: dict[str, str]) -> str:
+    """The building the start-up migration made. Each test starts with exactly
+    one, since the buildings collection is wiped before the app starts."""
+    response = client.get(f"{API}{Route.BUILDINGS}", headers=auth)
+    assert response.status_code == 200, response.text
+    building_id: str = response.json()["data"][0]["id"]
+    return building_id
+
+
 def create_room(
-    client: TestClient, auth: dict[str, str], room_number: str = "101", **overrides: Any
+    client: TestClient,
+    auth: dict[str, str],
+    room_number: str = "101",
+    building_id: str | None = None,
+    **overrides: Any,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
+        "building_id": building_id or default_building_id(client, auth),
         "room_number": room_number,
         "floor": 1,
         "room_type": RoomType.STUDIO,

@@ -3,11 +3,19 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.common.exceptions import EmailDeliveryError
-from app.core.constants import Collection, ContractStatus, Field, RoomStatus, Route, UserRole
+from app.core.constants import (
+    Collection,
+    ContractStatus,
+    Field,
+    QueryParam,
+    RoomStatus,
+    Route,
+    UserRole,
+)
 from app.core.messages import EmailTemplate, ErrorCode
 from app.services import auth as auth_service_module
 from tests.conftest import API
-from tests.factories import LONG_TERM_END, create_contract, create_room
+from tests.factories import LONG_TERM_END, create_building, create_contract, create_room
 
 
 def _room_status(client: TestClient, auth: dict[str, str], room_id: str) -> str:
@@ -234,3 +242,23 @@ def test_a_broken_mailer_does_not_swallow_the_occupied_room_conflict(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == ErrorCode.CONFLICT
+
+
+def test_contract_list_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    other = create_building(client, auth, name="Toa B")
+    here = create_contract(client, auth, create_room(client, auth)["id"])
+    there = create_contract(
+        client,
+        auth,
+        create_room(client, auth, building_id=other["id"])["id"],
+        tenant_email="there@example.com",
+    )
+    url = f"{API}{Route.CONTRACTS}"
+
+    only_other = client.get(url, params={QueryParam.BUILDING_ID: other["id"]}, headers=auth)
+    assert [row["id"] for row in only_other.json()["data"]] == [there["id"]]
+    assert only_other.json()["meta"]["total"] == 1
+    assert only_other.json()["data"][0][Field.BUILDING_ID] == other["id"]
+
+    everything = client.get(url, headers=auth).json()
+    assert sorted(row["id"] for row in everything["data"]) == sorted([here["id"], there["id"]])

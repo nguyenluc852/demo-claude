@@ -68,6 +68,8 @@ class ContractUpdate(BaseModel):
 
 class ContractSchema(ContractBase):
     id: str
+    # Copied from the room at signing; never taken from the request.
+    building_id: str | None = None
     status: str
     email_verified: bool = False
     room_number: str | None = None

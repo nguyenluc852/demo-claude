@@ -28,6 +28,8 @@ class InvoiceSchema(BaseModel):
     room_id: str
     room_number: str | None = None
     contract_id: str
+    # Copied from the room when the invoice is first written.
+    building_id: str | None = None
     tenant_name: str | None = None
     tenant_email: str | None = None
     period: str

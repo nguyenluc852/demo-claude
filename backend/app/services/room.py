@@ -1,4 +1,9 @@
-"""Room catalogue: CRUD, the dashboard grid, and the public homepage list."""
+"""Room catalogue: CRUD, the dashboard grid, and the public homepage list.
+
+Every room belongs to exactly one building, and its number is unique within that
+building only. Contracts, readings, and invoices copy the room's building when
+they are written, so a room that has ever had a contract keeps its building.
+"""
 
 import re
 from datetime import UTC, datetime
@@ -19,6 +24,7 @@ from app.schemas.room import (
     RoomSchema,
     RoomUpdate,
 )
+from app.services.building import building_service
 
 # `list` is a method on this service, and inside a class body that name shadows
 # the builtin for every annotation written after it. These aliases spell the
@@ -34,8 +40,12 @@ class RoomService:
         return get_collection(Collection.ROOMS)
 
     @staticmethod
-    def _query(status: str | None, search: str | None) -> dict[str, Any]:
+    def _query(
+        status: str | None, search: str | None, building_id: str | None = None
+    ) -> dict[str, Any]:
         query: dict[str, Any] = {}
+        if building_id:
+            query[Field.BUILDING_ID] = building_id
         if status:
             query[Field.STATUS] = status
         if search:
@@ -43,9 +53,14 @@ class RoomService:
         return query
 
     async def list(
-        self, offset: int, limit: int, status: str | None = None, search: str | None = None
+        self,
+        offset: int,
+        limit: int,
+        status: str | None = None,
+        search: str | None = None,
+        building_id: str | None = None,
     ) -> RoomPage:
-        query = self._query(status, search)
+        query = self._query(status, search, building_id)
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)
@@ -55,10 +70,12 @@ class RoomService:
         )
         return [RoomSchema.model_validate(serialize(doc)) async for doc in cursor], total
 
-    async def grid(self, limit: int) -> GridItems:
+    async def grid(self, limit: int, building_id: str | None = None) -> GridItems:
         """Rooms plus the tenant currently in them, for the colour-coded board."""
-        cursor = self._collection.find({}).sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)]).limit(
-            limit
+        cursor = (
+            self._collection.find(self._query(None, None, building_id))
+            .sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)])
+            .limit(limit)
         )
         rooms = [serialize(doc) async for doc in cursor]
 
@@ -87,10 +104,17 @@ class RoomService:
         return items
 
     async def list_public(self, limit: int) -> PublicRooms:
+        """Rooms a visitor may enquire about, each labelled with its building."""
+        names = await building_service.names()
         cursor = self._collection.find(
             {Field.STATUS: {"$ne": RoomStatus.MAINTENANCE}}
         ).sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)]).limit(limit)
-        return [PublicRoomSchema.model_validate(serialize(doc)) async for doc in cursor]
+        return [
+            PublicRoomSchema.model_validate(
+                {**serialize(doc), "building_name": names.get(str(doc.get(Field.BUILDING_ID)), "")}
+            )
+            async for doc in cursor
+        ]
 
     async def get(self, room_id: str) -> RoomSchema:
         return RoomSchema.model_validate(serialize(await self.get_document(room_id)))
@@ -103,8 +127,17 @@ class RoomService:
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
         return document
 
+    async def _number_taken(
+        self, building_id: str, room_number: str, exclude: ObjectId | None = None
+    ) -> bool:
+        query: dict[str, Any] = {Field.BUILDING_ID: building_id, Field.ROOM_NUMBER: room_number}
+        if exclude is not None:
+            query[Field.ID] = {"$ne": exclude}
+        return await self._collection.find_one(query) is not None
+
     async def create(self, payload: RoomCreate) -> RoomSchema:
-        if await self._collection.find_one({Field.ROOM_NUMBER: payload.room_number}):
+        await building_service.get(payload.building_id)  # 404s on an unknown building
+        if await self._number_taken(payload.building_id, payload.room_number):
             raise ConflictError(ErrorMessage.ROOM_NUMBER_TAKEN)
         document: dict[str, Any] = {
             **payload.model_dump(),
@@ -115,12 +148,24 @@ class RoomService:
         return RoomSchema.model_validate(serialize(document))
 
     async def update(self, room_id: str, payload: RoomUpdate) -> RoomSchema:
-        object_id = to_object_id(room_id, ErrorMessage.ROOM_NOT_FOUND)
+        existing = await self.get_document(room_id)
+        object_id = existing[Field.ID]
         changes = payload.model_dump(exclude_none=True)
 
-        new_number = changes.get(Field.ROOM_NUMBER)
-        if new_number and await self._collection.find_one(
-            {Field.ROOM_NUMBER: new_number, Field.ID: {"$ne": object_id}}
+        building_id = str(changes.get(Field.BUILDING_ID, existing.get(Field.BUILDING_ID)))
+        if building_id != str(existing.get(Field.BUILDING_ID)):
+            await building_service.get(building_id)
+            # Contracts, readings, and invoices hold a copy of the old building;
+            # moving the room would split its history across two buildings.
+            had_contract = await get_collection(Collection.CONTRACTS).find_one(
+                {Field.ROOM_ID: room_id}
+            )
+            if had_contract is not None:
+                raise ConflictError(ErrorMessage.ROOM_BUILDING_LOCKED)
+
+        room_number = str(changes.get(Field.ROOM_NUMBER, existing[Field.ROOM_NUMBER]))
+        if (Field.ROOM_NUMBER in changes or Field.BUILDING_ID in changes) and (
+            await self._number_taken(building_id, room_number, exclude=object_id)
         ):
             raise ConflictError(ErrorMessage.ROOM_NUMBER_TAKEN)
 

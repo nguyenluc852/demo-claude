@@ -1,12 +1,23 @@
 """The meter-to-invoice pipeline: the calculation the whole system hangs on."""
 
+from typing import Any
+
+from bson import ObjectId
 from fastapi.testclient import TestClient
 
 from app.common.periods import current_period
-from app.core.constants import InvoiceStatus, MeterFilter, QueryParam, Route, ServiceCode
+from app.core.constants import (
+    Collection,
+    Field,
+    InvoiceStatus,
+    MeterFilter,
+    QueryParam,
+    Route,
+    ServiceCode,
+)
 from app.core.messages import ErrorCode
 from tests.conftest import API
-from tests.factories import create_contract, create_room, save_reading
+from tests.factories import create_building, create_contract, create_room, save_reading
 
 PERIOD = "2026-08"
 NEXT_PERIOD = "2026-09"
@@ -202,3 +213,57 @@ def test_pdf_export_returns_a_pdf(client: TestClient, auth: dict[str, str]) -> N
     )
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF-")
+
+
+def test_contract_meter_and_invoice_carry_the_rooms_building(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    building = create_building(client, auth, name="Toa B")
+    room = create_room(client, auth, building_id=building["id"])
+    contract = create_contract(client, auth, room["id"])
+    assert save_reading(client, auth, room["id"], PERIOD, 150, 12).status_code == 200
+
+    stored_contract = mongo_database[Collection.CONTRACTS].find_one(
+        {Field.ID: ObjectId(contract["id"])}
+    )
+    reading = mongo_database[Collection.METER_READINGS].find_one(
+        {Field.ROOM_ID: room["id"], Field.PERIOD: PERIOD}
+    )
+    invoice = mongo_database[Collection.INVOICES].find_one(
+        {Field.ROOM_ID: room["id"], Field.PERIOD: PERIOD}
+    )
+    for document in (stored_contract, reading, invoice):
+        assert document is not None
+        assert document[Field.BUILDING_ID] == building["id"]
+
+
+def test_contract_meter_and_invoice_lists_filter_by_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    other = create_building(client, auth, name="Toa B")
+    here = create_room(client, auth, room_number="101")
+    there = create_room(client, auth, room_number="101", building_id=other["id"])
+    create_contract(client, auth, here["id"])
+    create_contract(client, auth, there["id"], tenant_email="there@example.com")
+    for room in (here, there):
+        assert save_reading(client, auth, room["id"], PERIOD, 150, 12).status_code == 200
+
+    for route, extra in (
+        (Route.METERS, {QueryParam.PERIOD: PERIOD}),
+        (Route.INVOICES, {}),
+    ):
+        url = f"{API}{route}"
+        scoped = client.get(
+            url, params={**extra, QueryParam.BUILDING_ID: other["id"]}, headers=auth
+        ).json()
+        assert [row[Field.ROOM_ID] for row in scoped["data"]] == [there["id"]], route
+        assert scoped["meta"]["total"] == 1, route
+        everything = client.get(url, params=extra, headers=auth).json()
+        assert sorted(row[Field.ROOM_ID] for row in everything["data"]) == sorted(
+            [here["id"], there["id"]]
+        ), route
+
+    invoice = client.get(
+        f"{API}{Route.INVOICES}", params={QueryParam.BUILDING_ID: other["id"]}, headers=auth
+    ).json()["data"][0]
+    assert invoice[Field.BUILDING_ID] == other["id"]

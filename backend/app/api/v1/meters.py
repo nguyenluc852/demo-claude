@@ -15,9 +15,10 @@ async def meter_grid(
     period: str | None = Query(default=None, alias=QueryParam.PERIOD),
     tab: str = Query(default=MeterFilter.ALL, alias=QueryParam.FILTER),
     search: str = Query(default="", alias=QueryParam.SEARCH),
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[MeterRow]:
     """One row per occupied room. Bounded by the room grid cap, not by paging."""
-    rows = await meter_service.grid(period, tab, search)
+    rows = await meter_service.grid(period, tab, search, building_id)
     return PageResponse(
         data=rows,
         meta=PageMeta(
