@@ -6,9 +6,9 @@
  */
 export const STRINGS = {
   app: {
-    title: 'Nhà Trọ An Cư',
+    title: 'Nhà Trọ Huy Long',
     tagline: 'Hệ thống quản lý phòng trọ thông minh',
-    shortName: 'An Cư',
+    shortName: 'Huy Long',
   },
   health: {
     checking: 'Đang kiểm tra máy chủ…',
@@ -135,7 +135,7 @@ export const STRINGS = {
       'Không. Cửa chính dùng khoá vân tay, ra vào giờ nào cũng được. Chỉ đề nghị giữ yên tĩnh sau 23h.',
     faq5Q: 'Có được nuôi thú cưng, nấu ăn trong phòng không?',
     faq5A:
-      'Nấu ăn được, mỗi phòng có khu bếp riêng và quạt hút. Thú cưng nhỏ được, cần báo trước để ghi vào hợp đồng.',
+      'Nấu ăn được, mỗi phòng có khu bếp riêng và quạt hút. Không cho phép nuôi thú cưng.',
     faq6Q: 'Thanh toán bằng cách nào?',
     faq6A:
       'Chuyển khoản theo hoá đơn gửi qua email đầu mỗi kỳ. Hoá đơn ghi rõ đã trả bao nhiêu, còn lại bao nhiêu, không cần hỏi lại.',
