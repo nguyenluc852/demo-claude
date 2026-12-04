@@ -11,7 +11,7 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
@@ -45,7 +45,7 @@ class RoomService:
     ) -> dict[str, Any]:
         query: dict[str, Any] = {}
         if building_id:
-            query[Field.BUILDING_ID] = building_id
+            query[Field.BUILDING_ID] = canonical_id(building_id)
         if status:
             query[Field.STATUS] = status
         if search:
@@ -137,10 +137,13 @@ class RoomService:
 
     async def create(self, payload: RoomCreate) -> RoomSchema:
         await building_service.get(payload.building_id)  # 404s on an unknown building
-        if await self._number_taken(payload.building_id, payload.room_number):
+        # Stored in the canonical spelling, whatever case the request used.
+        building_id = str(to_object_id(payload.building_id, ErrorMessage.BUILDING_NOT_FOUND))
+        if await self._number_taken(building_id, payload.room_number):
             raise ConflictError(ErrorMessage.ROOM_NUMBER_TAKEN)
         document: dict[str, Any] = {
             **payload.model_dump(),
+            Field.BUILDING_ID: building_id,
             Field.CREATED_AT: datetime.now(UTC),
         }
         result = await self._collection.insert_one(document)
@@ -151,6 +154,10 @@ class RoomService:
         existing = await self.get_document(room_id)
         object_id = existing[Field.ID]
         changes = payload.model_dump(exclude_none=True)
+        if Field.BUILDING_ID in changes:
+            changes[Field.BUILDING_ID] = str(
+                to_object_id(changes[Field.BUILDING_ID], ErrorMessage.BUILDING_NOT_FOUND)
+            )
 
         building_id = str(changes.get(Field.BUILDING_ID, existing.get(Field.BUILDING_ID)))
         if building_id != str(existing.get(Field.BUILDING_ID)):

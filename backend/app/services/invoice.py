@@ -15,7 +15,7 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import BadRequestError, EmailDeliveryError, NotFoundError
 from app.common.money import to_vnd
 from app.core.config import settings
@@ -211,7 +211,7 @@ class InvoiceService:
         if contract_id:
             query[Field.CONTRACT_ID] = contract_id
         if building_id:
-            query[Field.BUILDING_ID] = building_id
+            query[Field.BUILDING_ID] = canonical_id(building_id)
 
         total: int = await self._collection.count_documents(query)
         cursor = (

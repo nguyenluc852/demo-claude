@@ -10,7 +10,7 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
     ConflictError,
@@ -94,7 +94,7 @@ class ContractService:
     ) -> tuple[list[ContractSchema], int]:
         query: dict[str, Any] = {Field.STATUS: status} if status else {}
         if building_id:
-            query[Field.BUILDING_ID] = building_id
+            query[Field.BUILDING_ID] = canonical_id(building_id)
         total: int = await self._collection.count_documents(query)
         cursor = self._collection.find(query).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
         return [await self._decorate(doc) async for doc in cursor], total

@@ -10,8 +10,11 @@ Rooms are read straight from their collection rather than through
 back would be circular.
 """
 
+import re
 from datetime import UTC, datetime
 from typing import Any
+
+from bson import ObjectId
 
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
@@ -63,8 +66,22 @@ class BuildingService:
         document[Field.ID] = result.inserted_id
         return BuildingSchema.model_validate(serialize(document))
 
+    async def _require_free_name(self, name: str, exclude: ObjectId | None = None) -> None:
+        """Names are unique ignoring case; the schema has already stripped them.
+
+        Checked here rather than by an index: a case-insensitive unique index
+        needs a collation, and an existing database may already hold clashes
+        that would stop the API from starting.
+        """
+        query: dict[str, Any] = {Field.NAME: re.compile(f"^{re.escape(name)}$", re.IGNORECASE)}
+        if exclude is not None:
+            query[Field.ID] = {"$ne": exclude}
+        if await self._collection.find_one(query) is not None:
+            raise ConflictError(ErrorMessage.BUILDING_NAME_TAKEN)
+
     async def create(self, payload: BuildingCreate) -> BuildingSchema:
         """A new building can bill at once: it starts with the standard prices."""
+        await self._require_free_name(payload.name)
         building = await self._insert(payload)
         await service_setting_service.ensure_defaults(building.id)
         return building
@@ -72,6 +89,8 @@ class BuildingService:
     async def update(self, building_id: str, payload: BuildingUpdate) -> BuildingSchema:
         object_id = to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)
         changes = payload.model_dump(exclude_none=True)
+        if Field.NAME in changes:
+            await self._require_free_name(changes[Field.NAME], exclude=object_id)
         if changes:
             result = await self._collection.update_one({Field.ID: object_id}, {"$set": changes})
             if result.matched_count == 0:
@@ -80,6 +99,7 @@ class BuildingService:
 
     async def delete(self, building_id: str) -> None:
         object_id = to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)
+        building_id = str(object_id)  # rooms store the canonical spelling
         rooms = get_collection(Collection.ROOMS)
         if await rooms.find_one({Field.BUILDING_ID: building_id}) is not None:
             raise ConflictError(ErrorMessage.BUILDING_HAS_ROOMS)

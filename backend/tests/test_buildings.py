@@ -16,6 +16,7 @@ from app.core.constants import (
     Collection,
     Field,
     Header,
+    QueryParam,
     Route,
     ServiceCategory,
     ServiceCode,
@@ -26,6 +27,7 @@ from app.core.messages import ErrorMessage
 from app.services.building import building_service
 from app.services.service_setting import service_setting_service
 from tests.conftest import API
+from tests.factories import create_building, create_room
 
 MANAGER_EMAIL = "manager@motel.example.com"
 MANAGER_PASSWORD = "pytest-fixture-only"
@@ -217,3 +219,109 @@ def test_ensure_default_is_idempotent(client: TestClient, mongo_database: Any) -
     assert mongo_database[Collection.BUILDINGS].count_documents({}) == 1
     room = mongo_database[Collection.ROOMS].find_one({Field.ID: placed})
     assert room[Field.BUILDING_ID] == elsewhere
+
+
+# --- ids arrive in any hex case; they must be stored and compared canonically ---
+
+
+def test_uppercase_building_id_cannot_delete_a_building_that_has_rooms(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, "Toa B")
+    create_room(client, auth, "101", building_id=building["id"])
+
+    refused = client.delete(
+        f"{API}{Route.BUILDING_DETAIL.format(building_id=building['id'].upper())}",
+        headers=auth,
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["error"]["message"] == ErrorMessage.BUILDING_HAS_ROOMS
+
+
+def test_room_created_with_uppercase_building_id_is_stored_canonically(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, "Toa B")
+
+    room = create_room(client, auth, "101", building_id=building["id"].upper())
+
+    assert room["building_id"] == building["id"]
+    for scope in (building["id"], building["id"].upper()):
+        listed = client.get(
+            f"{API}{Route.ROOMS}", params={QueryParam.BUILDING_ID: scope}, headers=auth
+        ).json()["data"]
+        assert [r["id"] for r in listed] == [room["id"]]
+
+
+def test_service_created_with_uppercase_building_id_is_stored_canonically(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, "Toa B")
+
+    response = client.post(
+        f"{API}{Route.SERVICES}",
+        json={
+            "building_id": building["id"].upper(),
+            "code": "pytest_parking",
+            "name": "Gui xe",
+            "unit_price": 1000,
+            "unit": ServiceUnit.PER_MONTH,
+            "category": ServiceCategory.FIXED,
+        },
+        headers=auth,
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["building_id"] == building["id"]
+
+
+# --- building names ---
+
+
+def test_building_name_must_not_be_blank(client: TestClient, auth: dict[str, str]) -> None:
+    for name in ("", "   "):
+        response = client.post(f"{API}{Route.BUILDINGS}", json={"name": name}, headers=auth)
+        assert response.status_code == 422
+    building = create_building(client, auth, "Toa B")
+    blank = client.put(
+        f"{API}{Route.BUILDING_DETAIL.format(building_id=building['id'])}",
+        json={"name": "   "},
+        headers=auth,
+    )
+    assert blank.status_code == 422
+
+
+def test_building_name_is_unique_ignoring_case_and_padding(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    create_building(client, auth, "Toa B")
+
+    for clash in ("toa b", "  TOA B  "):
+        response = client.post(f"{API}{Route.BUILDINGS}", json={"name": clash}, headers=auth)
+        assert response.status_code == 409
+        assert response.json()["error"]["message"] == ErrorMessage.BUILDING_NAME_TAKEN
+
+    other = create_building(client, auth, "Toa C")
+    renamed = client.put(
+        f"{API}{Route.BUILDING_DETAIL.format(building_id=other['id'])}",
+        json={"name": "TOA b"},
+        headers=auth,
+    )
+    assert renamed.status_code == 409
+    assert renamed.json()["error"]["message"] == ErrorMessage.BUILDING_NAME_TAKEN
+
+
+def test_renaming_a_building_to_its_own_name_is_not_a_clash(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    building = create_building(client, auth, "Toa B")
+
+    response = client.put(
+        f"{API}{Route.BUILDING_DETAIL.format(building_id=building['id'])}",
+        json={"name": "  toa b ", "address": "1 Le Loi"},
+        headers=auth,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["name"] == "toa b"

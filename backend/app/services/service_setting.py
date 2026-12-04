@@ -13,7 +13,7 @@ one, and importing it back would be circular.
 from datetime import UTC, datetime
 from typing import Any
 
-from app.common.documents import serialize, to_object_id
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import (
     Collection,
@@ -126,7 +126,7 @@ class ServiceSettingService:
     ) -> tuple[list[ServiceSchema], int]:
         query: dict[str, Any] = {}
         if building_id:
-            query[Field.BUILDING_ID] = building_id
+            query[Field.BUILDING_ID] = canonical_id(building_id)
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)
@@ -176,11 +176,16 @@ class ServiceSettingService:
 
     async def create(self, payload: ServiceCreate) -> ServiceSchema:
         await self._require_building(payload.building_id)
+        building_id = canonical_id(payload.building_id)
         if await self._collection.find_one(
-            {Field.BUILDING_ID: payload.building_id, Field.CODE: payload.code}
+            {Field.BUILDING_ID: building_id, Field.CODE: payload.code}
         ):
             raise ConflictError(ErrorMessage.SERVICE_CODE_TAKEN)
-        document: dict[str, Any] = {**payload.model_dump(), Field.CREATED_AT: datetime.now(UTC)}
+        document: dict[str, Any] = {
+            **payload.model_dump(),
+            Field.BUILDING_ID: building_id,
+            Field.CREATED_AT: datetime.now(UTC),
+        }
         result = await self._collection.insert_one(document)
         document[Field.ID] = result.inserted_id
         return ServiceSchema.model_validate(serialize(document))

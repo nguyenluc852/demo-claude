@@ -17,6 +17,19 @@ def to_object_id(value: str, not_found_message: str) -> ObjectId:
         raise NotFoundError(not_found_message) from exc
 
 
+def canonical_id(value: str) -> str:
+    """The one spelling stored ids use (lowercase hex).
+
+    `ObjectId` accepts either case, but a stored copy of an id is compared as a
+    string, so an upper-case spelling would silently match nothing. A value that
+    is not an id is returned unchanged: as a filter it simply matches no row.
+    """
+    try:
+        return str(ObjectId(value))
+    except (InvalidId, TypeError):
+        return value
+
+
 def serialize(document: dict[str, Any]) -> dict[str, Any]:
     """Replace Mongo's `_id` with the string `id` the response schemas declare."""
     result = dict(document)

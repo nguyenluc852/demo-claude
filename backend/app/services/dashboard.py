@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from app.common.documents import canonical_id
 from app.common.money import to_vnd
 from app.common.periods import current_period, recent_periods
 from app.core.constants import (
@@ -26,7 +27,7 @@ def _scope(building_id: str | None) -> dict[str, Any]:
     Contracts and invoices carry the room's building as a snapshot, so each
     collection is filtered directly rather than joined back to its room.
     """
-    return {Field.BUILDING_ID: building_id} if building_id else {}
+    return {Field.BUILDING_ID: canonical_id(building_id)} if building_id else {}
 
 
 class DashboardService:

@@ -48,6 +48,7 @@ class ErrorMessage:
     # Buildings
     BUILDING_NOT_FOUND: Final = "Không tìm thấy tòa nhà"
     BUILDING_HAS_ROOMS: Final = "Tòa nhà còn phòng, không thể xóa"
+    BUILDING_NAME_TAKEN: Final = "Tên tòa nhà đã được dùng"
 
     # Contracts
     CONTRACT_NOT_FOUND: Final = "Không tìm thấy hợp đồng"
