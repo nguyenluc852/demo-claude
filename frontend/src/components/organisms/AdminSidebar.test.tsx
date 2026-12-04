@@ -117,6 +117,17 @@ describe('AdminSidebar menu toggle', () => {
   })
 })
 
+describe('AdminSidebar move-out link', () => {
+  it.each([USER_ROLE.admin, USER_ROLE.manager])('links staff (%s) to the notices page', (role) => {
+    renderSidebar(role)
+
+    expect(screen.getByRole('link', { name: STRINGS.nav.moveOut })).toHaveAttribute(
+      'href',
+      ROUTE_PATH.adminMoveOut,
+    )
+  })
+})
+
 describe('AdminSidebar role visibility', () => {
   it('offers account administration to an admin', () => {
     renderSidebar(USER_ROLE.admin)

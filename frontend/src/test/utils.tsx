@@ -14,6 +14,8 @@ import householdReducer from '../store/slices/householdSlice'
 import healthReducer from '../store/slices/healthSlice'
 import invoicesReducer from '../store/slices/invoicesSlice'
 import leadsReducer from '../store/slices/leadsSlice'
+import moveOutReducer from '../store/slices/moveOutSlice'
+import moveOutNoticesReducer from '../store/slices/moveOutNoticesSlice'
 import metersReducer from '../store/slices/metersSlice'
 import publicReducer from '../store/slices/publicSlice'
 import roomsReducer from '../store/slices/roomsSlice'
@@ -34,6 +36,8 @@ export function makeStore() {
       [SLICE.services]: servicesReducer,
       [SLICE.users]: usersReducer,
       [SLICE.leads]: leadsReducer,
+      [SLICE.moveOut]: moveOutReducer,
+      [SLICE.moveOutNotices]: moveOutNoticesReducer,
       [SLICE.dashboard]: dashboardReducer,
       [SLICE.publicSite]: publicReducer,
       [SLICE.tenant]: tenantReducer,

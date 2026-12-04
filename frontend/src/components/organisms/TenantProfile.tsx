@@ -15,6 +15,7 @@ import {
 import { Spinner, Text } from '../atoms'
 import { Notice, StatCard, StatusBadge } from '../molecules'
 import { HouseholdPanel } from './HouseholdPanel'
+import { MoveOutPanel } from './MoveOutPanel'
 
 /** Everything about who the tenant is and what they signed — the reference
  *  screen, kept off the overview so the overview can stay about usage. */
@@ -80,6 +81,8 @@ export function TenantProfile() {
           holderName={contract.tenant_name}
         />
       </section>
+
+      <MoveOutPanel contractStatus={contract.status} />
 
       <section className="card">
         <div className="section-head">

@@ -98,6 +98,8 @@ const detailedInvoice: Invoice = {
   status: INVOICE_STATUS.partiallyPaid,
   due_date: '2026-08-05T00:00:00',
   sent_at: '2026-08-01T00:00:00',
+  days_stayed: null,
+  days_in_period: null,
   created_at: '2026-08-01T00:00:00',
 }
 

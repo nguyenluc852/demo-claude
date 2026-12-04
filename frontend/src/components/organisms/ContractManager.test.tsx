@@ -251,3 +251,30 @@ describe('ContractManager electric vehicles', () => {
     expect(count).toHaveAttribute('max', String(EV_MAX))
   })
 })
+
+describe('ContractManager final invoice', () => {
+  it('offers the final invoice on a live contract and not on a terminated one', async () => {
+    const ended: Contract = {
+      ...verified,
+      id: 'contract-4',
+      tenant_email: 'ended@example.com',
+      status: CONTRACT_STATUS.terminated,
+    }
+    await renderManager([unverified, ended])
+
+    expect(
+      row(unverified).getByRole('button', { name: STRINGS.finalInvoice.action }),
+    ).toBeInTheDocument()
+    expect(row(ended).queryByRole('button', { name: STRINGS.finalInvoice.action })).toBeNull()
+  })
+
+  it('opens the final invoice dialog for that contract', async () => {
+    await renderManager([unverified])
+
+    await userEvent.click(row(unverified).getByRole('button', { name: STRINGS.finalInvoice.action }))
+
+    expect(
+      await screen.findByText(`${STRINGS.finalInvoice.heading} · ${unverified.room_number}`),
+    ).toBeInTheDocument()
+  })
+})

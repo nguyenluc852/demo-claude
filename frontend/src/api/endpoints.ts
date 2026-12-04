@@ -12,6 +12,9 @@ import type {
   Vehicle,
   VehicleInput,
   ContractUpdate,
+  MoveOutInput,
+  MoveOutNotice,
+  FinalInvoiceInput,
   DashboardSummary,
   Health,
   Invoice,
@@ -116,6 +119,8 @@ export const contractsApi = {
   update: (id: string, payload: ContractUpdate) =>
     apiClient.patch<DataResponse<Contract>>(API_ROUTES.contractDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.contractDetail(id)),
+  finalInvoice: (id: string, payload: FinalInvoiceInput) =>
+    apiClient.post<DataResponse<Invoice>>(API_ROUTES.contractFinalInvoice(id), payload),
 }
 
 export const householdApi = {
@@ -215,6 +220,19 @@ export const servicesApi = {
   update: (id: string, payload: ServiceUpdate) =>
     apiClient.patch<DataResponse<ServicePrice>>(API_ROUTES.serviceDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.serviceDetail(id)),
+}
+
+export const moveOutApi = {
+  get: () => apiClient.get<DataResponse<MoveOutNotice | null>>(API_ROUTES.tenantMoveOut),
+  submit: (payload: MoveOutInput) =>
+    apiClient.put<DataResponse<MoveOutNotice>>(API_ROUTES.tenantMoveOut, payload),
+  withdraw: () => apiClient.delete<void>(API_ROUTES.tenantMoveOut),
+  list: (buildingId?: string) =>
+    apiClient.get<PageResponse<MoveOutNotice>>(
+      withQuery(API_ROUTES.moveOutNotices, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
+  setStatus: (id: string, status: string) =>
+    apiClient.patch<DataResponse<MoveOutNotice>>(API_ROUTES.moveOutNoticeDetail(id), { status }),
 }
 
 export const leadsApi = {
