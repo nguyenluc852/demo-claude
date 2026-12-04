@@ -17,7 +17,14 @@ from fastapi.testclient import TestClient
 
 from app.common.exceptions import ConflictError
 from app.core.config import settings
-from app.core.constants import Collection, Field, InvoiceStatus, QueryParam, Route
+from app.core.constants import (
+    Collection,
+    ContractStatus,
+    Field,
+    InvoiceStatus,
+    QueryParam,
+    Route,
+)
 from app.core.messages import ErrorMessage
 from app.db import mongo
 from app.services.invoice import invoice_service
@@ -182,3 +189,72 @@ async def test_upsert_for_period_refuses_to_rewrite_an_issued_invoice(
 
     assert raised.value.message == ErrorMessage.INVOICE_PERIOD_ISSUED
     assert _stored_invoice(mongo_database, str(room_id), PERIOD) == before
+
+
+# --- One period of one room belongs to one contract -------------------------------
+
+NEXT_PERIOD = "2026-07"
+SECOND_TENANT = {
+    "tenant_name": "Tran Thi B",
+    "tenant_id_card": "009876543",
+    "tenant_phone": "0987654321",
+    "tenant_email": "second@example.com",
+    "start_date": "2026-06-16T00:00:00Z",
+}
+
+
+def _rent_again_mid_month(
+    client: TestClient, auth: dict[str, str], send_final: bool
+) -> tuple[str, str, str]:
+    """A moves out on the 15th with a final invoice, B moves in on the 16th."""
+    room_id, first_id = _occupied(client, auth)
+    issued = client.post(
+        f"{API}{Route.CONTRACT_FINAL_INVOICE.format(contract_id=first_id)}",
+        json={"move_out_date": MOVE_OUT, "electric_new": 100, "water_new": 10},
+        headers=auth,
+    )
+    assert issued.status_code == status.HTTP_201_CREATED, issued.text
+    if send_final:
+        _send(client, auth, issued.json()["data"]["id"])
+    ended = client.patch(
+        f"{API}{Route.CONTRACT_DETAIL.format(contract_id=first_id)}",
+        json={Field.STATUS: ContractStatus.TERMINATED},
+        headers=auth,
+    )
+    assert ended.status_code == status.HTTP_200_OK, ended.text
+    second = create_contract(client, auth, room_id, **SECOND_TENANT)
+    return room_id, first_id, second["id"]
+
+
+@pytest.mark.parametrize("send_final", [True, False])
+def test_the_next_tenant_cannot_bill_the_period_of_the_previous_ones_final_invoice(
+    client: TestClient, auth: dict[str, str], mongo_database: Any, send_final: bool
+) -> None:
+    room_id, first_id, _ = _rent_again_mid_month(client, auth, send_final)
+    invoice_before = _stored_invoice(mongo_database, room_id, PERIOD)
+    reading_before = _reading(mongo_database, room_id, PERIOD)
+
+    response = save_reading(client, auth, room_id, PERIOD, 180, 18)
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["error"]["message"] == ErrorMessage.INVOICE_PERIOD_OTHER_CONTRACT
+    after = _stored_invoice(mongo_database, room_id, PERIOD)
+    assert after == invoice_before
+    assert after[Field.CONTRACT_ID] == first_id
+    assert after[Field.DAYS_STAYED] == 15
+    assert after[Field.DAYS_IN_PERIOD] == 30
+    assert _reading(mongo_database, room_id, PERIOD) == reading_before
+    assert mongo_database[Collection.INVOICES].count_documents({Field.ROOM_ID: room_id}) == 1
+
+
+def test_the_next_tenant_bills_the_following_period_normally(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room_id, _, second_id = _rent_again_mid_month(client, auth, send_final=True)
+
+    response = save_reading(client, auth, room_id, NEXT_PERIOD, 150, 15)
+
+    assert response.status_code == status.HTTP_200_OK, response.text  # PUT, not a create
+    invoice = _invoice_for(client, auth, NEXT_PERIOD)
+    assert invoice["contract_id"] == second_id
+    assert invoice["days_stayed"] is None

@@ -82,6 +82,10 @@ class ErrorMessage:
     INVOICE_PERIOD_ISSUED: Final = (
         "Hóa đơn của kỳ này đã được gửi hoặc thanh toán, không thể lưu lại chỉ số"
     )
+    INVOICE_PERIOD_OTHER_CONTRACT: Final = (
+        "Kỳ này của phòng đã có hóa đơn của hợp đồng trước, "
+        "không thể ghi chỉ số kỳ này cho hợp đồng hiện tại"
+    )
     PAYMENT_EXCEEDS_TOTAL: Final = "Số tiền thanh toán vượt quá tổng hóa đơn"
     PAYMENT_NEGATIVE: Final = "Số tiền thanh toán không hợp lệ"
     FINAL_INVOICE_DATE_INVALID: Final = "Ngày trả phòng không được trước ngày bắt đầu hợp đồng"

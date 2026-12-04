@@ -167,7 +167,7 @@ class InvoiceService:
         for the days stayed only, and the two day counts are kept on the invoice.
         """
         existing = await self.find_for_period(str(room[Field.ID]), period)
-        self.ensure_rebuildable(existing)
+        self.ensure_rebuildable(existing, str(contract[Field.ID]))
 
         ratio = proration.ratio if proration else 1.0
         room_charge = to_vnd(float(room.get("base_price", 0)) * ratio)
@@ -214,16 +214,23 @@ class InvoiceService:
         return await self._decorate({**existing, **payload})
 
     @staticmethod
-    def ensure_rebuildable(existing: dict[str, Any] | None) -> None:
-        """Refuse to recalculate a period whose invoice has been issued.
+    def ensure_rebuildable(existing: dict[str, Any] | None, contract_id: str) -> None:
+        """Refuse to recalculate a period that is not this contract's open draft.
 
-        Once sent, the amount on an invoice is what the tenant was told, so its
-        lines, total and due date are frozen. Callers check this *before*
-        writing anything (the readings included); `upsert_for_period` checks it
-        again in case one forgets.
+        One period of one room belongs to exactly one contract: when a tenant
+        moves out mid-month and the next moves in, the period stays with the
+        invoice already made for it, whatever its status, and the newcomer's
+        readings must not overwrite it. Once sent, the amount on an invoice is
+        what the tenant was told, so its lines, total and due date are frozen.
+
+        Callers check this *before* writing anything (the readings included);
+        `upsert_for_period` checks it again in case one forgets.
         """
         if existing is None:
             return
+        owner = existing.get(Field.CONTRACT_ID)
+        if owner is not None and str(owner) != contract_id:
+            raise ConflictError(ErrorMessage.INVOICE_PERIOD_OTHER_CONTRACT)
         if existing[Field.STATUS] != InvoiceStatus.DRAFT:
             raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
 

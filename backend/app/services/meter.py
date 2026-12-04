@@ -124,7 +124,8 @@ class MeterService:
         """Persist one room's readings and rebuild that period's invoice.
 
         Refused with a 409 once that invoice has been issued (anything but a
-        draft): nothing is written, not even the readings.
+        draft), or when it belongs to another contract (the previous tenant of
+        a room re-let mid-month): nothing is written, not even the readings.
 
         Without `proration`, a period already billed as a final invoice keeps the
         proration stored on it: re-saving its meters must not quietly turn it
@@ -138,10 +139,12 @@ class MeterService:
             raise NotFoundError(ErrorMessage.METER_NO_ACTIVE_CONTRACT)
 
         period = payload.period
-        # Before any write, readings included: an issued invoice and the readings
-        # it was billed from stay exactly as the tenant was sent them.
+        contract_id = str(contract[Field.ID])
+        # Before any write, readings included: an issued invoice, or one that
+        # belongs to the previous tenant, stays with the readings it was billed
+        # from.
         invoice_service.ensure_rebuildable(
-            await invoice_service.find_for_period(room_id, period)
+            await invoice_service.find_for_period(room_id, period), contract_id
         )
 
         existing = await self._reading(room_id, period)
@@ -160,7 +163,7 @@ class MeterService:
 
         document: dict[str, Any] = {
             Field.ROOM_ID: room_id,
-            Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.CONTRACT_ID: contract_id,
             Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "electric_old": electric_old,
@@ -176,7 +179,7 @@ class MeterService:
         # Only a period with both meters closed can be billed.
         if payload.electric_new is not None and payload.water_new is not None:
             if proration is None:
-                proration = await self._stored_proration(room_id, period)
+                proration = await self._stored_proration(room_id, period, contract_id)
             await invoice_service.upsert_for_period(
                 room=room,
                 contract=contract,
@@ -207,9 +210,16 @@ class MeterService:
             invoice_id=str(invoice[Field.ID]) if invoice else None,
         )
 
-    async def _stored_proration(self, room_id: str, period: str) -> Proration | None:
+    async def _stored_proration(
+        self, room_id: str, period: str, contract_id: str
+    ) -> Proration | None:
+        """The day counts of this contract's own final invoice for the period.
+
+        Another contract's proration is never inherited: those days were the
+        previous tenant's stay, not this one's.
+        """
         invoice = await invoice_service.find_for_period(room_id, period)
-        if invoice is None:
+        if invoice is None or str(invoice.get(Field.CONTRACT_ID)) != contract_id:
             return None
         days_stayed = invoice.get(Field.DAYS_STAYED)
         days_in_period = invoice.get(Field.DAYS_IN_PERIOD)
