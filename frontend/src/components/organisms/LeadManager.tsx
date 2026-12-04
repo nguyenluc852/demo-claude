@@ -44,6 +44,7 @@ export function LeadManager() {
                 <th>{STRINGS.lead.phoneLabel}</th>
                 <th>{STRINGS.lead.emailLabel}</th>
                 <th>{STRINGS.lead.roomLabel}</th>
+                <th>{STRINGS.lead.visitLabel}</th>
                 <th>{STRINGS.lead.messageLabel}</th>
                 <th>{STRINGS.lead.statusLabel}</th>
                 <th>{STRINGS.common.actions}</th>
@@ -62,6 +63,11 @@ export function LeadManager() {
                     <td data-label={STRINGS.lead.emailLabel}>{lead.email ?? STRINGS.common.unknown}</td>
                     <td className="num" data-label={STRINGS.lead.roomLabel}>
                       {lead.room_number ?? STRINGS.common.unknown}
+                    </td>
+                    <td className="num" data-label={STRINGS.lead.visitLabel}>
+                      {lead.visit_date
+                        ? [lead.visit_date, lead.visit_time].filter(Boolean).join(' ')
+                        : STRINGS.common.unknown}
                     </td>
                     <td data-label={STRINGS.lead.messageLabel}>{lead.message ?? STRINGS.common.unknown}</td>
                     <td data-label={STRINGS.lead.statusLabel}>

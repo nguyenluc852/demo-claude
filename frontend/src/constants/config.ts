@@ -152,6 +152,10 @@ export const AMENITIES_ANCHOR = 'amenities' as const
 export const PROCESS_ANCHOR = 'process' as const
 export const FAQ_ANCHOR = 'faq' as const
 
+/** Opening window for room viewings; mirrors Limits.VISIT_TIME_* in the backend. */
+export const VISIT_TIME_MIN = '08:00' as const
+export const VISIT_TIME_MAX = '20:00' as const
+
 /**
  * Photography the homepage leans on. Remote like the seeded room images, so the
  * repo stays free of stock photos; the drawn icons live in src/assets instead.

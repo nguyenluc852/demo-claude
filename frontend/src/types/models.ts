@@ -237,6 +237,8 @@ export interface Lead {
   message: string | null
   room_id: string | null
   room_number: string | null
+  visit_date: string | null
+  visit_time: string | null
   status: string
   created_at: string
 }
@@ -247,6 +249,8 @@ export interface LeadInput {
   email?: string | null
   message?: string | null
   room_id?: string | null
+  visit_date?: string | null
+  visit_time?: string | null
 }
 
 export interface DashboardSummary {
