@@ -83,10 +83,10 @@ def test_manager_cannot_rename_or_delete_a_building(
     ).json()["data"]
     detail = f"{API}{Route.BUILDING_DETAIL.format(building_id=building['id'])}"
 
-    assert client.patch(detail, json={"name": "X"}, headers=manager).status_code == 403
+    assert client.put(detail, json={"name": "X"}, headers=manager).status_code == 403
     assert client.delete(detail, headers=manager).status_code == 403
 
-    renamed = client.patch(detail, json={"name": "Toa C"}, headers=auth)
+    renamed = client.put(detail, json={"name": "Toa C"}, headers=auth)
     assert renamed.status_code == 200
     assert renamed.json()["data"][Field.NAME] == "Toa C"
 
@@ -98,7 +98,7 @@ def test_buildings_need_a_token(client: TestClient) -> None:
 def test_unknown_building_reads_as_not_found(
     client: TestClient, auth: dict[str, str]
 ) -> None:
-    response = client.patch(
+    response = client.put(
         f"{API}{Route.BUILDING_DETAIL.format(building_id=str(ObjectId()))}",
         json={"name": "X"},
         headers=auth,

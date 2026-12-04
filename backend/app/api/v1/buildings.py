@@ -30,7 +30,7 @@ async def create_building(payload: BuildingCreate, _: AdminDep) -> DataResponse[
     return DataResponse(data=await building_service.create(payload))
 
 
-@router.patch(Route.BUILDING_DETAIL, response_model=DataResponse[BuildingSchema])
+@router.put(Route.BUILDING_DETAIL, response_model=DataResponse[BuildingSchema])
 async def update_building(
     building_id: str, payload: BuildingUpdate, _: AdminDep
 ) -> DataResponse[BuildingSchema]:
