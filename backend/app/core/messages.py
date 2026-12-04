@@ -81,6 +81,7 @@ class ErrorMessage:
 
     # Leads
     LEAD_NOT_FOUND: Final = "Không tìm thấy yêu cầu tư vấn"
+    LEAD_VISIT_INVALID: Final = "Lịch xem phòng không hợp lệ (giờ xem từ 08:00 đến 20:00)"
 
     # Tenant portal
     TENANT_NO_CONTRACT: Final = "Tài khoản của bạn chưa được gắn với hợp đồng nào"

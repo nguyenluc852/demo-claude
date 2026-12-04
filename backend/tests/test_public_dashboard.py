@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.constants import (
@@ -11,11 +12,13 @@ from app.core.constants import (
     Field,
     Header,
     InvoiceStatus,
+    LeadStatus,
+    Limits,
     QueryParam,
     Route,
     UserRole,
 )
-from app.core.messages import ErrorMessage
+from app.core.messages import ErrorCode, ErrorMessage
 from tests.conftest import API
 from tests.factories import create_contract, create_room, save_reading
 
@@ -486,3 +489,83 @@ def test_price_changes_do_not_rewrite_issued_invoices(
         json={"unit_price": 3_500},
         headers=auth,
     )
+
+
+VISIT_DATE = "2026-12-20"
+VISIT_TIME = "09:30"
+VISITOR = {"name": "Khach", "phone": "0900000000"}
+
+
+def _submit_lead(client: TestClient, **extra: str) -> Any:
+    return client.post(f"{API}{Route.PUBLIC_LEADS}", json={**VISITOR, **extra})
+
+
+def test_lead_keeps_the_requested_visit_slot(client: TestClient, auth: dict[str, str]) -> None:
+    submitted = _submit_lead(client, visit_date=VISIT_DATE, visit_time=VISIT_TIME)
+    assert submitted.status_code == 201
+
+    lead = client.get(f"{API}{Route.LEADS}", headers=auth).json()["data"][0]
+    assert lead["visit_date"] == VISIT_DATE
+    assert lead["visit_time"] == VISIT_TIME
+
+
+def test_lead_visit_time_needs_a_date(client: TestClient) -> None:
+    response = _submit_lead(client, visit_time=VISIT_TIME)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == ErrorCode.VALIDATION_ERROR
+
+
+def test_lead_accepts_a_date_without_a_time(client: TestClient, auth: dict[str, str]) -> None:
+    assert _submit_lead(client, visit_date=VISIT_DATE).status_code == 201
+    lead = client.get(f"{API}{Route.LEADS}", headers=auth).json()["data"][0]
+    assert lead["visit_date"] == VISIT_DATE
+    assert lead["visit_time"] is None
+
+
+@pytest.mark.parametrize(
+    "visit_time",
+    # Both ends of the opening hours are inclusive, so the first rejected minutes
+    # sit just outside them. "8:30" is what a bare strptime would let through.
+    ["07:59", "20:01", "25:99", "8h", "8:30"],
+)
+def test_lead_visit_time_outside_opening_hours_is_rejected(
+    client: TestClient, visit_time: str
+) -> None:
+    response = _submit_lead(client, visit_date=VISIT_DATE, visit_time=visit_time)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("visit_time", [Limits.VISIT_TIME_MIN, Limits.VISIT_TIME_MAX])
+def test_lead_visit_time_at_the_opening_hour_edges_is_accepted(
+    client: TestClient, visit_time: str
+) -> None:
+    response = _submit_lead(client, visit_date=VISIT_DATE, visit_time=visit_time)
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize("visit_date", ["2026-13-40", "20/12/2026", "2026-1-5"])
+def test_lead_visit_date_must_be_a_real_date(client: TestClient, visit_date: str) -> None:
+    assert _submit_lead(client, visit_date=visit_date).status_code == 422
+
+
+def test_old_lead_without_visit_fields_still_lists(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    # A lead written before the visit slot existed: the keys are absent, not null.
+    mongo_database[Collection.LEADS].insert_one(
+        {
+            "name": "Khach cu",
+            "phone": "0900000001",
+            "email": None,
+            "message": None,
+            Field.ROOM_ID: None,
+            Field.STATUS: LeadStatus.NEW,
+            Field.CREATED_AT: datetime.now(UTC),
+        }
+    )
+
+    response = client.get(f"{API}{Route.LEADS}", headers=auth)
+    assert response.status_code == 200
+    lead = response.json()["data"][0]
+    assert lead["visit_date"] is None
+    assert lead["visit_time"] is None

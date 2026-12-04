@@ -132,6 +132,8 @@ class Field:
     RESIDENT_COUNT: Final = "resident_count"
     OWNER_RESIDENT_ID: Final = "owner_resident_id"
     PLATE: Final = "plate"
+    VISIT_DATE: Final = "visit_date"
+    VISIT_TIME: Final = "visit_time"
 
 
 class UserRole:
@@ -258,6 +260,10 @@ class Limits:
     FLOOR_MAX: Final = 100
     PLATE_MIN: Final = 4
     PLATE_MAX: Final = 15
+    # Viewing hours shown on the homepage; both ends are inclusive. Compared as
+    # zero-padded "HH:MM" strings, which order the same way as the times do.
+    VISIT_TIME_MIN: Final = "08:00"
+    VISIT_TIME_MAX: Final = "20:00"
 
 
 class Business:
@@ -272,6 +278,8 @@ class Business:
     MONEY_ROUNDING: Final = 0
     VERIFICATION_TOKEN_BYTES: Final = 32
     PERIOD_FORMAT: Final = "%Y-%m"
+    VISIT_DATE_FORMAT: Final = "%Y-%m-%d"
+    VISIT_TIME_FORMAT: Final = "%H:%M"
 
 
 class Brevo:

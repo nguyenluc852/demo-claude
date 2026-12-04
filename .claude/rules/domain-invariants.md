@@ -41,6 +41,11 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   trắng, `.` và `-`) nên biển của hợp đồng đã chấm dứt vẫn chiếm chỗ cho tới khi nhân viên xóa
   xe. Xóa hợp đồng xóa người và xe trước; chấm dứt thì giữ lại. Chủ xe là một người ở cùng,
   hoặc `null` nghĩa là người đứng tên; người đang đứng tên một xe không xóa được.
+- **Lịch xem phòng trên lead chỉ là yêu cầu, không phải lịch chốt.** `visit_date` (`YYYY-MM-DD`)
+  và `visit_time` (`HH:MM`, trong khung `Limits.VISIT_TIME_MIN`–`VISIT_TIME_MAX`, tính cả hai
+  đầu) đều tùy chọn, nhưng có giờ thì phải có ngày. Tư vấn viên vẫn gọi lại để xác nhận; hệ
+  thống không chống trùng giờ và không tự xác nhận. Backend chỉ kiểm định dạng, không chặn ngày
+  quá khứ (frontend lo bằng `min`). Lead cũ không có hai trường này đọc ra là `null`.
 - **Trạng thái hợp đồng được suy ra theo thời gian lúc đọc** (`derive_status`), không
   lưu sẵn, nên "sắp hết hạn trong 30 ngày" luôn đúng tại thời điểm xem.
 
