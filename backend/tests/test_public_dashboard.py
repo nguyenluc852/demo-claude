@@ -9,6 +9,7 @@ import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
+from app.common.periods import current_period
 from app.core.constants import (
     AuthScheme,
     Business,
@@ -725,3 +726,87 @@ def test_public_services_are_labelled_with_their_building(
     assert names == sorted(names)
     for service in services:
         assert "building_id" not in service
+
+
+def _two_buildings(client: TestClient, auth: dict[str, str]) -> tuple[str, str]:
+    """Building A: two rooms, one let and billed this month. Building B: one room,
+    let and billed with a different usage, so every total differs between them."""
+    first = default_building_id(client, auth)
+    second = create_building(client, auth, name="Toa B")["id"]
+
+    let_a = create_room(client, auth, building_id=first)
+    create_room(client, auth, room_number="102", building_id=first)
+    create_contract(client, auth, let_a["id"])
+    save_reading(client, auth, let_a["id"], current_period(), 150, 12)
+
+    let_b = create_room(client, auth, building_id=second)
+    create_contract(
+        client, auth, let_b["id"], tenant_email="b@example.com", tenant_phone="0911111111"
+    )
+    save_reading(client, auth, let_b["id"], current_period(), 50, 4)
+    return first, second
+
+
+def _summary(client: TestClient, auth: dict[str, str], building_id: str | None) -> Any:
+    params = {QueryParam.BUILDING_ID: building_id} if building_id else {}
+    response = client.get(f"{API}{Route.DASHBOARD_SUMMARY}", params=params, headers=auth)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _revenue(client: TestClient, auth: dict[str, str], building_id: str | None) -> Any:
+    params: dict[str, Any] = {QueryParam.MONTHS: 12}
+    if building_id:
+        params[QueryParam.BUILDING_ID] = building_id
+    response = client.get(f"{API}{Route.DASHBOARD_REVENUE}", params=params, headers=auth)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _invoice_total(client: TestClient, auth: dict[str, str], building_id: str) -> float:
+    invoices = client.get(
+        f"{API}{Route.INVOICES}", params={QueryParam.BUILDING_ID: building_id}, headers=auth
+    ).json()["data"]
+    return float(sum(invoice["total"] for invoice in invoices))
+
+
+def test_summary_counts_only_the_chosen_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    first, second = _two_buildings(client, auth)
+    first_total = _invoice_total(client, auth, first)
+
+    data = _summary(client, auth, first)
+
+    assert data["total_rooms"] == 2
+    assert data["occupied_rooms"] == 1
+    assert data["available_rooms"] == 1
+    assert data["active_contracts"] == 1
+    assert data["unpaid_invoices"] == 1
+    assert data["outstanding_amount"] == first_total
+    assert data["current_month_revenue"] == first_total
+    assert first_total != _invoice_total(client, auth, second)
+
+
+def test_summary_without_a_building_adds_both(client: TestClient, auth: dict[str, str]) -> None:
+    first, second = _two_buildings(client, auth)
+
+    both = _summary(client, auth, None)
+    one, other = _summary(client, auth, first), _summary(client, auth, second)
+
+    assert both["total_rooms"] == 3
+    for key in both:
+        assert both[key] == one[key] + other[key], key
+
+
+def test_revenue_series_filters_by_building(client: TestClient, auth: dict[str, str]) -> None:
+    first, second = _two_buildings(client, auth)
+
+    one, other = _revenue(client, auth, first), _revenue(client, auth, second)
+    both = _revenue(client, auth, None)
+
+    assert one["total_revenue"] == _invoice_total(client, auth, first)
+    assert other["total_revenue"] == _invoice_total(client, auth, second)
+    assert both["total_revenue"] == one["total_revenue"] + other["total_revenue"]
+    this_month = next(p for p in one["points"] if p["period"] == current_period())
+    assert this_month["room_revenue"] == 3_000_000
