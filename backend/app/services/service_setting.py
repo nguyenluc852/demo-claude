@@ -76,6 +76,16 @@ DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
         "category": ServiceCategory.FIXED,
         "active": True,
     },
+    {
+        # Charged once per electric vehicle on the contract; a contract with
+        # none gets no line at all.
+        Field.CODE: ServiceCode.EV_CHARGING,
+        "name": "Phí xe điện",
+        "unit_price": 100000.0,
+        "unit": ServiceUnit.PER_EV,
+        "category": ServiceCategory.FIXED,
+        "active": True,
+    },
 )
 
 

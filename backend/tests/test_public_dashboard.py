@@ -694,6 +694,7 @@ def test_new_building_gets_the_default_price_list(
         "internet",
         "security",
         "sanitation",
+        ServiceCode.EV_CHARGING,
     } <= codes
     assert all(service["building_id"] == building["id"] for service in services)
 

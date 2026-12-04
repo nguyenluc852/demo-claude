@@ -14,6 +14,7 @@ from app.core.constants import (
     QueryParam,
     Route,
     ServiceCode,
+    ServiceUnit,
 )
 from app.core.messages import ErrorCode
 from tests.conftest import API
@@ -301,3 +302,76 @@ def test_invoice_uses_the_price_of_the_rooms_building(
     assert electricity_of(first["id"])["amount"] == 150 * 3_500
     assert electricity_of(second["id"])["amount"] == 150 * 4_000
     assert electricity_of(second["id"])["unit_price"] == 4_000
+
+
+EV_PRICE = 100_000
+
+
+def _ev_room(client: TestClient, auth: dict[str, str], vehicles: int) -> tuple[str, str]:
+    """An occupied room whose contract declares `vehicles` electric vehicles."""
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"], **{Field.ELECTRIC_VEHICLES: vehicles})
+    return room["id"], contract["id"]
+
+
+def _ev_lines(invoice: dict[str, Any]) -> list[dict[str, Any]]:
+    return [line for line in invoice["lines"] if line["code"] == ServiceCode.EV_CHARGING]
+
+
+def _invoice_for(client: TestClient, auth: dict[str, str], period: str) -> dict[str, Any]:
+    invoices = client.get(
+        f"{API}{Route.INVOICES}", params={QueryParam.PERIOD: period}, headers=auth
+    ).json()["data"]
+    assert len(invoices) == 1
+    invoice: dict[str, Any] = invoices[0]
+    return invoice
+
+
+def test_invoice_charges_per_electric_vehicle(client: TestClient, auth: dict[str, str]) -> None:
+    room_id, _ = _ev_room(client, auth, vehicles=2)
+    save_reading(client, auth, room_id, PERIOD, 150, 12)
+
+    invoice = _invoice_for(client, auth, PERIOD)
+    [line] = _ev_lines(invoice)
+    assert line["unit"] == ServiceUnit.PER_EV
+    assert line["unit_price"] == EV_PRICE
+    assert line["quantity"] == 2
+    assert line["amount"] == 2 * EV_PRICE
+    assert invoice["total"] == EXPECTED_TOTAL + 2 * EV_PRICE
+
+
+def test_invoice_has_no_ev_line_without_electric_vehicles(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room_id, _ = _ev_room(client, auth, vehicles=0)
+    save_reading(client, auth, room_id, PERIOD, 150, 12)
+
+    invoice = _invoice_for(client, auth, PERIOD)
+    assert _ev_lines(invoice) == []
+    assert invoice["total"] == EXPECTED_TOTAL
+
+
+def test_changing_electric_vehicles_does_not_rewrite_an_issued_invoice(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room_id, contract_id = _ev_room(client, auth, vehicles=1)
+    save_reading(client, auth, room_id, PERIOD, 150, 12)
+    issued = _invoice_for(client, auth, PERIOD)
+    sent = client.post(f"{API}{Route.INVOICE_SEND.format(invoice_id=issued['id'])}", headers=auth)
+    assert sent.status_code == 200, sent.text
+
+    changed = client.patch(
+        f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract_id)}",
+        json={Field.ELECTRIC_VEHICLES: 3},
+        headers=auth,
+    )
+    assert changed.status_code == 200, changed.text
+
+    unchanged = _invoice_for(client, auth, PERIOD)
+    assert unchanged["lines"] == issued["lines"]
+    assert unchanged["total"] == issued["total"]
+
+    save_reading(client, auth, room_id, NEXT_PERIOD, 300, 24)
+    [line] = _ev_lines(_invoice_for(client, auth, NEXT_PERIOD))
+    assert line["quantity"] == 3
+    assert line["amount"] == 3 * EV_PRICE
