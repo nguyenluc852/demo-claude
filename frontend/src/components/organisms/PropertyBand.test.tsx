@@ -20,6 +20,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 function makeRoom(overrides: Partial<PublicRoom> & { id: string }): PublicRoom {
   return {
+    building_name: 'Toa A',
     room_number: overrides.id,
     floor: 1,
     room_type: ROOM_TYPE.studio,

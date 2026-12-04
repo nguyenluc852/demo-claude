@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { authApi, contractsApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { Contract, ContractInput, ContractUpdate } from '../../types/models'
 
 interface ContractsState {
@@ -26,7 +27,8 @@ const initialState: ContractsState = {
 
 export const fetchContracts = createAsyncThunk(
   `${SLICE.contracts}/fetch`,
-  async () => (await contractsApi.list()).data,
+  async (_: void, { getState }) =>
+    (await contractsApi.list(undefined, selectedBuildingId(getState))).data,
 )
 
 export const createContract = createAsyncThunk(

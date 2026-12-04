@@ -11,6 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 function makeRoom(overrides: Partial<PublicRoom> & { id: string }): PublicRoom {
   return {
+    building_name: 'Toa A',
     room_number: overrides.id,
     floor: 1,
     room_type: ROOM_TYPE.studio,
@@ -78,5 +79,14 @@ describe('RoomShowcase', () => {
 
     expect(cardCount()).toBe(0)
     expect(screen.getByText(STRINGS.home.filterEmpty)).toBeInTheDocument()
+  })
+
+  it('names the building each room belongs to', async () => {
+    stubRooms()
+    renderWithStore(<RoomShowcase onBookRoom={vi.fn()} />)
+
+    await waitFor(() => expect(cardCount()).toBe(rooms.length))
+
+    expect(screen.getAllByText(rooms[0].building_name)).toHaveLength(rooms.length)
   })
 })

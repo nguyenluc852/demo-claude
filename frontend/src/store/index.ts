@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit'
 
 import { SLICE } from '../constants'
 import authReducer from './slices/authSlice'
+import buildingsReducer from './slices/buildingsSlice'
 import contractsReducer from './slices/contractsSlice'
 import dashboardReducer from './slices/dashboardSlice'
 import householdReducer from './slices/householdSlice'
@@ -30,6 +31,7 @@ export const store = configureStore({
     [SLICE.publicSite]: publicReducer,
     [SLICE.tenant]: tenantReducer,
     [SLICE.household]: householdReducer,
+    [SLICE.buildings]: buildingsReducer,
   },
 })
 

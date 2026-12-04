@@ -42,8 +42,21 @@ export interface ApiMessage {
   message: string
 }
 
+export interface Building {
+  id: string
+  name: string
+  address: string | null
+  created_at: string
+}
+
+export interface BuildingInput {
+  name: string
+  address?: string | null
+}
+
 export interface Room {
   id: string
+  building_id: string
   room_number: string
   floor: number
   room_type: string
@@ -68,6 +81,7 @@ export interface RoomGridItem extends Room {
 
 /** One active service price, as the homepage may see it: no id, code or timestamps. */
 export interface PublicService {
+  building_name: string
   name: string
   unit_price: number
   unit: string
@@ -76,6 +90,7 @@ export interface PublicService {
 
 export interface PublicRoom {
   id: string
+  building_name: string
   room_number: string
   floor: number
   room_type: string
@@ -88,6 +103,7 @@ export interface PublicRoom {
 }
 
 export interface RoomInput {
+  building_id: string
   room_number: string
   floor: number
   room_type: string
@@ -101,6 +117,7 @@ export interface RoomInput {
 
 export interface Contract {
   id: string
+  building_id: string
   room_id: string
   room_number: string | null
   tenant_name: string
@@ -112,6 +129,7 @@ export interface Contract {
   deposit: number
   payment_cycle: string
   occupants: number
+  electric_vehicles: number
   note: string | null
   status: string
   email_verified: boolean
@@ -129,6 +147,7 @@ export interface ContractInput {
   deposit: number
   payment_cycle: string
   occupants: number
+  electric_vehicles: number
   note?: string | null
 }
 
@@ -199,6 +218,7 @@ export interface InvoiceLine {
 
 export interface Invoice {
   id: string
+  building_id: string
   room_id: string
   room_number: string | null
   contract_id: string
@@ -217,6 +237,7 @@ export interface Invoice {
 
 export interface ServicePrice {
   id: string
+  building_id: string
   code: string
   name: string
   unit_price: number
@@ -227,6 +248,7 @@ export interface ServicePrice {
 }
 
 export interface ServiceInput {
+  building_id: string
   code: string
   name: string
   unit_price: number
@@ -235,7 +257,7 @@ export interface ServiceInput {
   active: boolean
 }
 
-export type ServiceUpdate = Partial<Omit<ServiceInput, 'code'>>
+export type ServiceUpdate = Partial<Omit<ServiceInput, 'code' | 'building_id'>>
 
 export interface Lead {
   id: string

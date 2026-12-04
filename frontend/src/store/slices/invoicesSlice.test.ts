@@ -6,6 +6,7 @@ import reducer, { recordPayment, sendInvoice } from './invoicesSlice'
 
 const invoice: Invoice = {
   id: 'invoice-1',
+  building_id: 'building-1',
   room_id: 'room-1',
   room_number: '101',
   contract_id: 'contract-1',

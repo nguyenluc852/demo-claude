@@ -37,12 +37,15 @@ export function InvoiceManager() {
   const { entities, status, pendingIds, statusFilter, periodFilter, notice, error } =
     useAppSelector((state) => state[SLICE.invoices])
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+
   const [selected, setSelected] = useState<Invoice | null>(null)
   const [paidAmount, setPaidAmount] = useState('')
 
   useEffect(() => {
     void dispatch(fetchInvoices({ status: statusFilter, period: periodFilter }))
-  }, [dispatch, statusFilter, periodFilter])
+  }, [dispatch, statusFilter, periodFilter, buildingId])
 
   // Keep the open modal in step with the row the store just replaced.
   useEffect(() => {

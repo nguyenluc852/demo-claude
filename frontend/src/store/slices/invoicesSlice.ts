@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { invoicesApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { Invoice } from '../../types/models'
 
 interface InvoicesState {
@@ -33,7 +34,8 @@ interface InvoiceQuery {
 
 export const fetchInvoices = createAsyncThunk(
   `${SLICE.invoices}/fetch`,
-  async (query: InvoiceQuery) => (await invoicesApi.list(query.status, query.period)).data,
+  async (query: InvoiceQuery, { getState }) =>
+    (await invoicesApi.list(query.status, query.period, selectedBuildingId(getState))).data,
 )
 
 export const sendInvoice = createAsyncThunk(

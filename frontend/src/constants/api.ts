@@ -9,6 +9,9 @@ export const API_ROUTES = {
   authVerify: '/auth/verify',
   authResendVerification: '/auth/resend-verification',
 
+  buildings: '/buildings',
+  buildingDetail: (id: string) => `/buildings/${id}`,
+
   users: '/users',
   userDetail: (id: string) => `/users/${id}`,
 
@@ -77,6 +80,7 @@ export const QUERY_PARAM = {
   search: 'search',
   filter: 'filter',
   months: 'months',
+  buildingId: 'building_id',
   token: 'token',
   page: 'page',
   size: 'size',

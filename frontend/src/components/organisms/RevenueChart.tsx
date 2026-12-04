@@ -35,9 +35,12 @@ export function RevenueChart() {
   const dispatch = useAppDispatch()
   const { revenue, months, revenueStatus } = useAppSelector((state) => state[SLICE.dashboard])
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+
   useEffect(() => {
     void dispatch(fetchRevenue(months))
-  }, [dispatch, months])
+  }, [dispatch, months, buildingId])
 
   /**
    * The API always returns a 12-month window; a shorter range is the tail of it,

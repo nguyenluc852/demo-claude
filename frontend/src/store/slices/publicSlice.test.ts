@@ -9,6 +9,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const room: PublicRoom = {
   id: 'room-1',
+  building_name: 'Toa A',
   room_number: '101',
   floor: 1,
   room_type: ROOM_TYPE.studio,

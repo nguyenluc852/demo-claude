@@ -34,6 +34,9 @@ export function MeterGrid() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const activePeriod = period || currentPeriod()
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+
   useEffect(() => {
     if (!period) {
       dispatch(setPeriod(currentPeriod()))
@@ -42,7 +45,7 @@ export function MeterGrid() {
 
   useEffect(() => {
     void dispatch(fetchMeterGrid({ period: activePeriod, filter, search }))
-  }, [dispatch, activePeriod, filter, search])
+  }, [dispatch, activePeriod, filter, search, buildingId])
 
   // Server values seed the inputs; a row already being edited keeps its draft.
   useEffect(() => {
