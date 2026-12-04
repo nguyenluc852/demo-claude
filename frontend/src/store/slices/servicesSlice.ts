@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { servicesApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { ServiceInput, ServicePrice, ServiceUpdate } from '../../types/models'
 
 interface ServicesState {
@@ -21,7 +22,7 @@ const initialState: ServicesState = {
 
 export const fetchServices = createAsyncThunk(
   `${SLICE.services}/fetch`,
-  async () => (await servicesApi.list()).data,
+  async (_: void, { getState }) => (await servicesApi.list(selectedBuildingId(getState))).data,
 )
 
 export const createService = createAsyncThunk(

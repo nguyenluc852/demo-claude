@@ -22,6 +22,9 @@ export const SLICE = {
   publicSite: 'publicSite',
   tenant: 'tenant',
   household: 'household',
+  buildings: 'buildings',
+  moveOut: 'moveOut',
+  moveOutNotices: 'moveOutNotices',
 } as const
 
 /** Async thunk request states. */
@@ -78,6 +81,14 @@ export const LEAD_STATUS = {
   closed: 'closed',
 } as const
 
+export const NOTICE_STATUS = {
+  new: 'new',
+  seen: 'seen',
+} as const
+
+/** Notice shorter than this many days is flagged. Mirrors Limits.SHORT_NOTICE_DAYS. */
+export const SHORT_NOTICE_DAYS = 30
+
 export const SERVICE_CATEGORY = {
   metered: 'metered',
   fixed: 'fixed',
@@ -97,7 +108,11 @@ export const SERVICE_UNIT = {
   perRoom: 'room',
   perPerson: 'person',
   perMonth: 'month',
+  perEv: 'ev',
 } as const
+
+/** Most electric vehicles one contract may declare; mirrors Limits.EV_MAX in the backend. */
+export const EV_MAX = 20 as const
 
 export const METER_FILTER = {
   all: 'all',
@@ -116,6 +131,7 @@ export const REVENUE_RANGE = {
 /** Where the JWT is kept so a reload does not sign the user out. */
 export const STORAGE_KEY = {
   token: 'motel.token',
+  building: 'motel.building',
 } as const
 
 export const ROUTE_PATH = {
@@ -130,7 +146,9 @@ export const ROUTE_PATH = {
   adminInvoices: '/admin/invoices',
   adminServices: '/admin/services',
   adminUsers: '/admin/users',
+  adminBuildings: '/admin/buildings',
   adminLeads: '/admin/leads',
+  adminMoveOut: '/admin/move-out',
   tenant: '/tenant',
   tenantProfile: '/tenant/profile',
 } as const
@@ -151,6 +169,15 @@ export const ROOMS_ANCHOR = 'rooms' as const
 export const AMENITIES_ANCHOR = 'amenities' as const
 export const PROCESS_ANCHOR = 'process' as const
 export const FAQ_ANCHOR = 'faq' as const
+export const PRICING_ANCHOR = 'pricing' as const
+
+/** Key-less Google Maps endpoints; the encoded address is appended. */
+export const MAPS_EMBED_BASE = 'https://www.google.com/maps?output=embed&q=' as const
+export const MAPS_SEARCH_BASE = 'https://www.google.com/maps/search/?api=1&query=' as const
+
+/** Opening window for room viewings; mirrors Limits.VISIT_TIME_* in the backend. */
+export const VISIT_TIME_MIN = '08:00' as const
+export const VISIT_TIME_MAX = '20:00' as const
 
 /**
  * Photography the homepage leans on. Remote like the seeded room images, so the

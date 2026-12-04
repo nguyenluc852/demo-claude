@@ -1,5 +1,8 @@
 """Aggregates behind the admin dashboard: occupancy counters and the revenue chart."""
 
+from typing import Any
+
+from app.common.documents import canonical_id
 from app.common.money import to_vnd
 from app.common.periods import current_period, recent_periods
 from app.core.constants import (
@@ -18,20 +21,32 @@ _UNSETTLED = (InvoiceStatus.DRAFT, InvoiceStatus.SENT, InvoiceStatus.UNPAID,
               InvoiceStatus.PARTIALLY_PAID)
 
 
+def _scope(building_id: str | None) -> dict[str, Any]:
+    """The filter every query starts from: one building, or all of them.
+
+    Contracts and invoices carry the room's building as a snapshot, so each
+    collection is filtered directly rather than joined back to its room.
+    """
+    return {Field.BUILDING_ID: canonical_id(building_id)} if building_id else {}
+
+
 class DashboardService:
-    async def summary(self) -> DashboardSummary:
+    async def summary(self, building_id: str | None = None) -> DashboardSummary:
         rooms = get_collection(Collection.ROOMS)
         contracts = get_collection(Collection.CONTRACTS)
         invoices = get_collection(Collection.INVOICES)
+        scope = _scope(building_id)
 
-        total_rooms: int = await rooms.count_documents({})
+        total_rooms: int = await rooms.count_documents(scope)
         counts: dict[str, int] = {}
         for status in RoomStatus.ALL:
-            counts[status] = await rooms.count_documents({Field.STATUS: status})
+            counts[status] = await rooms.count_documents({**scope, Field.STATUS: status})
 
         active = 0
         expiring = 0
-        async for contract in contracts.find({Field.STATUS: {"$ne": ContractStatus.TERMINATED}}):
+        async for contract in contracts.find(
+            {**scope, Field.STATUS: {"$ne": ContractStatus.TERMINATED}}
+        ):
             status = derive_status(str(contract[Field.STATUS]), contract["end_date"])
             if status == ContractStatus.EXPIRING:
                 expiring += 1
@@ -40,14 +55,14 @@ class DashboardService:
 
         unpaid = 0
         outstanding = 0.0
-        async for invoice in invoices.find({Field.STATUS: {"$in": _UNSETTLED}}):
+        async for invoice in invoices.find({**scope, Field.STATUS: {"$in": _UNSETTLED}}):
             unpaid += 1
             outstanding += float(invoice.get(Field.TOTAL, 0)) - float(
                 invoice.get(Field.PAID_AMOUNT, 0)
             )
 
         month_revenue = 0.0
-        async for invoice in invoices.find({Field.PERIOD: current_period()}):
+        async for invoice in invoices.find({**scope, Field.PERIOD: current_period()}):
             month_revenue += float(invoice.get(Field.TOTAL, 0))
 
         return DashboardSummary(
@@ -63,7 +78,9 @@ class DashboardService:
             current_month_revenue=to_vnd(month_revenue),
         )
 
-    async def revenue(self, months: int = Business.REVENUE_MONTHS) -> RevenueSeries:
+    async def revenue(
+        self, months: int = Business.REVENUE_MONTHS, building_id: str | None = None
+    ) -> RevenueSeries:
         """Rent and service income per period, split so the chart can stack them."""
         periods = recent_periods(months)
         buckets: dict[str, dict[str, float]] = {
@@ -71,7 +88,7 @@ class DashboardService:
         }
 
         invoices = get_collection(Collection.INVOICES)
-        cursor = invoices.find({Field.PERIOD: {"$in": periods}})
+        cursor = invoices.find({**_scope(building_id), Field.PERIOD: {"$in": periods}})
         async for invoice in cursor:
             bucket = buckets[str(invoice[Field.PERIOD])]
             room_charge = float(invoice.get("room_charge", 0))

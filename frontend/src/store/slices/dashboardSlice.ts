@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { dashboardApi } from '../../api/endpoints'
 import { REVENUE_RANGE, SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { selectedBuildingId } from './buildingsSlice'
 import type { DashboardSummary, RevenueSeries } from '../../types/models'
 
 interface DashboardState {
@@ -25,12 +26,14 @@ const initialState: DashboardState = {
 
 export const fetchSummary = createAsyncThunk(
   `${SLICE.dashboard}/summary`,
-  async () => (await dashboardApi.summary()).data,
+  async (_: void, { getState }) =>
+    (await dashboardApi.summary(selectedBuildingId(getState))).data,
 )
 
 export const fetchRevenue = createAsyncThunk(
   `${SLICE.dashboard}/revenue`,
-  async (months: number) => (await dashboardApi.revenue(months)).data,
+  async (months: number, { getState }) =>
+    (await dashboardApi.revenue(months, selectedBuildingId(getState))).data,
 )
 
 const dashboardSlice = createSlice({

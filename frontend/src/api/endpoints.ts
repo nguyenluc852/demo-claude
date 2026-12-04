@@ -2,6 +2,8 @@ import { API_ROUTES, QUERY_PARAM } from '../constants'
 import type { DataResponse, PageResponse } from '../types/api'
 import type {
   ApiMessage,
+  Building,
+  BuildingInput,
   Contract,
   ContractInput,
   HouseholdScope,
@@ -10,6 +12,9 @@ import type {
   Vehicle,
   VehicleInput,
   ContractUpdate,
+  MoveOutInput,
+  MoveOutNotice,
+  FinalInvoiceInput,
   DashboardSummary,
   Health,
   Invoice,
@@ -19,6 +24,7 @@ import type {
   MeterRow,
   MeterSave,
   PublicRoom,
+  PublicService,
   RegisterRequest,
   RevenueSeries,
   Room,
@@ -71,15 +77,28 @@ export const usersApi = {
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.userDetail(id)),
 }
 
+export const buildingsApi = {
+  list: () => apiClient.get<PageResponse<Building>>(API_ROUTES.buildings),
+  create: (payload: BuildingInput) =>
+    apiClient.post<DataResponse<Building>>(API_ROUTES.buildings, payload),
+  update: (id: string, payload: Partial<BuildingInput>) =>
+    apiClient.put<DataResponse<Building>>(API_ROUTES.buildingDetail(id), payload),
+  remove: (id: string) => apiClient.delete<void>(API_ROUTES.buildingDetail(id)),
+}
+
 export const roomsApi = {
-  list: (search?: string, status?: string) =>
+  list: (search?: string, status?: string, buildingId?: string) =>
     apiClient.get<PageResponse<Room>>(
       withQuery(API_ROUTES.rooms, {
         [QUERY_PARAM.search]: search,
         [QUERY_PARAM.status]: status,
+        [QUERY_PARAM.buildingId]: buildingId,
       }),
     ),
-  grid: () => apiClient.get<PageResponse<RoomGridItem>>(API_ROUTES.roomsGrid),
+  grid: (buildingId?: string) =>
+    apiClient.get<PageResponse<RoomGridItem>>(
+      withQuery(API_ROUTES.roomsGrid, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
   create: (payload: RoomInput) =>
     apiClient.post<DataResponse<Room>>(API_ROUTES.rooms, payload),
   update: (id: string, payload: Partial<RoomInput>) =>
@@ -88,15 +107,20 @@ export const roomsApi = {
 }
 
 export const contractsApi = {
-  list: (status?: string) =>
+  list: (status?: string, buildingId?: string) =>
     apiClient.get<PageResponse<Contract>>(
-      withQuery(API_ROUTES.contracts, { [QUERY_PARAM.status]: status }),
+      withQuery(API_ROUTES.contracts, {
+        [QUERY_PARAM.status]: status,
+        [QUERY_PARAM.buildingId]: buildingId,
+      }),
     ),
   create: (payload: ContractInput) =>
     apiClient.post<DataResponse<Contract>>(API_ROUTES.contracts, payload),
   update: (id: string, payload: ContractUpdate) =>
     apiClient.patch<DataResponse<Contract>>(API_ROUTES.contractDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.contractDetail(id)),
+  finalInvoice: (id: string, payload: FinalInvoiceInput) =>
+    apiClient.post<DataResponse<Invoice>>(API_ROUTES.contractFinalInvoice(id), payload),
 }
 
 export const householdApi = {
@@ -155,12 +179,13 @@ export const householdApi = {
 }
 
 export const metersApi = {
-  grid: (period?: string, filter?: string, search?: string) =>
+  grid: (period?: string, filter?: string, search?: string, buildingId?: string) =>
     apiClient.get<PageResponse<MeterRow>>(
       withQuery(API_ROUTES.meters, {
         [QUERY_PARAM.period]: period,
         [QUERY_PARAM.filter]: filter,
         [QUERY_PARAM.search]: search,
+        [QUERY_PARAM.buildingId]: buildingId,
       }),
     ),
   save: (roomId: string, payload: MeterSave) =>
@@ -168,11 +193,12 @@ export const metersApi = {
 }
 
 export const invoicesApi = {
-  list: (status?: string, period?: string) =>
+  list: (status?: string, period?: string, buildingId?: string) =>
     apiClient.get<PageResponse<Invoice>>(
       withQuery(API_ROUTES.invoices, {
         [QUERY_PARAM.status]: status,
         [QUERY_PARAM.period]: period,
+        [QUERY_PARAM.buildingId]: buildingId,
       }),
     ),
   send: (id: string) =>
@@ -185,12 +211,28 @@ export const invoicesApi = {
 }
 
 export const servicesApi = {
-  list: () => apiClient.get<PageResponse<ServicePrice>>(API_ROUTES.services),
+  list: (buildingId?: string) =>
+    apiClient.get<PageResponse<ServicePrice>>(
+      withQuery(API_ROUTES.services, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
   create: (payload: ServiceInput) =>
     apiClient.post<DataResponse<ServicePrice>>(API_ROUTES.services, payload),
   update: (id: string, payload: ServiceUpdate) =>
     apiClient.patch<DataResponse<ServicePrice>>(API_ROUTES.serviceDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.serviceDetail(id)),
+}
+
+export const moveOutApi = {
+  get: () => apiClient.get<DataResponse<MoveOutNotice | null>>(API_ROUTES.tenantMoveOut),
+  submit: (payload: MoveOutInput) =>
+    apiClient.put<DataResponse<MoveOutNotice>>(API_ROUTES.tenantMoveOut, payload),
+  withdraw: () => apiClient.delete<void>(API_ROUTES.tenantMoveOut),
+  list: (buildingId?: string) =>
+    apiClient.get<PageResponse<MoveOutNotice>>(
+      withQuery(API_ROUTES.moveOutNotices, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
+  setStatus: (id: string, status: string) =>
+    apiClient.patch<DataResponse<MoveOutNotice>>(API_ROUTES.moveOutNoticeDetail(id), { status }),
 }
 
 export const leadsApi = {
@@ -201,15 +243,22 @@ export const leadsApi = {
 }
 
 export const dashboardApi = {
-  summary: () => apiClient.get<DataResponse<DashboardSummary>>(API_ROUTES.dashboardSummary),
-  revenue: (months: number) =>
+  summary: (buildingId?: string) =>
+    apiClient.get<DataResponse<DashboardSummary>>(
+      withQuery(API_ROUTES.dashboardSummary, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
+  revenue: (months: number, buildingId?: string) =>
     apiClient.get<DataResponse<RevenueSeries>>(
-      withQuery(API_ROUTES.dashboardRevenue, { [QUERY_PARAM.months]: months }),
+      withQuery(API_ROUTES.dashboardRevenue, {
+        [QUERY_PARAM.months]: months,
+        [QUERY_PARAM.buildingId]: buildingId,
+      }),
     ),
 }
 
 export const publicApi = {
   rooms: () => apiClient.get<PageResponse<PublicRoom>>(API_ROUTES.publicRooms),
+  services: () => apiClient.get<PageResponse<PublicService>>(API_ROUTES.publicServices),
   submitLead: (payload: LeadInput) =>
     apiClient.post<DataResponse<ApiMessage>>(API_ROUTES.publicLeads, payload),
 }

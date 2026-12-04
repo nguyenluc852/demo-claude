@@ -39,6 +39,9 @@ _MANAGED_COLLECTIONS = (
     Collection.LEADS,
     Collection.RESIDENTS,
     Collection.VEHICLES,
+    Collection.BUILDINGS,
+    Collection.SERVICES,
+    Collection.MOVE_OUT_NOTICES,
 )
 
 
@@ -54,8 +57,10 @@ def mongo_database() -> Iterator[Any]:
 def clean_database() -> Iterator[None]:
     """Empty every collection the tests write to, so cases stay independent.
 
-    Services are left alone: the lifespan seeds the default price list once and
-    the invoice tests bill against it.
+    Services are wiped too: every price row belongs to a building, and the
+    buildings are wiped, so a kept row would point at a building that is gone.
+    The lifespan (entered by `client`, after this fixture) recreates the default
+    building and seeds its price list, so each case starts with one of each.
     """
     mongo: MongoClient[dict[str, Any]] = MongoClient(settings.mongodb_url)
     database = mongo[settings.mongodb_db]

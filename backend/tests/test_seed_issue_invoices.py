@@ -21,7 +21,7 @@ from app.core.config import settings
 from app.core.constants import Collection, Field, InvoiceStatus
 from app.db import mongo
 from app.services.invoice import invoice_service
-from scripts.seed import ISSUE_PLAN, issue_invoices
+from scripts.seed import ISSUE_PLAN, issue_invoices, seed
 
 TEST_DB_SUFFIX = "_test"
 
@@ -175,3 +175,27 @@ async def test_ignores_periods_with_no_invoice(
 
     assert mongo_database[Collection.INVOICES].count_documents({Field.ROOM_ID: room_id}) == 1
     assert _state(mongo_database, invoice_id)[0] == ISSUE_PLAN[2]
+
+
+async def test_the_whole_seed_runs_twice_without_touching_issued_invoices(
+    mongo_database: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first run issues every seeded period, so the second run meets nothing
+    but issued invoices. Re-saving their meters is refused (an issued invoice is
+    never rebuilt), and the seed must step over those periods rather than abort
+    — and leave every invoice and reading exactly as the first run left it."""
+    monkeypatch.setattr(settings, "seed_admin_password", "pytest-fixture-only")
+
+    await seed()
+    invoices_first = list(mongo_database[Collection.INVOICES].find().sort(Field.ID, 1))
+    readings_first = list(mongo_database[Collection.METER_READINGS].find().sort(Field.ID, 1))
+    assert invoices_first
+    assert all(doc[Field.STATUS] != InvoiceStatus.DRAFT for doc in invoices_first)
+
+    await seed()
+
+    assert list(mongo_database[Collection.INVOICES].find().sort(Field.ID, 1)) == invoices_first
+    assert (
+        list(mongo_database[Collection.METER_READINGS].find().sort(Field.ID, 1))
+        == readings_first
+    )

@@ -7,6 +7,7 @@ from app.core.constants import Limits, RoomStatus, RoomType
 
 
 class RoomBase(BaseModel):
+    building_id: str = Field(min_length=1)
     room_number: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.ROOM_NUMBER_MAX)
     floor: int = Field(ge=Limits.FLOOR_MIN, le=Limits.FLOOR_MAX)
     room_type: str
@@ -32,6 +33,7 @@ class RoomCreate(RoomBase):
 
 
 class RoomUpdate(BaseModel):
+    building_id: str | None = Field(default=None, min_length=1)
     room_number: str | None = Field(
         default=None, min_length=Limits.NAME_MIN, max_length=Limits.ROOM_NUMBER_MAX
     )
@@ -77,6 +79,7 @@ class PublicRoomSchema(BaseModel):
     """Homepage view of a room — no operational fields leak to visitors."""
 
     id: str
+    building_name: str
     room_number: str
     floor: int
     room_type: str

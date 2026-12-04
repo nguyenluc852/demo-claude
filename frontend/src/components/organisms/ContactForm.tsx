@@ -1,19 +1,27 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { CONTACT_FORM_ANCHOR, SLICE, STRINGS } from '../../constants'
+import { CONTACT_FORM_ANCHOR, SLICE, STRINGS, VISIT_TIME_MAX, VISIT_TIME_MIN } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { clearLeadMessage, submitLead } from '../../store/slices/publicSlice'
 import type { PublicRoom } from '../../types/models'
-import { Button, Icon } from '../atoms'
-import { FormField, Notice, TextareaField } from '../molecules'
+import { Button, Icon, Text } from '../atoms'
+import { FormField, MapEmbed, Notice, TextareaField } from '../molecules'
 
 interface ContactFormProps {
   /** Set when the visitor arrived here from a room's "book this room" button. */
   preselectedRoom: PublicRoom | null
 }
 
-const EMPTY = { name: '', phone: '', email: '', message: '' }
+const EMPTY = { name: '', phone: '', email: '', message: '', visit_date: '', visit_time: '' }
+
+/** Local `YYYY-MM-DD` for the date input's `min`; toISOString would be UTC. */
+function today(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
 
 export function ContactForm({ preselectedRoom }: ContactFormProps) {
   const dispatch = useAppDispatch()
@@ -30,7 +38,12 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
   }, [preselectedRoom])
 
   function update(field: keyof typeof EMPTY, value: string) {
-    setForm((current) => ({ ...current, [field]: value }))
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+      // The API rejects a time without a date, so clearing the date clears the time.
+      ...(field === 'visit_date' && !value ? { visit_time: '' } : {}),
+    }))
     if (leadMessage) {
       dispatch(clearLeadMessage())
     }
@@ -44,6 +57,8 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
         phone: form.phone,
         email: form.email || null,
         message: form.message || null,
+        visit_date: form.visit_date || null,
+        visit_time: form.visit_time || null,
         room_id: preselectedRoom?.id ?? null,
       }),
     )
@@ -87,6 +102,28 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
               disabled={submitting}
               onChange={(event) => update('email', event.target.value)}
             />
+            <div className="field-row">
+              <FormField
+                label={STRINGS.lead.visitDateLabel}
+                name="lead-visit-date"
+                type="date"
+                value={form.visit_date}
+                min={today()}
+                disabled={submitting}
+                onChange={(event) => update('visit_date', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.lead.visitTimeLabel}
+                name="lead-visit-time"
+                type="time"
+                value={form.visit_time}
+                min={VISIT_TIME_MIN}
+                max={VISIT_TIME_MAX}
+                disabled={submitting || !form.visit_date}
+                onChange={(event) => update('visit_time', event.target.value)}
+              />
+            </div>
+            <Text tone="muted">{STRINGS.lead.visitHint}</Text>
             <TextareaField
               label={STRINGS.lead.messageLabel}
               name="lead-message"
@@ -137,6 +174,7 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
                 <dd className="num">{STRINGS.home.contactHours}</dd>
               </div>
             </dl>
+            <MapEmbed address={STRINGS.home.contactAddress} />
             <p className="contact-promise">
               <Icon name="check" />
               {STRINGS.home.contactPromise}

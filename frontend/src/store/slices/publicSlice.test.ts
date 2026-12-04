@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ROOM_STATUS, ROOM_TYPE, SLICE, STATUS } from '../../constants'
 import { makeStore } from '../../test/utils'
 import type { LeadInput, PublicRoom } from '../../types/models'
-import { fetchPublicRooms, submitLead } from './publicSlice'
+import { fetchPublicRooms, fetchPublicServices, submitLead } from './publicSlice'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const room: PublicRoom = {
   id: 'room-1',
+  building_name: 'Toa A',
   room_number: '101',
   floor: 1,
   room_type: ROOM_TYPE.studio,
@@ -42,6 +43,21 @@ describe('publicSlice', () => {
     expect(state.status).toBe(STATUS.succeeded)
     expect(state.rooms).toEqual([room])
     expect(state.error).toBeNull()
+  })
+
+  it('stores the public service prices the API returned', async () => {
+    const service = { name: 'Điện', unit_price: 3500, unit: 'kwh', category: 'metered' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({ data: [service], meta: { page: 1, size: 100, total: 1 } }),
+      ),
+    )
+    const store = makeStore()
+
+    await store.dispatch(fetchPublicServices())
+
+    expect(store.getState()[SLICE.publicSite].services).toEqual([service])
   })
 
   it('keeps the confirmation copy returned for a submitted lead', async () => {

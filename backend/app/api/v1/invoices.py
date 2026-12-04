@@ -21,9 +21,10 @@ async def list_invoices(
     _: StaffDep,
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
     period: str | None = Query(default=None, alias=QueryParam.PERIOD),
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[InvoiceSchema]:
     invoices, total = await invoice_service.list(
-        pagination.offset, pagination.size, status_filter, period
+        pagination.offset, pagination.size, status_filter, period, building_id=building_id
     )
     return PageResponse(
         data=invoices,

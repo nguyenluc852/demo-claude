@@ -11,9 +11,12 @@ export function SummaryCards() {
   const dispatch = useAppDispatch()
   const { summary, status, error } = useAppSelector((state) => state[SLICE.dashboard])
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
+
   useEffect(() => {
     void dispatch(fetchSummary())
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   if (status === STATUS.loading || status === STATUS.idle) {
     return <Spinner label={STRINGS.common.loading} />

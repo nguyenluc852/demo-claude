@@ -26,6 +26,7 @@ const WATER_NAME = 'Tiền nước'
 
 const room: Room = {
   id: 'room-1',
+  building_id: 'building-1',
   room_number: '301',
   floor: 3,
   room_type: ROOM_TYPE.studio,
@@ -40,6 +41,7 @@ const room: Room = {
 
 const contract: Contract = {
   id: 'contract-1',
+  building_id: 'building-1',
   room_id: room.id,
   room_number: room.room_number,
   tenant_name: 'Nguyen Van A',
@@ -51,6 +53,7 @@ const contract: Contract = {
   deposit: 2_000_000,
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
+  electric_vehicles: 0,
   note: null,
   status: CONTRACT_STATUS.active,
   email_verified: true,
@@ -60,6 +63,7 @@ const contract: Contract = {
 /** room_charge 2.000.000 + 420.000 + 90.000 = 2.510.000; còn phải trả 1.500.000. */
 const detailedInvoice: Invoice = {
   id: 'invoice-1',
+  building_id: 'building-1',
   room_id: room.id,
   room_number: room.room_number,
   contract_id: contract.id,
@@ -94,6 +98,8 @@ const detailedInvoice: Invoice = {
   status: INVOICE_STATUS.partiallyPaid,
   due_date: '2026-08-05T00:00:00',
   sent_at: '2026-08-01T00:00:00',
+  days_stayed: null,
+  days_in_period: null,
   created_at: '2026-08-01T00:00:00',
 }
 

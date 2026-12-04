@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 
 import { ROUTE_PATH, SLICE, STRINGS, USER_ROLE } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { logout } from '../../store/slices/authSlice'
+import { fetchBuildings, selectBuilding } from '../../store/slices/buildingsSlice'
 import { Button, Logo, Text } from '../atoms'
+import { BuildingSwitcher } from '../molecules'
 import { roleLabel } from '../../utils/labels'
 
 const LINKS = [
@@ -15,6 +17,7 @@ const LINKS = [
   { to: ROUTE_PATH.adminInvoices, label: STRINGS.nav.invoices, end: false },
   { to: ROUTE_PATH.adminServices, label: STRINGS.nav.services, end: false },
   { to: ROUTE_PATH.adminLeads, label: STRINGS.nav.leads, end: false },
+  { to: ROUTE_PATH.adminMoveOut, label: STRINGS.nav.moveOut, end: false },
 ] as const
 
 const NAV_ID = 'admin-nav'
@@ -22,6 +25,11 @@ const NAV_ID = 'admin-nav'
 export function AdminSidebar() {
   const dispatch = useAppDispatch()
   const { user } = useAppSelector((state) => state[SLICE.auth])
+  const { entities: buildings, selectedId } = useAppSelector((state) => state[SLICE.buildings])
+
+  useEffect(() => {
+    void dispatch(fetchBuildings())
+  }, [dispatch])
   /* Only consulted below the shell's breakpoint, where the rail becomes a bar
      across the top: eight links laid out there cost several rows of screen. On
      a desktop the rail is always open and this stays false. */
@@ -46,6 +54,14 @@ export function AdminSidebar() {
         <small>{STRINGS.app.tagline}</small>
       </div>
 
+      {/* Outside the collapsible nav on purpose: which building every screen shows
+          is context the operator needs even with the menu shut on a phone. */}
+      <BuildingSwitcher
+        buildings={buildings}
+        value={selectedId}
+        onChange={(id) => dispatch(selectBuilding(id))}
+      />
+
       {/* Closing on navigation: the panel covers the page it just moved to,
           so leaving it open would hide the result of the tap. */}
       <nav className="admin-nav" id={NAV_ID} onClick={() => setMenuOpen(false)}>
@@ -56,7 +72,10 @@ export function AdminSidebar() {
         ))}
         {/* Account administration is the admin's alone; a manager never sees it. */}
         {user?.role === USER_ROLE.admin ? (
-          <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
+          <>
+            <NavLink to={ROUTE_PATH.adminBuildings}>{STRINGS.nav.buildings}</NavLink>
+            <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
+          </>
         ) : null}
       </nav>
 

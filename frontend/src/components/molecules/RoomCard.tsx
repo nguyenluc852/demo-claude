@@ -51,6 +51,7 @@ export function RoomCard({ room, onSelect, onBook, index = 0 }: RoomCardProps) {
           {STRINGS.common.perMonth}
         </span>
         <span className="room-card-facts">
+          <span>{room.building_name}</span>
           <span>{roomTypeLabel(room.room_type)}</span>
           <span className="num">
             {room.area} {STRINGS.room.areaUnit}

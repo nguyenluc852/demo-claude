@@ -42,8 +42,21 @@ export interface ApiMessage {
   message: string
 }
 
+export interface Building {
+  id: string
+  name: string
+  address: string | null
+  created_at: string
+}
+
+export interface BuildingInput {
+  name: string
+  address?: string | null
+}
+
 export interface Room {
   id: string
+  building_id: string
   room_number: string
   floor: number
   room_type: string
@@ -66,8 +79,18 @@ export interface RoomGridItem extends Room {
   occupancy: RoomOccupancy
 }
 
+/** One active service price, as the homepage may see it: no id, code or timestamps. */
+export interface PublicService {
+  building_name: string
+  name: string
+  unit_price: number
+  unit: string
+  category: string
+}
+
 export interface PublicRoom {
   id: string
+  building_name: string
   room_number: string
   floor: number
   room_type: string
@@ -80,6 +103,7 @@ export interface PublicRoom {
 }
 
 export interface RoomInput {
+  building_id: string
   room_number: string
   floor: number
   room_type: string
@@ -93,6 +117,7 @@ export interface RoomInput {
 
 export interface Contract {
   id: string
+  building_id: string
   room_id: string
   room_number: string | null
   tenant_name: string
@@ -104,6 +129,7 @@ export interface Contract {
   deposit: number
   payment_cycle: string
   occupants: number
+  electric_vehicles: number
   note: string | null
   status: string
   email_verified: boolean
@@ -121,6 +147,7 @@ export interface ContractInput {
   deposit: number
   payment_cycle: string
   occupants: number
+  electric_vehicles: number
   note?: string | null
 }
 
@@ -191,6 +218,7 @@ export interface InvoiceLine {
 
 export interface Invoice {
   id: string
+  building_id: string
   room_id: string
   room_number: string | null
   contract_id: string
@@ -204,11 +232,21 @@ export interface Invoice {
   status: string
   due_date: string
   sent_at: string | null
+  /** Set only on a final invoice: days lived in the month, and days the month has. */
+  days_stayed: number | null
+  days_in_period: number | null
   created_at: string
+}
+
+export interface FinalInvoiceInput {
+  move_out_date: string
+  electric_new: number
+  water_new: number
 }
 
 export interface ServicePrice {
   id: string
+  building_id: string
   code: string
   name: string
   unit_price: number
@@ -219,6 +257,7 @@ export interface ServicePrice {
 }
 
 export interface ServiceInput {
+  building_id: string
   code: string
   name: string
   unit_price: number
@@ -227,7 +266,28 @@ export interface ServiceInput {
   active: boolean
 }
 
-export type ServiceUpdate = Partial<Omit<ServiceInput, 'code'>>
+export type ServiceUpdate = Partial<Omit<ServiceInput, 'code' | 'building_id'>>
+
+export interface MoveOutNotice {
+  id: string
+  contract_id: string
+  room_number: string | null
+  building_id: string
+  tenant_name: string
+  tenant_phone: string
+  move_out_date: string
+  reason: string | null
+  status: string
+  /** Given fewer than SHORT_NOTICE_DAYS ahead; a warning only, never a refusal. */
+  short_notice: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MoveOutInput {
+  move_out_date: string
+  reason: string | null
+}
 
 export interface Lead {
   id: string
@@ -237,6 +297,8 @@ export interface Lead {
   message: string | null
   room_id: string | null
   room_number: string | null
+  visit_date: string | null
+  visit_time: string | null
   status: string
   created_at: string
 }
@@ -247,6 +309,8 @@ export interface LeadInput {
   email?: string | null
   message?: string | null
   room_id?: string | null
+  visit_date?: string | null
+  visit_time?: string | null
 }
 
 export interface DashboardSummary {

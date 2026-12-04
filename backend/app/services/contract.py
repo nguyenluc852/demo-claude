@@ -10,7 +10,7 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
     ConflictError,
@@ -24,6 +24,7 @@ from app.db.mongo import get_collection
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
 from app.services.auth import send_verification_email
 from app.services.household import household_service
+from app.services.move_out import move_out_service
 from app.services.room import room_service
 from app.services.user import user_service
 
@@ -86,9 +87,15 @@ class ContractService:
         return ContractSchema.model_validate(data)
 
     async def list(
-        self, offset: int, limit: int, status: str | None = None
+        self,
+        offset: int,
+        limit: int,
+        status: str | None = None,
+        building_id: str | None = None,
     ) -> tuple[list[ContractSchema], int]:
         query: dict[str, Any] = {Field.STATUS: status} if status else {}
+        if building_id:
+            query[Field.BUILDING_ID] = canonical_id(building_id)
         total: int = await self._collection.count_documents(query)
         cursor = self._collection.find(query).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
         return [await self._decorate(doc) async for doc in cursor], total
@@ -118,13 +125,16 @@ class ContractService:
         return document
 
     async def create(self, payload: ContractCreate) -> ContractSchema:
-        await room_service.get_document(payload.room_id)  # 404s on an unknown room
+        room = await room_service.get_document(payload.room_id)  # 404s on an unknown room
         if await self.active_for_room(payload.room_id) is not None:
             raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED)
 
         document: dict[str, Any] = {
             **payload.model_dump(),
             "tenant_email": payload.tenant_email.lower(),
+            # A snapshot of the room's building, so lists and revenue can be
+            # scoped without joining back to the room.
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.STATUS: ContractStatus.ACTIVE,
             Field.CREATED_AT: datetime.now(UTC),
         }
@@ -188,6 +198,7 @@ class ContractService:
     async def delete(self, contract_id: str) -> None:
         existing = await self.get_document(contract_id)
         await household_service.delete_for_contract(str(existing[Field.ID]))
+        await move_out_service.delete_for_contract(str(existing[Field.ID]))
         await self._collection.delete_one({Field.ID: existing[Field.ID]})
         # The room must not stay marked occupied by a contract that no longer exists.
         await room_service.set_status(

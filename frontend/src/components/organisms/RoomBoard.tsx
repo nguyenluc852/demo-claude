@@ -19,11 +19,13 @@ const LEGEND = [
 export function RoomBoard() {
   const dispatch = useAppDispatch()
   const { grid, gridStatus } = useAppSelector((state) => state[SLICE.rooms])
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
   const [selected, setSelected] = useState<RoomGridItem | null>(null)
 
   useEffect(() => {
     void dispatch(fetchRoomGrid())
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   return (
     <section className="card">

@@ -34,6 +34,7 @@ const SUGGESTED_IMAGES = [
 ] as const
 
 const EMPTY_FORM: RoomInput = {
+  building_id: '',
   room_number: '',
   floor: 1,
   room_type: ROOM_TYPE.studio,
@@ -49,6 +50,7 @@ const AMENITY_SEPARATOR = ','
 
 function toForm(room: Room): RoomInput {
   return {
+    building_id: room.building_id,
     room_number: room.room_number,
     floor: room.floor,
     room_type: room.room_type,
@@ -65,6 +67,15 @@ export function RoomManager() {
   const dispatch = useAppDispatch()
   const { entities, status, submitting, error } = useAppSelector((state) => state[SLICE.rooms])
 
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const { entities: buildings, selectedId: buildingId } = useAppSelector(
+    (state) => state[SLICE.buildings],
+  )
+  const buildingOptions = buildings.map((b) => [b.id, b.name] as const)
+  const buildingName = (id: string) => buildings.find((b) => b.id === id)?.name ?? STRINGS.common.unknown
+  /* Under a single building the column would repeat one value on every row. */
+  const showBuilding = buildingId === null
+
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Room | null>(null)
   const [open, setOpen] = useState(false)
@@ -73,11 +84,13 @@ export function RoomManager() {
 
   useEffect(() => {
     void dispatch(fetchRooms(search || undefined))
-  }, [dispatch, search])
+  }, [dispatch, search, buildingId])
 
   function openCreate() {
     setEditing(null)
-    setForm(EMPTY_FORM)
+    // Pre-pick the building being viewed, or the only one there is.
+    const preset = buildingId ?? (buildings.length === 1 ? buildings[0].id : '')
+    setForm({ ...EMPTY_FORM, building_id: preset })
     setImageUrl('')
     setOpen(true)
   }
@@ -149,6 +162,7 @@ export function RoomManager() {
           <table>
             <thead>
               <tr>
+                {showBuilding ? <th>{STRINGS.buildings.columnLabel}</th> : null}
                 <th>{STRINGS.room.numberLabel}</th>
                 <th>{STRINGS.room.floorLabel}</th>
                 <th>{STRINGS.room.typeLabel}</th>
@@ -161,6 +175,9 @@ export function RoomManager() {
             <tbody>
               {entities.map((room) => (
                 <tr key={room.id}>
+                  {showBuilding ? (
+                    <td data-label={STRINGS.buildings.columnLabel}>{buildingName(room.building_id)}</td>
+                  ) : null}
                   <td data-label={STRINGS.room.numberLabel}>
                     <strong className="num">{room.room_number}</strong>
                   </td>
@@ -226,6 +243,15 @@ export function RoomManager() {
         >
           <form id="room-form" className="stack" onSubmit={onSubmit}>
             <div className="field-row">
+              <SelectField
+                label={STRINGS.buildings.columnLabel}
+                name="building_id"
+                value={form.building_id}
+                options={buildingOptions}
+                placeholder={STRINGS.buildings.selectPlaceholder}
+                required
+                onChange={(value) => update('building_id', value)}
+              />
               <FormField
                 label={STRINGS.room.numberLabel}
                 name="room_number"

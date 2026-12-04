@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { PAYMENT_CYCLE, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { CONTRACT_STATUS, EV_MAX, PAYMENT_CYCLE, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   clearNotice,
@@ -20,7 +20,7 @@ import {
   contractStatusLabel,
   contractStatusTone,
 } from '../../utils/labels'
-import { Button, Spinner } from '../atoms'
+import { Button, Input, Spinner } from '../atoms'
 import {
   EmptyState,
   FormField,
@@ -30,6 +30,7 @@ import {
   StatusBadge,
   TextareaField,
 } from '../molecules'
+import { FinalInvoiceModal } from './FinalInvoiceModal'
 import { HouseholdPanel } from './HouseholdPanel'
 
 const TODAY = () => new Date().toISOString().slice(0, 10)
@@ -45,6 +46,7 @@ const EMPTY_FORM: ContractInput = {
   deposit: 0,
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
+  electric_vehicles: 0,
   note: '',
 }
 
@@ -60,6 +62,7 @@ function toForm(contract: Contract): ContractInput {
     deposit: contract.deposit,
     payment_cycle: contract.payment_cycle,
     occupants: contract.occupants,
+    electric_vehicles: contract.electric_vehicles,
     note: contract.note ?? '',
   }
 }
@@ -79,24 +82,40 @@ export function ContractManager() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Contract | null>(null)
   const [form, setForm] = useState<ContractInput>(EMPTY_FORM)
+  /* Switching building reloads this list: the dependency below is what makes it. */
+  const { entities: buildings, selectedId: buildingId } = useAppSelector(
+    (state) => state[SLICE.buildings],
+  )
   const [statusValue, setStatusValue] = useState('')
+  /** Ticked means the contract is charged per electric vehicle; unticked sends 0. */
+  const [usesEv, setUsesEv] = useState(false)
   /** The contract whose people and bikes are open in the second dialog. */
   const [householdFor, setHouseholdFor] = useState<Contract | null>(null)
+  /** The contract being closed out with a prorated invoice. */
+  const [finalFor, setFinalFor] = useState<Contract | null>(null)
 
   useEffect(() => {
     void dispatch(fetchContracts())
     void dispatch(fetchRooms(undefined))
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   // A new contract may only target a room that is not already let.
   const selectableRooms = rooms
     .filter((room) => room.status === ROOM_STATUS.available || room.id === editing?.room_id)
-    .map((room) => [room.id, room.room_number] as const)
+    .map((room) => {
+      // Room numbers repeat across buildings, so name the building when several are in view.
+      const building = buildings.find((b) => b.id === room.building_id)
+      return [
+        room.id,
+        buildingId === null && building ? `${room.room_number} · ${building.name}` : room.room_number,
+      ] as const
+    })
 
   function openCreate() {
     setEditing(null)
     setForm({ ...EMPTY_FORM, start_date: TODAY(), end_date: TODAY() })
     setStatusValue('')
+    setUsesEv(false)
     setOpen(true)
   }
 
@@ -104,6 +123,7 @@ export function ContractManager() {
     setEditing(contract)
     setForm(toForm(contract))
     setStatusValue(contract.status)
+    setUsesEv(contract.electric_vehicles > 0)
     setOpen(true)
   }
 
@@ -117,6 +137,7 @@ export function ContractManager() {
       ...form,
       start_date: toIso(form.start_date),
       end_date: toIso(form.end_date),
+      electric_vehicles: usesEv ? form.electric_vehicles : 0,
     }
 
     if (editing) {
@@ -239,6 +260,11 @@ export function ContractManager() {
                       <Button size="sm" variant="ghost" onClick={() => setHouseholdFor(contract)}>
                         {STRINGS.household.manage}
                       </Button>
+                      {contract.status === CONTRACT_STATUS.terminated ? null : (
+                        <Button size="sm" variant="ghost" onClick={() => setFinalFor(contract)}>
+                          {STRINGS.finalInvoice.action}
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
                         {STRINGS.common.edit}
                       </Button>
@@ -277,6 +303,8 @@ export function ContractManager() {
           />
         </Modal>
       ) : null}
+
+      {finalFor ? <FinalInvoiceModal contract={finalFor} onClose={() => setFinalFor(null)} /> : null}
 
       {open ? (
         <Modal
@@ -347,6 +375,29 @@ export function ContractManager() {
                 min={1}
                 value={form.occupants}
                 onChange={(event) => update('occupants', Number(event.target.value))}
+              />
+              <label className="field checkbox-field" htmlFor="uses_ev">
+                <Input
+                  id="uses_ev"
+                  name="uses_ev"
+                  type="checkbox"
+                  checked={usesEv}
+                  onChange={(event) => {
+                    setUsesEv(event.target.checked)
+                    update('electric_vehicles', event.target.checked ? Math.max(1, form.electric_vehicles) : 0)
+                  }}
+                />
+                <span>{STRINGS.contract.usesEvLabel}</span>
+              </label>
+              <FormField
+                label={STRINGS.contract.evCountLabel}
+                name="electric_vehicles"
+                type="number"
+                min={1}
+                max={EV_MAX}
+                disabled={!usesEv}
+                value={usesEv ? form.electric_vehicles : 0}
+                onChange={(event) => update('electric_vehicles', Number(event.target.value))}
               />
               <FormField
                 label={STRINGS.contract.startLabel}

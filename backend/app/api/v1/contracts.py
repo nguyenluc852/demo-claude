@@ -4,7 +4,9 @@ from app.common.deps import PaginationDep, StaffDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import QueryParam, Route, Tag
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
+from app.schemas.invoice import FinalInvoiceInput, InvoiceSchema
 from app.services.contract import contract_service
+from app.services.final_invoice import final_invoice_service
 
 router = APIRouter(tags=[Tag.CONTRACTS])
 
@@ -14,9 +16,10 @@ async def list_contracts(
     pagination: PaginationDep,
     _: StaffDep,
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
+    building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[ContractSchema]:
     contracts, total = await contract_service.list(
-        pagination.offset, pagination.size, status_filter
+        pagination.offset, pagination.size, status_filter, building_id
     )
     return PageResponse(
         data=contracts,
@@ -50,3 +53,15 @@ async def update_contract(
 @router.delete(Route.CONTRACT_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_contract(contract_id: str, _: StaffDep) -> None:
     await contract_service.delete(contract_id)
+
+
+@router.post(
+    Route.CONTRACT_FINAL_INVOICE,
+    response_model=DataResponse[InvoiceSchema],
+    status_code=status.HTTP_201_CREATED,
+)
+async def issue_final_invoice(
+    contract_id: str, payload: FinalInvoiceInput, _: StaffDep
+) -> DataResponse[InvoiceSchema]:
+    """Bill the move-out period by the days stayed. Does not end the contract."""
+    return DataResponse(data=await final_invoice_service.issue(contract_id, payload))

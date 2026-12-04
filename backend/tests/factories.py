@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from app.core.constants import PaymentCycle, RoomType, Route
+from app.core.constants import PaymentCycle, QueryParam, RoomType, Route
 from tests.conftest import API
 
 # A contract that must read as "active" has to end well beyond the 30-day
@@ -14,10 +14,35 @@ from tests.conftest import API
 LONG_TERM_END = (datetime.now(UTC) + timedelta(days=365)).strftime("%Y-%m-%dT00:00:00Z")
 
 
+def create_building(
+    client: TestClient, auth: dict[str, str], name: str = "Toa A", **overrides: Any
+) -> dict[str, Any]:
+    response = client.post(
+        f"{API}{Route.BUILDINGS}", json={"name": name, **overrides}, headers=auth
+    )
+    assert response.status_code == 201, response.text
+    result: dict[str, Any] = response.json()["data"]
+    return result
+
+
+def default_building_id(client: TestClient, auth: dict[str, str]) -> str:
+    """The building the start-up migration made. Each test starts with exactly
+    one, since the buildings collection is wiped before the app starts."""
+    response = client.get(f"{API}{Route.BUILDINGS}", headers=auth)
+    assert response.status_code == 200, response.text
+    building_id: str = response.json()["data"][0]["id"]
+    return building_id
+
+
 def create_room(
-    client: TestClient, auth: dict[str, str], room_number: str = "101", **overrides: Any
+    client: TestClient,
+    auth: dict[str, str],
+    room_number: str = "101",
+    building_id: str | None = None,
+    **overrides: Any,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
+        "building_id": building_id or default_building_id(client, auth),
         "room_number": room_number,
         "floor": 1,
         "room_type": RoomType.STUDIO,
@@ -68,3 +93,28 @@ def save_reading(
         json={"period": period, "electric_new": electric, "water_new": water},
         headers=auth,
     )
+
+
+def building_services(
+    client: TestClient, auth: dict[str, str], building_id: str
+) -> list[dict[str, Any]]:
+    """The price list of one building, as staff see it."""
+    response = client.get(
+        f"{API}{Route.SERVICES}", params={QueryParam.BUILDING_ID: building_id}, headers=auth
+    )
+    assert response.status_code == 200, response.text
+    services: list[dict[str, Any]] = response.json()["data"]
+    return services
+
+
+def set_service_price(
+    client: TestClient, auth: dict[str, str], building_id: str, code: str, unit_price: float
+) -> None:
+    """Reprice one service of one building; every other building keeps its own."""
+    service = next(s for s in building_services(client, auth, building_id) if s["code"] == code)
+    response = client.patch(
+        f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}",
+        json={"unit_price": unit_price},
+        headers=auth,
+    )
+    assert response.status_code == 200, response.text

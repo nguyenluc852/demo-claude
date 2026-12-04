@@ -15,9 +15,15 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
-from app.common.exceptions import BadRequestError, EmailDeliveryError, NotFoundError
+from app.common.documents import canonical_id, serialize, to_object_id
+from app.common.exceptions import (
+    BadRequestError,
+    ConflictError,
+    EmailDeliveryError,
+    NotFoundError,
+)
 from app.common.money import to_vnd
+from app.common.periods import Proration
 from app.core.config import settings
 from app.core.constants import (
     Collection,
@@ -53,9 +59,14 @@ def _remaining(doc: dict[str, Any]) -> float:
     return max(float(doc[Field.TOTAL]) - float(doc.get(Field.PAID_AMOUNT, 0.0)), 0.0)
 
 
-def _fixed_quantity(unit: str, occupants: int) -> float:
-    """Per-person fees scale with the household; per-room and per-month do not."""
-    return float(occupants) if unit == ServiceUnit.PER_PERSON else 1.0
+def _fixed_quantity(unit: str, occupants: int, electric_vehicles: int) -> float:
+    """Per-person fees scale with the household and per-EV fees with the
+    contract's electric vehicles; per-room and per-month fees do not."""
+    if unit == ServiceUnit.PER_PERSON:
+        return float(occupants)
+    if unit == ServiceUnit.PER_EV:
+        return float(electric_vehicles)
+    return 1.0
 
 
 class InvoiceService:
@@ -82,10 +93,19 @@ class InvoiceService:
         electric_usage: float,
         water_usage: float,
         occupants: int,
+        electric_vehicles: int,
         meters: dict[str, tuple[float, float]],
+        building_id: str,
+        ratio: float = 1.0,
     ) -> list[InvoiceLine]:
-        """Turn the current price list plus this period's usage into billed lines."""
-        prices = await service_setting_service.active_map()
+        """Turn the room's building's price list plus this period's usage into lines.
+
+        `ratio` is the share of the period a final invoice bills. It scales the
+        amount of every fixed fee; metered lines bill what the meters measured.
+        Unit price and quantity stay as they are, so the line still shows the
+        full-month figures it was prorated from.
+        """
+        prices = await service_setting_service.active_map(building_id)
         lines: list[InvoiceLine] = []
 
         usage_by_code = {
@@ -106,9 +126,13 @@ class InvoiceService:
                 old_new = meters.get(code)
                 meter_old, meter_new = old_new if old_new else (None, None)
             else:
-                quantity = _fixed_quantity(unit, occupants)
+                quantity = _fixed_quantity(unit, occupants, electric_vehicles)
+                if unit == ServiceUnit.PER_EV and quantity == 0:
+                    # No electric vehicle, no charge — and no zero line either.
+                    continue
                 meter_old = meter_new = None
 
+            share = ratio if category != ServiceCategory.METERED else 1.0
             lines.append(
                 InvoiceLine(
                     code=code,
@@ -116,7 +140,7 @@ class InvoiceService:
                     unit=unit,
                     unit_price=to_vnd(unit_price),
                     quantity=quantity,
-                    amount=to_vnd(unit_price * quantity),
+                    amount=to_vnd(unit_price * quantity * share),
                     meter_old=meter_old,
                     meter_new=meter_new,
                 )
@@ -131,29 +155,46 @@ class InvoiceService:
         electric_usage: float,
         water_usage: float,
         meters: dict[str, tuple[float, float]],
+        proration: Proration | None = None,
     ) -> InvoiceSchema:
         """Create or refresh the draft invoice a meter reading implies.
 
         Re-saving a reading recalculates the same period rather than duplicating
-        it, but an invoice that has already been sent or paid keeps its status.
-        """
-        room_charge = to_vnd(float(room.get("base_price", 0)))
-        occupants = int(contract.get("occupants", 1))
-        lines = await self.build_lines(electric_usage, water_usage, occupants, meters)
-        total = to_vnd(room_charge + sum(line.amount for line in lines))
+        it. Only a draft is recalculated: an invoice that has been issued is
+        refused outright (see `ensure_rebuildable`), never rewritten.
 
-        existing = await self._collection.find_one(
-            {Field.ROOM_ID: str(room[Field.ID]), Field.PERIOD: period}
+        With `proration` this is a final invoice: rent and fixed fees are billed
+        for the days stayed only, and the two day counts are kept on the invoice.
+        """
+        existing = await self.find_for_period(str(room[Field.ID]), period)
+        self.ensure_rebuildable(existing, str(contract[Field.ID]))
+
+        ratio = proration.ratio if proration else 1.0
+        room_charge = to_vnd(float(room.get("base_price", 0)) * ratio)
+        occupants = int(contract.get("occupants", 1))
+        lines = await self.build_lines(
+            electric_usage=electric_usage,
+            water_usage=water_usage,
+            occupants=occupants,
+            # Contracts signed before the field existed have no EVs.
+            electric_vehicles=int(contract.get(Field.ELECTRIC_VEHICLES, 0)),
+            meters=meters,
+            building_id=str(room[Field.BUILDING_ID]),
+            ratio=ratio,
         )
+        total = to_vnd(room_charge + sum(line.amount for line in lines))
 
         payload: dict[str, Any] = {
             Field.ROOM_ID: str(room[Field.ID]),
             Field.CONTRACT_ID: str(contract[Field.ID]),
+            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.PERIOD: period,
             "room_charge": room_charge,
             "lines": [line.model_dump() for line in lines],
             Field.TOTAL: total,
             Field.DUE_DATE: datetime.now(UTC) + timedelta(days=settings.payment_due_days),
+            Field.DAYS_STAYED: proration.days_stayed if proration else None,
+            Field.DAYS_IN_PERIOD: proration.days_in_period if proration else None,
         }
 
         if existing is None:
@@ -172,6 +213,34 @@ class InvoiceService:
         await self._collection.update_one({Field.ID: existing[Field.ID]}, {"$set": payload})
         return await self._decorate({**existing, **payload})
 
+    @staticmethod
+    def ensure_rebuildable(existing: dict[str, Any] | None, contract_id: str) -> None:
+        """Refuse to recalculate a period that is not this contract's open draft.
+
+        One period of one room belongs to exactly one contract: when a tenant
+        moves out mid-month and the next moves in, the period stays with the
+        invoice already made for it, whatever its status, and the newcomer's
+        readings must not overwrite it. Once sent, the amount on an invoice is
+        what the tenant was told, so its lines, total and due date are frozen.
+
+        Callers check this *before* writing anything (the readings included);
+        `upsert_for_period` checks it again in case one forgets.
+        """
+        if existing is None:
+            return
+        owner = existing.get(Field.CONTRACT_ID)
+        if owner is not None and str(owner) != contract_id:
+            raise ConflictError(ErrorMessage.INVOICE_PERIOD_OTHER_CONTRACT)
+        if existing[Field.STATUS] != InvoiceStatus.DRAFT:
+            raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
+
+    async def find_for_period(self, room_id: str, period: str) -> dict[str, Any] | None:
+        """The one invoice a room can have for a period, if it exists yet."""
+        document: dict[str, Any] | None = await self._collection.find_one(
+            {Field.ROOM_ID: room_id, Field.PERIOD: period}
+        )
+        return document
+
     async def list(
         self,
         offset: int,
@@ -180,6 +249,7 @@ class InvoiceService:
         period: str | None = None,
         contract_id: str | None = None,
         statuses: tuple[str, ...] | None = None,
+        building_id: str | None = None,
     ) -> tuple[list[InvoiceSchema], int]:
         query: dict[str, Any] = {}
         if status:
@@ -190,6 +260,8 @@ class InvoiceService:
             query[Field.PERIOD] = period
         if contract_id:
             query[Field.CONTRACT_ID] = contract_id
+        if building_id:
+            query[Field.BUILDING_ID] = canonical_id(building_id)
 
         total: int = await self._collection.count_documents(query)
         cursor = (

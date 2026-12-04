@@ -3,10 +3,13 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { publicApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
-import type { LeadInput, PublicRoom } from '../../types/models'
+import type { LeadInput, PublicRoom, PublicService } from '../../types/models'
 
 interface PublicState {
   rooms: PublicRoom[]
+  services: PublicService[]
+  /** Separate from `status`: the price table loads independently of the rooms. */
+  servicesStatus: RequestStatus
   status: RequestStatus
   submitting: boolean
   /** Confirmation copy returned by the API after a contact form submission. */
@@ -16,6 +19,8 @@ interface PublicState {
 
 const initialState: PublicState = {
   rooms: [],
+  services: [],
+  servicesStatus: STATUS.idle,
   status: STATUS.idle,
   submitting: false,
   leadMessage: null,
@@ -27,7 +32,12 @@ export const fetchPublicRooms = createAsyncThunk(
   async () => (await publicApi.rooms()).data,
 )
 
-export const submitLead = createAsyncThunk(
+export const fetchPublicServices = createAsyncThunk(
+  `${SLICE.publicSite}/services`,
+  async () => (await publicApi.services()).data,
+)
+
+export const submitLead =createAsyncThunk(
   `${SLICE.publicSite}/lead`,
   async (payload: LeadInput) => (await publicApi.submitLead(payload)).data.message,
 )
@@ -57,7 +67,19 @@ const publicSlice = createSlice({
         state.status = STATUS.failed
         state.error = action.error.message ?? STRINGS.errors.generic
       })
-      .addCase(submitLead.pending, (state) => {
+      .addCase(fetchPublicServices.pending, (state) => {
+        state.servicesStatus = STATUS.loading
+      })
+      .addCase(fetchPublicServices.fulfilled, (state, action) => {
+        state.servicesStatus = STATUS.succeeded
+        state.services = action.payload
+      })
+      .addCase(fetchPublicServices.rejected, (state) => {
+        // Prices are a bonus on the homepage; a failure shows the empty state
+        // rather than the page-wide error banner the rooms use.
+        state.servicesStatus = STATUS.failed
+      })
+      .addCase(submitLead.pending,(state) => {
         state.submitting = true
         state.error = null
         state.leadMessage = null

@@ -9,6 +9,9 @@ export const API_ROUTES = {
   authVerify: '/auth/verify',
   authResendVerification: '/auth/resend-verification',
 
+  buildings: '/buildings',
+  buildingDetail: (id: string) => `/buildings/${id}`,
+
   users: '/users',
   userDetail: (id: string) => `/users/${id}`,
 
@@ -18,6 +21,10 @@ export const API_ROUTES = {
 
   contracts: '/contracts',
   contractDetail: (id: string) => `/contracts/${id}`,
+  tenantMoveOut: '/tenant/move-out',
+  moveOutNotices: '/move-out-notices',
+  moveOutNoticeDetail: (id: string) => `/move-out-notices/${id}`,
+  contractFinalInvoice: (id: string) => `/contracts/${id}/final-invoice`,
   contractResidents: (id: string) => `/contracts/${id}/residents`,
   contractResidentDetail: (id: string, residentId: string) =>
     `/contracts/${id}/residents/${residentId}`,
@@ -45,6 +52,7 @@ export const API_ROUTES = {
 
   publicRooms: '/public/rooms',
   publicLeads: '/public/leads',
+  publicServices: '/public/services',
 
   tenantMe: '/tenant/me',
   tenantInvoices: '/tenant/invoices',
@@ -76,6 +84,7 @@ export const QUERY_PARAM = {
   search: 'search',
   filter: 'filter',
   months: 'months',
+  buildingId: 'building_id',
   token: 'token',
   page: 'page',
   size: 'size',

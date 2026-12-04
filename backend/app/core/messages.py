@@ -41,6 +41,14 @@ class ErrorMessage:
     ROOM_NOT_FOUND: Final = "Không tìm thấy phòng"
     ROOM_NUMBER_TAKEN: Final = "Số phòng này đã tồn tại"
     ROOM_HAS_ACTIVE_CONTRACT: Final = "Phòng đang có hợp đồng hiệu lực, không thể xóa"
+    ROOM_BUILDING_LOCKED: Final = (
+        "Phòng đã từng có hợp đồng, không thể chuyển sang tòa khác"
+    )
+
+    # Buildings
+    BUILDING_NOT_FOUND: Final = "Không tìm thấy tòa nhà"
+    BUILDING_HAS_ROOMS: Final = "Tòa nhà còn phòng, không thể xóa"
+    BUILDING_NAME_TAKEN: Final = "Tên tòa nhà đã được dùng"
 
     # Contracts
     CONTRACT_NOT_FOUND: Final = "Không tìm thấy hợp đồng"
@@ -71,8 +79,21 @@ class ErrorMessage:
     INVOICE_NOT_FOUND: Final = "Không tìm thấy hóa đơn"
     INVOICE_ALREADY_EXISTS: Final = "Hóa đơn của kỳ này đã tồn tại"
     INVOICE_NO_EMAIL: Final = "Hợp đồng chưa có email khách thuê để gửi hóa đơn"
+    INVOICE_PERIOD_ISSUED: Final = (
+        "Hóa đơn của kỳ này đã được gửi hoặc thanh toán, không thể lưu lại chỉ số"
+    )
+    INVOICE_PERIOD_OTHER_CONTRACT: Final = (
+        "Kỳ này của phòng đã có hóa đơn của hợp đồng trước, "
+        "không thể ghi chỉ số kỳ này cho hợp đồng hiện tại"
+    )
     PAYMENT_EXCEEDS_TOTAL: Final = "Số tiền thanh toán vượt quá tổng hóa đơn"
     PAYMENT_NEGATIVE: Final = "Số tiền thanh toán không hợp lệ"
+    FINAL_INVOICE_DATE_INVALID: Final = "Ngày trả phòng không được trước ngày bắt đầu hợp đồng"
+    FINAL_INVOICE_DATE_FUTURE: Final = "Ngày trả phòng không được thuộc kỳ sau kỳ hiện tại"
+    FINAL_INVOICE_ALREADY_ISSUED: Final = (
+        "Hóa đơn của kỳ này đã được gửi hoặc thanh toán, không thể lập hóa đơn cuối"
+    )
+    DATE_FORMAT_INVALID: Final = "Ngày phải có dạng YYYY-MM-DD"
 
     # Services / master data
     SERVICE_NOT_FOUND: Final = "Không tìm thấy dịch vụ"
@@ -81,9 +102,14 @@ class ErrorMessage:
 
     # Leads
     LEAD_NOT_FOUND: Final = "Không tìm thấy yêu cầu tư vấn"
+    LEAD_VISIT_INVALID: Final = "Lịch xem phòng không hợp lệ (giờ xem từ 08:00 đến 20:00)"
 
     # Tenant portal
     TENANT_NO_CONTRACT: Final = "Tài khoản của bạn chưa được gắn với hợp đồng nào"
+
+    # Move-out notices
+    MOVE_OUT_DATE_IN_PAST: Final = "Ngày dự kiến trả phòng không được ở quá khứ"
+    MOVE_OUT_NOTICE_NOT_FOUND: Final = "Không tìm thấy thông báo trả phòng"
 
 
 class SuccessMessage:
@@ -157,6 +183,11 @@ class EmailTemplate:
     WORK_METERED: Final = "{old} → {new} · {usage} {unit} × {price}"
     WORK_FIXED: Final = "{quantity} × {price}"
     WORK_RENT: Final = "Giá thuê cố định theo hợp đồng"
+    # A final invoice bills rent and fixed fees for the days stayed only.
+    WORK_RENT_PRORATED: Final = "Tính theo {days_stayed}/{days_in_period} ngày ở"
+    WORK_FIXED_PRORATED: Final = (
+        "{quantity} × {price} × {days_stayed}/{days_in_period} ngày"
+    )
 
     ROW_RENT: Final = "Tiền phòng"
     ROW_ELECTRICITY: Final = "Tiền điện"
@@ -177,4 +208,7 @@ class PdfText:
     PAID_LABEL: Final = "DA THANH TOAN"
     PREVIOUS_DUE_LABEL: Final = "CON NO KY TRUOC"
     AMOUNT_DUE_LABEL: Final = "CAN THANH TOAN"
+    # A final invoice bills rent and fixed fees for part of the month.
+    PRORATION_LABEL: Final = "Tinh theo ngay o"
+    PRORATION_VALUE: Final = "{days_stayed}/{days_in_period} ngay"
     FILENAME: Final = "invoice-{room_number}-{period}.pdf"

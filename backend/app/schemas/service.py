@@ -7,6 +7,9 @@ from app.core.constants import Limits, ServiceCategory, ServiceUnit
 
 
 class ServiceBase(BaseModel):
+    # A price belongs to one building and stays there: the update schema has no
+    # such field, so a row cannot be moved to another building's list.
+    building_id: str
     code: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     name: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     unit_price: float = Field(ge=0, le=Limits.MONEY_MAX)
@@ -50,3 +53,17 @@ class ServiceUpdate(BaseModel):
 class ServiceSchema(ServiceBase):
     id: str
     created_at: datetime
+
+
+class PublicServiceSchema(BaseModel):
+    """What the homepage price list shows: no id, code, flag, or timestamps.
+
+    The building is named rather than identified, so visitors see which price
+    list applies without the internal id leaking.
+    """
+
+    building_name: str
+    name: str
+    unit_price: float
+    unit: str
+    category: str

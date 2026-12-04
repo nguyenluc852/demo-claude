@@ -286,8 +286,57 @@ textarea {
 input:disabled,
 select:disabled,
 textarea:disabled {
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
   color: var(--color-muted);
+}
+
+/* The native arrow sits hard against the right edge and cannot be padded, so
+   every select draws its own chevron with room around it. The stroke is
+   --slate-600 written out: a data URI cannot read a custom property. */
+select {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b5a4a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: 1.1rem;
+  cursor: pointer;
+}
+
+select:disabled {
+  cursor: not-allowed;
+}
+
+/* Which building every screen shows: a tinted panel at the top of the rail, so
+   the choice reads as context for the whole page rather than one more field. */
+.building-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--panel-tint);
+  border-radius: var(--radius);
+}
+
+.building-switcher-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--slate-700);
+}
+
+.building-switcher-label .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--orange-700);
+}
+
+.building-switcher select {
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
 }
 
 .field {
@@ -1638,6 +1687,28 @@ tbody tr:hover {
   color: inherit;
   font-size: 1.15rem;
   font-weight: 600;
+}
+
+.map-embed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.map-embed iframe {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.map-embed a {
+  align-self: flex-start;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--orange-700);
 }
 
 .contact-promise {

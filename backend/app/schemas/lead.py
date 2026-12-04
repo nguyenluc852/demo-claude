@@ -1,9 +1,11 @@
 from datetime import datetime
+from typing import Self
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.common.validators import one_of
-from app.core.constants import LeadStatus, Limits
+from app.common.validators import matches_format, one_of
+from app.core.constants import Business, LeadStatus, Limits
+from app.core.messages import ErrorMessage
 
 
 class LeadCreate(BaseModel):
@@ -12,6 +14,33 @@ class LeadCreate(BaseModel):
     email: EmailStr | None = None
     message: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
     room_id: str | None = None
+    # A requested viewing slot, not a booking: staff still call back to confirm.
+    visit_date: str | None = None
+    visit_time: str | None = None
+
+    @field_validator("visit_date")
+    @classmethod
+    def _valid_visit_date(cls, value: str | None) -> str | None:
+        if value is not None and not matches_format(value, Business.VISIT_DATE_FORMAT):
+            raise ValueError(ErrorMessage.LEAD_VISIT_INVALID)
+        return value
+
+    @field_validator("visit_time")
+    @classmethod
+    def _valid_visit_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not matches_format(value, Business.VISIT_TIME_FORMAT) or not (
+            Limits.VISIT_TIME_MIN <= value <= Limits.VISIT_TIME_MAX
+        ):
+            raise ValueError(ErrorMessage.LEAD_VISIT_INVALID)
+        return value
+
+    @model_validator(mode="after")
+    def _time_needs_a_date(self) -> Self:
+        if self.visit_time is not None and self.visit_date is None:
+            raise ValueError(ErrorMessage.LEAD_VISIT_INVALID)
+        return self
 
 
 class LeadUpdate(BaseModel):
@@ -31,5 +60,8 @@ class LeadSchema(BaseModel):
     message: str | None
     room_id: str | None
     room_number: str | None = None
+    # Defaults keep leads stored before the visit slot existed readable.
+    visit_date: str | None = None
+    visit_time: str | None = None
     status: str
     created_at: datetime
