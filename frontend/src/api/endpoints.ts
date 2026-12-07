@@ -34,6 +34,7 @@ import type {
   ServicePrice,
   ServiceUpdate,
   TenantOverview,
+  TenantService,
   TokenPayload,
   User,
   UserUpdate,
@@ -268,4 +269,5 @@ export const publicApi = {
 export const tenantApi = {
   overview: () => apiClient.get<DataResponse<TenantOverview>>(API_ROUTES.tenantMe),
   invoices: () => apiClient.get<PageResponse<Invoice>>(API_ROUTES.tenantInvoices),
+  services: () => apiClient.get<PageResponse<TenantService>>(API_ROUTES.tenantServices),
 }
