@@ -302,6 +302,8 @@ export const STRINGS = {
     resendingVerification: 'Đang gửi…',
     verificationResent: 'Đã gửi lại link xác thực tới khách thuê.',
     emailUnverified: 'Email chưa xác minh',
+    printAction: 'In hợp đồng',
+    printing: 'Đang tạo file…',
     deleteConfirm: 'Thanh lý và xóa hợp đồng này? Phòng sẽ trở về trạng thái trống.',
     selectRoom: 'Chọn phòng',
     accountNote:

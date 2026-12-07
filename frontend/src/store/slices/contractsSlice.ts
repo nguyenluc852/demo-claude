@@ -1,8 +1,9 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
 import { authApi, contractsApi } from '../../api/endpoints'
-import { SLICE, STATUS, STRINGS } from '../../constants'
+import { DOWNLOAD_FILENAME, SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
+import { saveBlob } from '../../utils/download'
 import { selectedBuildingId } from './buildingsSlice'
 import type {
   Contract,
@@ -18,6 +19,8 @@ interface ContractsState {
   submitting: boolean
   /** One id per row in flight: resending for one contract must not lock the grid. */
   resendingIds: string[]
+  /** Contracts whose `.docx` is being downloaded, one id per row. */
+  printingIds: string[]
   notice: string | null
   error: string | null
   /** The final-invoice dialog locks as one block, so it has its own flag. */
@@ -31,6 +34,7 @@ const initialState: ContractsState = {
   status: STATUS.idle,
   submitting: false,
   resendingIds: [],
+  printingIds: [],
   notice: null,
   error: null,
   finalSubmitting: false,
@@ -70,6 +74,27 @@ export const resendVerification = createAsyncThunk(
   async ({ id, email }: { id: string; email: string }) => {
     await authApi.resendVerification(email)
     return id
+  },
+)
+
+/**
+ * Downloads the contract `.docx` the backend fills from the landlord's template.
+ * The blob is saved here and never enters the store: it is not serializable.
+ */
+export const printContract = createAsyncThunk<
+  string,
+  { id: string; roomNumber: string | null },
+  { state: { [SLICE.contracts]: ContractsState } }
+>(
+  `${SLICE.contracts}/print`,
+  async ({ id, roomNumber }) => {
+    const blob = await contractsApi.document(id)
+    saveBlob(blob, DOWNLOAD_FILENAME.contractDocument(roomNumber ?? id))
+    return id
+  },
+  {
+    // A second click on a row already downloading starts nothing.
+    condition: ({ id }, { getState }) => !getState()[SLICE.contracts].printingIds.includes(id),
   },
 )
 
@@ -136,6 +161,19 @@ const contractsSlice = createSlice({
       })
       .addCase(resendVerification.rejected, (state, action) => {
         state.resendingIds = state.resendingIds.filter((id) => id !== action.meta.arg.id)
+        state.error = action.error.message ?? STRINGS.errors.generic
+      })
+
+      // Per row, like resending: one contract downloading leaves the rest usable.
+      .addCase(printContract.pending, (state, action) => {
+        state.printingIds.push(action.meta.arg.id)
+        state.error = null
+      })
+      .addCase(printContract.fulfilled, (state, action) => {
+        state.printingIds = state.printingIds.filter((id) => id !== action.payload)
+      })
+      .addCase(printContract.rejected, (state, action) => {
+        state.printingIds = state.printingIds.filter((id) => id !== action.meta.arg.id)
         state.error = action.error.message ?? STRINGS.errors.generic
       })
 

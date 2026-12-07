@@ -121,6 +121,8 @@ export const contractsApi = {
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.contractDetail(id)),
   finalInvoice: (id: string, payload: FinalInvoiceInput) =>
     apiClient.post<DataResponse<Invoice>>(API_ROUTES.contractFinalInvoice(id), payload),
+  /** The signed-contract `.docx`, filled from the template; bytes, not an envelope. */
+  document: (id: string) => apiClient.blob(API_ROUTES.contractDocument(id)),
 }
 
 export const householdApi = {
