@@ -2,9 +2,10 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ROOM_STATUS, ROOM_TYPE, STRINGS } from '../../constants'
+import { ROOM_FILTER_SOON, ROOM_STATUS, ROOM_TYPE, STRINGS } from '../../constants'
 import { renderWithStore } from '../../test/utils'
 import type { PublicRoom } from '../../types/models'
+import { formatDate } from '../../utils/format'
 import { RoomShowcase } from './RoomShowcase'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -21,6 +22,7 @@ function makeRoom(overrides: Partial<PublicRoom> & { id: string }): PublicRoom {
     images: [],
     description: null,
     status: ROOM_STATUS.available,
+    available_from: null,
     ...overrides,
   }
 }
@@ -88,5 +90,43 @@ describe('RoomShowcase', () => {
     await waitFor(() => expect(cardCount()).toBe(rooms.length))
 
     expect(screen.getAllByText(rooms[0].building_name)).toHaveLength(rooms.length)
+  })
+
+  it('marks a room whose tenant leaves soon with the day it frees up, and filters on it', async () => {
+    const soon = makeRoom({
+      id: '301',
+      status: ROOM_STATUS.occupied,
+      available_from: '2026-12-20',
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          data: [rooms[0], soon],
+          meta: { page: 1, size: 20, total: 2 },
+        }),
+      ),
+    )
+    renderWithStore(<RoomShowcase onBookRoom={vi.fn()} />)
+    await waitFor(() => expect(cardCount()).toBe(2))
+
+    expect(
+      screen.getByText(STRINGS.roomStatus.soonFrom(formatDate('2026-12-20'))),
+    ).toBeInTheDocument()
+    // It is let, so it is not shown as "occupied".
+    expect(screen.queryByText(STRINGS.roomStatus.occupied)).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(
+      screen.getByLabelText(STRINGS.home.filterStatusLabel),
+      ROOM_FILTER_SOON,
+    )
+    expect(cardCount()).toBe(1)
+
+    await userEvent.selectOptions(
+      screen.getByLabelText(STRINGS.home.filterStatusLabel),
+      ROOM_STATUS.available,
+    )
+    expect(cardCount()).toBe(1)
+    expect(screen.queryByText(STRINGS.roomStatus.soonFrom(formatDate('2026-12-20')))).toBeNull()
   })
 })

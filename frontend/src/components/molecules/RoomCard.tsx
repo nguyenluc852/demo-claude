@@ -1,7 +1,7 @@
 import { STRINGS } from '../../constants'
 import type { PublicRoom } from '../../types/models'
 import { formatMoney } from '../../utils/format'
-import { roomStatusLabel, roomStatusTone, roomTypeLabel } from '../../utils/labels'
+import { publicRoomLabel, publicRoomTone, roomTypeLabel } from '../../utils/labels'
 import { stagger } from '../../utils/style'
 import { Button } from '../atoms'
 import { StatusBadge } from './StatusBadge'
@@ -38,7 +38,7 @@ export function RoomCard({ room, onSelect, onBook, index = 0 }: RoomCardProps) {
       <span className="room-card-media">
         {cover ? <img src={cover} alt={room.room_number} loading="lazy" /> : null}
         <span className="room-card-status">
-          <StatusBadge label={roomStatusLabel(room.status)} tone={roomStatusTone(room.status)} />
+          <StatusBadge label={publicRoomLabel(room)} tone={publicRoomTone(room)} />
         </span>
       </span>
 

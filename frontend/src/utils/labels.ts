@@ -4,12 +4,14 @@
  * is spelled the same way everywhere.
  */
 import type { BadgeStatus } from '../components/atoms'
+import type { PublicRoom } from '../types/models'
 import {
   CONTRACT_STATUS,
   INVOICE_STATUS,
   LEAD_STATUS,
   NOTICE_STATUS,
   PAYMENT_CYCLE,
+  ROOM_FILTER_SOON,
   ROOM_STATUS,
   ROOM_TYPE,
   SERVICE_CATEGORY,
@@ -17,6 +19,7 @@ import {
   STRINGS,
   USER_ROLE,
 } from '../constants'
+import { formatDate } from './format'
 
 function lookup(map: Record<string, string>, key: string): string {
   return map[key] ?? key
@@ -122,6 +125,15 @@ const CATEGORY_LABELS: Record<string, string> = {
 export const roomStatusLabel = (value: string) => lookup(ROOM_STATUS_LABELS, value)
 export const roomStatusTone = (value: string): BadgeStatus =>
   ROOM_STATUS_TONES[value] ?? 'neutral'
+/** A let room whose tenant leaves soon is offered as "soon free", with the day. */
+export const publicRoomFilterValue = (room: PublicRoom) =>
+  room.available_from ? ROOM_FILTER_SOON : room.status
+export const publicRoomLabel = (room: PublicRoom) =>
+  room.available_from
+    ? STRINGS.roomStatus.soonFrom(formatDate(room.available_from))
+    : roomStatusLabel(room.status)
+export const publicRoomTone = (room: PublicRoom): BadgeStatus =>
+  room.available_from ? 'warning' : roomStatusTone(room.status)
 export const roomTypeLabel = (value: string) => lookup(ROOM_TYPE_LABELS, value)
 export const contractStatusLabel = (value: string) => lookup(CONTRACT_STATUS_LABELS, value)
 export const contractStatusTone = (value: string): BadgeStatus =>
@@ -141,6 +153,11 @@ export const serviceUnitLabel = (value: string) => lookup(UNIT_LABELS, value)
 export const serviceCategoryLabel = (value: string) => lookup(CATEGORY_LABELS, value)
 
 export const ROOM_STATUS_OPTIONS = Object.entries(ROOM_STATUS_LABELS)
+/** What a visitor can filter the homepage by: only these two kinds of room are listed. */
+export const PUBLIC_ROOM_FILTER_OPTIONS: [string, string][] = [
+  [ROOM_STATUS.available, STRINGS.roomStatus.available],
+  [ROOM_FILTER_SOON, STRINGS.roomStatus.soon],
+]
 export const ROOM_TYPE_OPTIONS = Object.entries(ROOM_TYPE_LABELS)
 export const CONTRACT_STATUS_OPTIONS = Object.entries(CONTRACT_STATUS_LABELS)
 export const INVOICE_STATUS_OPTIONS = Object.entries(INVOICE_STATUS_LABELS)

@@ -100,6 +100,8 @@ export interface PublicRoom {
   images: string[]
   description: string | null
   status: string
+  /** `YYYY-MM-DD`: set on a let room whose tenant leaves soon. */
+  available_from: string | null
 }
 
 export interface RoomInput {

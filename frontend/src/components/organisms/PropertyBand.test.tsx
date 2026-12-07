@@ -30,6 +30,7 @@ function makeRoom(overrides: Partial<PublicRoom> & { id: string }): PublicRoom {
     images: [],
     description: null,
     status: ROOM_STATUS.available,
+    available_from: null,
     ...overrides,
   }
 }

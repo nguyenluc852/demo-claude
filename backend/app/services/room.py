@@ -25,6 +25,7 @@ from app.schemas.room import (
     RoomUpdate,
 )
 from app.services.building import building_service
+from app.services.move_out import move_out_service
 
 # `list` is a method on this service, and inside a class body that name shadows
 # the builtin for every annotation written after it. These aliases spell the
@@ -104,14 +105,35 @@ class RoomService:
         return items
 
     async def list_public(self, limit: int) -> PublicRooms:
-        """Rooms a visitor may enquire about, each labelled with its building."""
+        """Rooms a visitor can take: vacant now, or let to a tenant who leaves soon.
+
+        The second kind carries `available_from`, the day it frees up. Everything
+        else (let for longer, under maintenance) is not offered.
+        """
         names = await building_service.names()
+        leaving = await move_out_service.upcoming_vacancies()
         cursor = self._collection.find(
-            {Field.STATUS: {"$ne": RoomStatus.MAINTENANCE}}
+            {
+                "$or": [
+                    {Field.STATUS: RoomStatus.AVAILABLE},
+                    {
+                        Field.ID: {"$in": [ObjectId(room_id) for room_id in leaving]},
+                        Field.STATUS: {"$ne": RoomStatus.MAINTENANCE},
+                    },
+                ]
+            }
         ).sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)]).limit(limit)
         return [
             PublicRoomSchema.model_validate(
-                {**serialize(doc), "building_name": names.get(str(doc.get(Field.BUILDING_ID)), "")}
+                {
+                    **serialize(doc),
+                    "building_name": names.get(str(doc.get(Field.BUILDING_ID)), ""),
+                    "available_from": (
+                        None
+                        if doc[Field.STATUS] == RoomStatus.AVAILABLE
+                        else leaving.get(str(doc[Field.ID]))
+                    ),
+                }
             )
             async for doc in cursor
         ]

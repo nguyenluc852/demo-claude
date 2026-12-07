@@ -288,3 +288,56 @@ def test_deleting_a_contract_removes_its_notice(
 
     assert deleted.status_code == status.HTTP_204_NO_CONTENT
     assert mongo_database[Collection.MOVE_OUT_NOTICES].count_documents({}) == 0
+
+
+def _public_rooms(client: TestClient) -> dict[str, dict[str, Any]]:
+    rows = client.get(f"{API}{Route.PUBLIC_ROOMS}").json()["data"]
+    return {row["room_number"]: row for row in rows}
+
+
+def test_homepage_offers_vacant_rooms_and_rooms_freeing_up_soon(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    create_room(client, auth, room_number="100")  # vacant
+    soon, _ = _tenant(client, mongo_database, auth, "a@example.com", "101")
+    later, _ = _tenant(client, mongo_database, auth, "b@example.com", "102")
+    _tenant(client, mongo_database, auth, "c@example.com", "103")  # no notice at all
+    _give_notice(client, soon, offset=Limits.SHORT_NOTICE_DAYS - 1)
+    _give_notice(client, later, offset=Limits.SHORT_NOTICE_DAYS)
+
+    rooms = _public_rooms(client)
+
+    assert set(rooms) == {"100", "101"}
+    assert rooms["100"]["available_from"] is None
+    assert rooms["101"]["available_from"] == _day(Limits.SHORT_NOTICE_DAYS - 1)
+
+
+def test_homepage_drops_a_room_once_the_notice_is_withdrawn(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    tenant, _ = _tenant(client, mongo_database, auth, "a@example.com", "101")
+    _give_notice(client, tenant, offset=10)
+    assert "101" in _public_rooms(client)
+
+    client.delete(_url(Route.TENANT_MOVE_OUT), headers=tenant)
+
+    assert "101" not in _public_rooms(client)
+
+
+def test_homepage_ignores_the_old_tenants_notice_after_a_new_one_moves_in(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    """A terminated contract keeps its notice, but its room belongs to the new tenant."""
+    tenant, contract_id = _tenant(client, mongo_database, auth, "a@example.com", "101")
+    _give_notice(client, tenant, offset=10)
+    client.patch(
+        _url(Route.CONTRACT_DETAIL, contract_id=contract_id),
+        json={"status": ContractStatus.TERMINATED},
+        headers=auth,
+    )
+    assert _public_rooms(client)["101"]["available_from"] is None  # vacant again
+
+    room_id = _public_rooms(client)["101"]["id"]
+    create_contract(client, auth, room_id, tenant_email="new@example.com")
+
+    assert "101" not in _public_rooms(client)
