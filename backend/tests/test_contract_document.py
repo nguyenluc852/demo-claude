@@ -306,6 +306,64 @@ def test_missing_label_in_template_is_skipped(
     assert "CMND/CCCD số: 001234567" in full_text(data)
 
 
+_TENANT_LABELS = (DocxField.TENANT_NAME, DocxField.TENANT_ID_CARD, DocxField.TENANT_PHONE)
+
+
+def _paragraphs(xml: str) -> list[tuple[str, str]]:
+    """(raw paragraph XML, its joined text) for every paragraph."""
+    paragraph = re.compile(r"<w:p[ >].*?</w:p>", re.S)
+    text = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
+    return [(p, "".join(text.findall(p))) for p in paragraph.findall(xml)]
+
+
+def test_tenant_lines_fill_party_b_even_if_party_a_has_them(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner may type "Họ và tên:" etc. into Bên A; the tenant still lands in Bên B."""
+    original = template_bytes()
+    xml = document_xml(original)
+    paragraphs = _paragraphs(xml)
+    copies = "".join(
+        next(p for p, t in paragraphs if t.startswith(label)) for label in _TENANT_LABELS
+    )
+    party_b = next(p for p, t in paragraphs if DocxField.TENANT_SECTION_START in t)
+    altered = _rezip(original, xml.replace(party_b, copies + party_b, 1))
+    monkeypatch.setattr(contract_document_service, "template", lambda: altered)
+
+    contract = _contract(client, auth)
+    data = _download(client, auth, contract["id"])
+    template_lines = paragraph_texts(original)
+    for label in _TENANT_LABELS:
+        party_a_line = paragraph_with(data, label, 0)
+        assert party_a_line == next(t for t in template_lines if t.startswith(label))
+    assert paragraph_with(data, DocxField.TENANT_NAME, 1) == (
+        f"{DocxField.TENANT_NAME} {contract['tenant_name']}"
+    )
+    assert paragraph_with(data, DocxField.TENANT_ID_CARD, 1).startswith(
+        f"{DocxField.TENANT_ID_CARD} {contract['tenant_id_card']} Cấp"
+    )
+    assert paragraph_with(data, DocxField.TENANT_PHONE, 1) == (
+        f"{DocxField.TENANT_PHONE} {contract['tenant_phone']}"
+    )
+
+
+def test_missing_party_b_heading_skips_tenant_lines(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = template_bytes()
+    xml = document_xml(original).replace("BÊN THUÊ (BÊN B)", "BÊN THUÊ")
+    altered = _rezip(original, xml)
+    monkeypatch.setattr(contract_document_service, "template", lambda: altered)
+
+    contract = _contract(client, auth)
+    data = _download(client, auth, contract["id"])
+    template_lines = paragraph_texts(altered)
+    for label in _TENANT_LABELS:
+        assert paragraph_with(data, label) == next(t for t in template_lines if t.startswith(label))
+    # Lines outside the region still fill.
+    assert paragraph_with(data, DocxField.TERM).startswith(f"{DocxField.TERM} 6 tháng")
+
+
 def _rezip(source: bytes, xml: str) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(source)) as archive, zipfile.ZipFile(buffer, "w") as out:

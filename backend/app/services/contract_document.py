@@ -105,19 +105,36 @@ class ContractDocumentService:
         rent = float(room.get(Field.BASE_PRICE, 0))
         today = _day_parts(date.today())
 
+        party_b = (DocxField.TENANT_SECTION_START, DocxField.TENANT_SECTION_END)
         fields = [
             FieldFill(DocxField.SIGNED_ON, today[:2]),
-            FieldFill(DocxField.TENANT_NAME, (contract.tenant_name,)),
-            FieldFill(DocxField.TENANT_ID_CARD, (contract.tenant_id_card,)),
-            FieldFill(DocxField.TENANT_PHONE, (contract.tenant_phone,)),
-            FieldFill(DocxField.MOTORBIKES, (str(vehicle_count) if vehicle_count else None,)),
+            FieldFill(DocxField.TENANT_NAME, (contract.tenant_name,), region=party_b),
+            FieldFill(DocxField.TENANT_ID_CARD, (contract.tenant_id_card,), region=party_b),
+            FieldFill(DocxField.TENANT_PHONE, (contract.tenant_phone,), region=party_b),
+            FieldFill(
+                DocxField.MOTORBIKES,
+                (str(vehicle_count) if vehicle_count else None,),
+                region=party_b,
+            ),
             FieldFill(
                 DocxField.PLATES,
                 (ContractDocText.LIST_SEPARATOR.join(v.plate for v in vehicles) or None,),
+                region=party_b,
             ),
-            FieldFill(DocxField.OCCUPANTS, (str(contract.occupants),), mode=FillMode.BLANK),
+            FieldFill(
+                DocxField.OCCUPANTS,
+                (str(contract.occupants),),
+                mode=FillMode.BLANK,
+                region=party_b,
+            ),
             *(
-                FieldFill(DocxField.RESIDENT, (r.full_name,), occurrence=i, mode=FillMode.BLANK)
+                FieldFill(
+                    DocxField.RESIDENT,
+                    (r.full_name,),
+                    occurrence=i,
+                    mode=FillMode.BLANK,
+                    region=party_b,
+                )
                 for i, r in enumerate(residents)
             ),
             FieldFill(

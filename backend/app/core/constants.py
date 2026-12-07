@@ -408,6 +408,10 @@ class DocxField:
     """
 
     SIGNED_ON: Final = "Hôm nay, ngày"
+    # Bên B's block: its lines are filled only between these two paragraphs, so
+    # the same labels typed into Bên A stay blank.
+    TENANT_SECTION_START: Final = "2. BÊN THUÊ (BÊN B)"
+    TENANT_SECTION_END: Final = "Hai Bên thống nhất giao kết"
     TENANT_NAME: Final = "Họ và tên:"
     TENANT_ID_CARD: Final = "CMND/CCCD số:"
     # Bên B's line; Bên A's is "Số điện thoại/Zalo:", and matching is case-sensitive.

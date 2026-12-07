@@ -14,6 +14,11 @@ run's formatting; the rest of the blank is cut from the runs after it.
 
 A label that is not in the template is skipped, not an error: the owner updates
 the template by replacing the file, and a missing line must not break printing.
+
+A label can be confined to a region: the paragraphs strictly between the first
+one matching the start anchor and the next one matching the end anchor. "Họ và
+tên:" belongs to Bên B; if the owner types the same label into Bên A, the
+tenant must not land there. A region whose anchors are gone is skipped too.
 """
 
 import html
@@ -49,12 +54,14 @@ class FieldFill:
 
     `values[i]` goes into the i-th blank after `anchor`; `None` leaves that
     blank as it is. `occurrence` picks the n-th paragraph the anchor matches.
+    `region` is (start anchor, end anchor): only paragraphs between them count.
     """
 
     anchor: str
     values: tuple[str | None, ...]
     occurrence: int = 0
     mode: str = FillMode.DOTS
+    region: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +145,27 @@ def _open_tag(original: str, text: str) -> str:
     return _PRESERVE_OPEN
 
 
+def _joined(paragraph: str) -> str:
+    return "".join(html.unescape(m.group(2)) for m in _TEXT.finditer(paragraph))
+
+
+def _bounds(xml: str, region: tuple[str, str] | None) -> tuple[int, int] | None:
+    """Offsets of the XML between the region's two anchor paragraphs, or the
+    whole document when there is no region; `None` when an anchor is missing."""
+    if region is None:
+        return 0, len(xml)
+    start_anchor, end_anchor = (_anchor_pattern(a) for a in region)
+    start: int | None = None
+    for paragraph in _PARAGRAPH.finditer(xml):
+        text = _joined(paragraph.group())
+        if start is None:
+            if start_anchor.search(text):
+                start = paragraph.end()
+        elif end_anchor.search(text):
+            return start, paragraph.start()
+    return None
+
+
 def _fill_paragraph(paragraph: str, fill: FieldFill, anchor: re.Pattern[str]) -> str | None:
     matches = list(_TEXT.finditer(paragraph))
     texts = [html.unescape(m.group(2)) for m in matches]
@@ -163,9 +191,12 @@ def _fill_paragraph(paragraph: str, fill: FieldFill, anchor: re.Pattern[str]) ->
 
 
 def _apply(xml: str, fill: FieldFill) -> str:
+    bounds = _bounds(xml, fill.region)
+    if bounds is None:
+        return xml
     anchor = _anchor_pattern(fill.anchor)
     seen = 0
-    for paragraph in _PARAGRAPH.finditer(xml):
+    for paragraph in _PARAGRAPH.finditer(xml, *bounds):
         filled = _fill_paragraph(paragraph.group(), fill, anchor)
         if filled is None:
             continue

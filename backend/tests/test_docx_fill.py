@@ -110,6 +110,64 @@ def test_value_does_not_fuse_with_the_next_word() -> None:
     assert paragraph_with(filled, "● Điện:") == "● Điện: 3.500 VNĐ/kWh;"
 
 
+def _with_extra_lines(before: str, labels: tuple[str, ...]) -> bytes:
+    """The template with copies of the lines starting with `labels` inserted just
+    before the paragraph containing `before`, the way an owner might type them."""
+    source = template_bytes()
+    xml = document_xml(source)
+    paragraphs = re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)
+
+    def text(paragraph: str) -> str:
+        return "".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", paragraph))
+
+    copies = "".join(
+        next(p for p in paragraphs if text(p).startswith(label)) for label in labels
+    )
+    target = next(p for p in paragraphs if before in text(p))
+    return _rezip(source, xml.replace(target, copies + target, 1))
+
+
+def _rezip(source: bytes, xml: str) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(source)) as archive, zipfile.ZipFile(buffer, "w") as out:
+        for info in archive.infolist():
+            content = xml.encode() if info.filename == DOCUMENT_XML else archive.read(info)
+            out.writestr(info, content)
+    return buffer.getvalue()
+
+
+REGION = ("2. BÊN THUÊ (BÊN B)", "Hai Bên thống nhất giao kết")
+
+
+def test_region_skips_same_label_before_it() -> None:
+    template = _with_extra_lines("2. BÊN THUÊ (BÊN B)", ("Họ và tên:",))
+    filled = DocxTemplate(template).fill(
+        [FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",), region=REGION)]
+    )
+    assert "Nguyễn Văn A" not in paragraph_with(filled, "Họ và tên:", 0)
+    assert paragraph_with(filled, "Họ và tên:", 0).startswith("Họ và tên: ……")
+    assert paragraph_with(filled, "Họ và tên:", 1) == "Họ và tên: Nguyễn Văn A"
+
+
+def test_region_skips_same_label_after_it() -> None:
+    template = _with_extra_lines("ĐIỀU 1. GIẢI THÍCH", ("Họ và tên:",))
+    # The copy sits after the region's end; only an occurrence past the region's
+    # one line would reach it, and the region must stop it.
+    filled = DocxTemplate(template).fill(
+        [FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",), occurrence=1, region=REGION)]
+    )
+    assert "Nguyễn Văn A" not in full_text(filled)
+
+
+def test_missing_region_anchor_fills_nothing() -> None:
+    source = template_bytes()
+    template = _rezip(source, document_xml(source).replace("BÊN THUÊ (BÊN B)", "BÊN THUÊ"))
+    filled = DocxTemplate(template).fill(
+        [FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",), region=REGION)]
+    )
+    assert filled == template
+
+
 def test_escapes_xml() -> None:
     filled = _fill(FieldFill(anchor="Họ và tên:", values=("A & B <x>",)))
     root = ElementTree.fromstring(document_xml(filled))
