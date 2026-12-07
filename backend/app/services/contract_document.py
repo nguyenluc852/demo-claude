@@ -38,7 +38,7 @@ from app.schemas.contract import ContractSchema
 from app.services.contract import contract_service
 from app.services.household import household_service
 from app.services.room import room_service
-from app.services.service_setting import service_setting_service
+from app.services.service_setting import service_applies, service_setting_service
 
 _TEMPLATE_PATH = (
     Path(__file__).resolve().parents[1] / ContractDocument.TEMPLATE_DIR
@@ -128,7 +128,7 @@ class ContractDocumentService:
         contract = await contract_service.get(contract_id)
         room = await room_service.get_document(contract.room_id)
         fields = await self._fields(contract, room)
-        extras = await self._extra_services(room)
+        extras = await self._extra_services(contract, room)
         return contract, DocxTemplate(self.template()).fill(fields, extras)
 
     def filename(self, contract: ContractSchema) -> str:
@@ -227,9 +227,13 @@ class ContractDocumentService:
         fields += await self._price_fields(contract, room)
         return fields
 
-    async def _extra_services(self, room: dict[str, Any]) -> list[ExtraLines]:
+    async def _extra_services(
+        self, contract: ContractSchema, room: dict[str, Any]
+    ) -> list[ExtraLines]:
         """Active fixed services the template has no line for, one line each,
-        placed after the electric-vehicle line that ends the template's list."""
+        placed after the electric-vehicle line that ends the template's list.
+        Only services that concern this contract (`service_applies`): the
+        washing machine is printed only when the contract ticks it."""
         building_id = room.get(Field.BUILDING_ID)
         if building_id is None:
             return []
@@ -241,6 +245,12 @@ class ContractDocumentService:
                 if code not in _TEMPLATE_SERVICES
                 and row.get(Field.CATEGORY) == ServiceCategory.FIXED
                 and row.get(Field.UNIT) in _RATE_TEXT
+                and service_applies(
+                    code,
+                    str(row.get(Field.UNIT)),
+                    electric_vehicles=contract.electric_vehicles,
+                    uses_laundry=contract.uses_laundry,
+                )
             ),
             key=lambda row: str(row.get(Field.NAME, "")),
         )

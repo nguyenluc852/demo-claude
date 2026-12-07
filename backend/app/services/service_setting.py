@@ -29,11 +29,13 @@ from app.schemas.service import (
     ServiceCreate,
     ServiceSchema,
     ServiceUpdate,
+    TenantServiceSchema,
 )
 
 # `list` is a method on this service and shadows the builtin inside the class
 # body, so the return type is spelled out here, as services/room.py does.
 PublicServices = list[PublicServiceSchema]
+TenantServices = list[TenantServiceSchema]
 
 DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
     {
@@ -187,6 +189,28 @@ class ServiceSettingService:
         return sorted(
             services,
             key=lambda s: (s.building_name, ServiceCategory.ALL.index(s.category), s.name),
+        )
+
+    async def for_contract(
+        self, building_id: str, *, electric_vehicles: int, uses_laundry: bool
+    ) -> TenantServices:
+        """One building's switched-on prices that concern one contract.
+
+        Ordered like the homepage list: by `ServiceCategory.ALL`, then by name.
+        """
+        prices = await self.active_map(building_id)
+        services = [
+            TenantServiceSchema.model_validate(row)
+            for row in prices.values()
+            if service_applies(
+                str(row.get(Field.CODE)),
+                str(row.get(Field.UNIT)),
+                electric_vehicles=electric_vehicles,
+                uses_laundry=uses_laundry,
+            )
+        ]
+        return sorted(
+            services, key=lambda s: (ServiceCategory.ALL.index(s.category), s.name)
         )
 
     async def get(self, service_id: str) -> ServiceSchema:
