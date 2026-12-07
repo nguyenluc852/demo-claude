@@ -378,6 +378,15 @@ class MediaType:
     HTML: Final = "text/html"
 
 
+class FillMode:
+    """How a blank in the contract template is shaped (see `common/docx_fill.py`)."""
+
+    # A run of dots: `……`, `.....`, a lone `…`.
+    DOTS: Final = "dots"
+    # A run of spaces (or nothing) right after the label, as on the "Họ tên" lines.
+    BLANK: Final = "blank"
+
+
 class QueryParam:
     STATUS: Final = "status"
     PERIOD: Final = "period"

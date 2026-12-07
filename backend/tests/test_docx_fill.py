@@ -1,0 +1,146 @@
+"""The template filler: fills the dotted blanks, touches nothing else."""
+
+import io
+import os
+import re
+import zipfile
+from collections.abc import Iterator
+from pathlib import Path
+from xml.etree import ElementTree
+
+import pytest
+
+from app.common.docx_fill import DocxTemplate, FieldFill
+from app.core.constants import FillMode
+from tests.docx_helpers import (
+    DOCUMENT_XML,
+    document_xml,
+    entries,
+    full_text,
+    paragraph_with,
+    structure_only,
+    template_bytes,
+)
+
+NEW_ADDRESS = "1 ngách 75/8 Phú Đô"
+OLD_ADDRESS = "8/11/36/89"
+# Where the untouched original of the owner's template can be found, if anywhere.
+ORIGINAL_ENV = "CONTRACT_TEMPLATE_ORIGINAL"
+
+
+@pytest.fixture(autouse=True)
+def clean_database() -> Iterator[None]:
+    """Overrides the suite-wide fixture: nothing here touches the database."""
+    yield
+
+
+def _fill(*fields: FieldFill) -> bytes:
+    return DocxTemplate(template_bytes()).fill(fields)
+
+
+def test_untouched_parts_identical() -> None:
+    original = template_bytes()
+    filled = _fill(FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",)))
+
+    before, after = entries(original), entries(filled)
+    assert list(before) == list(after)
+    for name, data in before.items():
+        if name != DOCUMENT_XML:
+            assert after[name] == data, name
+    assert structure_only(document_xml(filled)) == structure_only(document_xml(original))
+    assert document_xml(filled) != document_xml(original)
+
+
+def test_fills_span_across_runs() -> None:
+    filled = _fill(
+        FieldFill(
+            anchor="3.1. Thời hạn thuê:",
+            values=("6", "01", "01", "2026", "30", "06", "2026"),
+        )
+    )
+    text = paragraph_with(filled, "3.1. Thời hạn thuê:")
+    assert text.startswith("3.1. Thời hạn thuê: 6 tháng, từ 01/01/2026 đến hết 30/06/2026")
+    assert "…" not in text.split("(")[0]
+
+    # The value sits in the run that held the first dot, with that run's formatting.
+    xml = document_xml(filled)
+    paragraph = next(p for p in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S) if "3.1. Thời" in p)
+    first_value_run = re.search(r"<w:r>(<w:rPr>.*?</w:rPr>)<w:t[^>]*>6</w:t></w:r>", paragraph)
+    assert first_value_run is not None
+    assert '<w:lang w:val="en-US"/>' in first_value_run.group(1)
+
+
+def test_none_keeps_dots() -> None:
+    filled = _fill(FieldFill(anchor="Hôm nay, ngày", values=(None, "12")))
+    text = paragraph_with(filled, "Hôm nay, ngày")
+    assert text.startswith("Hôm nay, ngày ….. tháng 12 năm")
+
+
+def test_missing_anchor_is_skipped() -> None:
+    original = template_bytes()
+    filled = _fill(FieldFill(anchor="Không có nhãn này:", values=("x",)))
+    assert entries(filled) == entries(original)
+
+
+def test_occurrence_picks_the_nth_paragraph() -> None:
+    filled = _fill(
+        FieldFill(anchor="Họ tên:", values=("Trần Thị B",), mode=FillMode.BLANK, occurrence=1)
+    )
+    assert "Trần Thị B" in paragraph_with(filled, "Họ tên", 1)
+    assert "Trần Thị B" not in paragraph_with(filled, "Họ tên", 0)
+
+
+def test_blank_mode_keeps_the_rest_of_the_line() -> None:
+    filled = _fill(
+        FieldFill(anchor="Họ tên:", values=("Lê C",), mode=FillMode.BLANK),
+        FieldFill(anchor="Số người ở:", values=("3",), mode=FillMode.BLANK),
+    )
+    resident = paragraph_with(filled, "Họ tên")
+    assert re.match(r"Họ tên : Lê C {4,}Sinh năm : $", resident)
+    assert paragraph_with(filled, "Số người ở") == "Số người ở : 3"
+
+
+def test_dots_mode_skips_spaces_before_the_dots() -> None:
+    filled = _fill(FieldFill(anchor="4.2. Tiền đặt cọc:", values=("3.000.000",)))
+    assert "4.2. Tiền đặt cọc:  3.000.000  VNĐ" in paragraph_with(filled, "4.2. Tiền đặt cọc:")
+
+
+def test_escapes_xml() -> None:
+    filled = _fill(FieldFill(anchor="Họ và tên:", values=("A & B <x>",)))
+    root = ElementTree.fromstring(document_xml(filled))
+    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    texts = "".join(node.text or "" for node in root.iter(f"{namespace}t"))
+    assert "Họ và tên: A & B <x>" in texts
+
+
+def test_output_is_valid_docx() -> None:
+    filled = _fill(FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",)))
+    with zipfile.ZipFile(io.BytesIO(filled)) as archive:
+        assert archive.testzip() is None
+        ElementTree.fromstring(archive.read(DOCUMENT_XML))
+
+
+def test_template_has_new_address() -> None:
+    text = full_text(template_bytes())
+    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Phòng Thuê” là căn phòng")
+    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Hôm nay, ngày")
+    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Địa điểm:")
+    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Sử dụng thống nhất")
+    assert OLD_ADDRESS not in text
+    # "số Số nhà" would read as a typo on the printed page.
+    assert "số Số nhà" not in text and "số nhà Số nhà" not in text
+
+
+def test_template_only_text_changed_vs_original() -> None:
+    original_path = os.environ.get(ORIGINAL_ENV)
+    if not original_path or not Path(original_path).is_file():
+        pytest.skip(f"set {ORIGINAL_ENV} to the owner's original template to run this")
+    original = Path(original_path).read_bytes()
+    current = template_bytes()
+
+    before, after = entries(original), entries(current)
+    assert list(before) == list(after)
+    for name, data in before.items():
+        if name != DOCUMENT_XML:
+            assert after[name] == data, name
+    assert structure_only(document_xml(current)) == structure_only(document_xml(original))
