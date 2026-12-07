@@ -137,6 +137,7 @@ export interface Contract {
   payment_cycle: string
   occupants: number
   electric_vehicles: number
+  uses_laundry: boolean
   note: string | null
   status: string
   email_verified: boolean
@@ -160,7 +161,17 @@ export interface ContractInput {
   payment_cycle: string
   occupants: number
   electric_vehicles: number
+  uses_laundry?: boolean
   note?: string | null
+}
+
+/** One line of the price list that applies to the tenant's own contract. */
+export interface TenantService {
+  code: string
+  name: string
+  unit_price: number
+  unit: string
+  category: string
 }
 
 export interface Resident {

@@ -59,6 +59,7 @@ const contract: Contract = {
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
   electric_vehicles: 0,
+  uses_laundry: false,
   note: null,
   status: CONTRACT_STATUS.active,
   email_verified: true,

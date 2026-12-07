@@ -10,13 +10,14 @@ import {
   STRINGS,
 } from '../../constants'
 import { renderWithStore } from '../../test/utils'
-import type { Contract, Room, TenantBalance } from '../../types/models'
+import type { Contract, Room, TenantBalance, TenantService } from '../../types/models'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   contractStatusLabel,
   paymentCycleLabel,
   roomStatusLabel,
   roomTypeLabel,
+  serviceUnitLabel,
 } from '../../utils/labels'
 import { TenantProfile } from './TenantProfile'
 
@@ -59,6 +60,7 @@ const contract: Contract = {
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
   electric_vehicles: 0,
+  uses_laundry: false,
   note: null,
   status: CONTRACT_STATUS.active,
   email_verified: true,
@@ -78,11 +80,21 @@ const balance: TenantBalance = {
   unpaid_count: 0,
 }
 
-function stubTenantApi(activeContract: Contract) {
+const SERVICES: TenantService[] = [
+  { code: 'ELEC', name: 'Điện', unit_price: 3_500, unit: 'kwh', category: 'utility' },
+  { code: 'LAUNDRY', name: 'Máy giặt chung', unit_price: 20_000, unit: 'per_person', category: 'fixed' },
+]
+
+function stubTenantApi(activeContract: Contract, services: TenantService[] = SERVICES) {
   const fetchMock = vi.fn((input: string) => {
     if (input.endsWith(API_ROUTES.tenantMe)) {
       return Promise.resolve(
         Response.json({ data: { contract: activeContract, room, balance } }),
+      )
+    }
+    if (input.endsWith(API_ROUTES.tenantServices)) {
+      return Promise.resolve(
+        Response.json({ data: services, meta: { page: 1, size: services.length, total: services.length } }),
       )
     }
     if (input.endsWith(API_ROUTES.tenantMoveOut)) {
@@ -94,8 +106,11 @@ function stubTenantApi(activeContract: Contract) {
   return fetchMock
 }
 
-async function renderProfile(activeContract: Contract = contract) {
-  const fetchMock = stubTenantApi(activeContract)
+async function renderProfile(
+  activeContract: Contract = contract,
+  services: TenantService[] = SERVICES,
+) {
+  const fetchMock = stubTenantApi(activeContract, services)
   renderWithStore(<TenantProfile />)
   await screen.findByText(STRINGS.tenant.profileHeading)
   return fetchMock
@@ -180,5 +195,36 @@ describe('TenantProfile', () => {
 
     expect(contract.note).toBeNull()
     expect(personal().queryByText(STRINGS.tenant.profileNote, { exact: false })).toBeNull()
+  })
+
+  it('lists the services that apply, with price and unit', async () => {
+    await renderProfile()
+
+    const section = contractCard()
+    await section.findByText(STRINGS.tenant.servicesHeading)
+    for (const service of SERVICES) {
+      const cell = await section.findByText(service.name)
+      const row = within(cell.closest('tr') as HTMLElement)
+      expect(row.getByText(money(service.unit_price))).toBeInTheDocument()
+      expect(row.getByText(serviceUnitLabel(service.unit))).toBeInTheDocument()
+    }
+  })
+
+  it('shows the empty message when no service applies', async () => {
+    await renderProfile(contract, [])
+
+    expect(await contractCard().findByText(STRINGS.tenant.servicesEmpty)).toBeInTheDocument()
+    expect(contractCard().queryByRole('table')).toBeNull()
+  })
+
+  it('labels every cell of the price table like its column header', async () => {
+    await renderProfile()
+    const table = await contractCard().findByRole('table')
+
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent)
+    const labels = Array.from(table.querySelectorAll('tbody tr:first-child td')).map((td) =>
+      td.getAttribute('data-label'),
+    )
+    expect(labels).toEqual(headers)
   })
 })
