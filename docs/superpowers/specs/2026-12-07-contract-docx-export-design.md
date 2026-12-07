@@ -1,6 +1,6 @@
 # In hợp đồng cho thuê ra file Word — thiết kế
 
-Trạng thái: **chờ người dùng duyệt**. Các điểm đánh dấu *(quyết định của builder)* là lựa chọn của mình, cần người dùng xem lại.
+Trạng thái: **đã duyệt** (người dùng "duyệt, lên plan đi", 2026-12-07). Các điểm đánh dấu *(quyết định của builder)* là lựa chọn của mình, cần người dùng xem lại.
 
 ## Mục đích
 Chủ trọ có sẵn file mẫu `HỢP ĐỒNG CHO THUÊ PHÒNG TRỌ.docx` (hợp đồng 17 điều + 3 phụ lục, đã dùng thật). Ở CMS, từ một hợp đồng đã ký, bấm một nút để tải về file Word đã điền sẵn thông tin hệ thống đang có, rồi in và ký.
@@ -13,7 +13,8 @@ Chủ trọ có sẵn file mẫu `HỢP ĐỒNG CHO THUÊ PHÒNG TRỌ.docx` (h�
 
 ## Quyết định (người dùng đã nói)
 - **Chỗ nào hệ thống không có dữ liệu thì để nguyên chỗ chấm để viết tay**, chỉ điền phần có dữ liệu.
-- **Địa chỉ đổi thành "Số nhà 1 ngách 75/8 Phú Đô, Từ Liêm, Hà Nội"**, thay chữ cứng "9 ngách 8/11/36/89 (Phú Đô)" của mẫu. Áp dụng cho mọi chỗ mẫu nêu địa chỉ nhà trọ: Điều 1, dòng "tại số …" ở đầu hợp đồng, "Địa điểm" của Phụ lục 01, dòng giới thiệu Phụ lục 02. Địa chỉ này là hằng, không lấy từ tòa nhà *(người dùng nói "đổi phần địa chỉ", mình hiểu là đúng các chỗ ấy; hai tòa dùng chung địa chỉ này)*.
+- **Địa chỉ đổi thành "Số nhà 1 ngách 75/8 Phú Đô, Từ Liêm, Hà Nội"**, thay chữ cứng "9 ngách 8/11/36/89 (Phú Đô)" của mẫu ở mọi chỗ mẫu nêu địa chỉ nhà trọ: Điều 1, dòng "tại số …" đầu hợp đồng, "Địa điểm" của Phụ lục 01, dòng giới thiệu Phụ lục 02. **Đây là sửa chữ một lần trực tiếp trong file mẫu (chỉ thay chữ, không đụng định dạng), không phải hằng trong code**, để sau này đổi địa chỉ chỉ cần thay file mẫu.
+- **Cập nhật mẫu về sau = thay file `.docx`, không sửa code** (người dùng đang xóa tạm phần Bên A và sẽ sửa mẫu). Ô cần điền được tìm theo chữ nhãn; không tìm thấy nhãn thì bỏ qua ô đó, việc in không hỏng; test trên file mẫu đi kèm repo báo đỏ nếu mất ô nào.
 
 ## Điền gì, từ đâu
 | Ô trong mẫu | Nguồn |
@@ -38,7 +39,7 @@ Chủ trọ có sẵn file mẫu `HỢP ĐỒNG CHO THUÊ PHÒNG TRỌ.docx` (h�
 3. Dựng lại hợp đồng bằng python-docx/PDF: không giữ được định dạng của mẫu.
 
 ## Thiết kế
-- File mẫu để nguyên trong repo (`backend/app/templates/`), không bị sửa.
+- File mẫu nằm trong repo (`backend/app/templates/`), không bị sửa.
 - Mẫu tách chữ thành nhiều đoạn nhỏ (ví dụ `…` nằm riêng một đoạn), nên mỗi ô điền được khai báo là *nhãn + vị trí chỗ chấm*, thay đoạn chấm bằng giá trị và giữ nguyên định dạng của đoạn đó. Chỗ chấm thừa kề bên (nếu có) được xóa để dòng không bị lặp chấm.
 - Backend: `GET /contracts/{id}/document` (nhân viên mới gọi được, theo `auth-and-roles`), trả bytes `.docx` — ngoại lệ không phải envelope JSON, như PDF hóa đơn; ghi vào rule `api-contract`. Dịch vụ dựng file nằm ở tầng `services/`, route mỏng. Tên file tải về theo số phòng và tên khách.
 - Tiền bằng chữ: viết một helper đọc số tiếng Việt trong `common/` (chưa có).
