@@ -1,0 +1,315 @@
+"""GET /contracts/{id}/document: the owner's Word template, blanks filled from the contract."""
+
+import io
+import re
+import zipfile
+from datetime import date
+from typing import Any
+from xml.etree import ElementTree
+
+import pytest
+from bson import ObjectId
+from fastapi import status
+from fastapi.testclient import TestClient
+
+from app.common.money import group_thousands, to_words_vi
+from app.core.constants import (
+    AuthScheme,
+    Collection,
+    DocxField,
+    Field,
+    Header,
+    MediaType,
+    Route,
+    ServiceCode,
+    ServiceUnit,
+)
+from app.core.messages import ContractDocText, ErrorCode, ErrorMessage
+from app.services.contract_document import contract_document_service
+from tests.conftest import API
+from tests.docx_helpers import (
+    DOCUMENT_XML,
+    document_xml,
+    entries,
+    full_text,
+    paragraph_texts,
+    paragraph_with,
+    structure_only,
+    template_bytes,
+)
+from tests.factories import building_services, create_contract, create_room
+
+START = "2026-01-01T00:00:00Z"
+END = "2026-06-30T00:00:00Z"
+# The template's own "Họ tên" lines, before anything is filled in.
+TEMPLATE_RESIDENT_LINES = [t for t in paragraph_texts(template_bytes()) if t.startswith("Họ tên")]
+
+
+def _url(contract_id: str) -> str:
+    return f"{API}{Route.CONTRACT_DOCUMENT.format(contract_id=contract_id)}"
+
+
+def _download(client: TestClient, auth: dict[str, str], contract_id: str) -> bytes:
+    response = client.get(_url(contract_id), headers=auth)
+    assert response.status_code == status.HTTP_200_OK, response.text
+    return response.content
+
+
+def _contract(
+    client: TestClient, auth: dict[str, str], room: dict[str, Any] | None = None, **overrides: Any
+) -> dict[str, Any]:
+    room = room or create_room(client, auth)
+    payload: dict[str, Any] = {"start_date": START, "end_date": END, **overrides}
+    return create_contract(client, auth, room["id"], **payload)
+
+
+def _add_resident(client: TestClient, auth: dict[str, str], contract_id: str, name: str) -> None:
+    response = client.post(
+        f"{API}{Route.CONTRACT_RESIDENTS.format(contract_id=contract_id)}",
+        json={"full_name": name, "id_card": f"0{abs(hash(name)) % 10**9:09d}"},
+        headers=auth,
+    )
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+
+
+def _add_vehicle(client: TestClient, auth: dict[str, str], contract_id: str, plate: str) -> None:
+    response = client.post(
+        f"{API}{Route.CONTRACT_VEHICLES.format(contract_id=contract_id)}",
+        json={"plate": plate},
+        headers=auth,
+    )
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+
+
+def _set_service(
+    client: TestClient, auth: dict[str, str], building_id: str, code: str, **changes: Any
+) -> None:
+    service = next(s for s in building_services(client, auth, building_id) if s["code"] == code)
+    response = client.patch(
+        f"{API}{Route.SERVICE_DETAIL.format(service_id=service['id'])}", json=changes, headers=auth
+    )
+    assert response.status_code == status.HTTP_200_OK, response.text
+
+
+def _residents(data: bytes) -> list[str]:
+    return [t for t in paragraph_texts(data) if t.startswith("Họ tên")]
+
+
+def test_fills_known_fields(client: TestClient, auth: dict[str, str]) -> None:
+    room = create_room(client, auth, room_number="203", floor=2, area=25.5, base_price=3_500_000)
+    contract = _contract(client, auth, room, occupants=3)
+    _add_resident(client, auth, contract["id"], "Trần Thị B")
+    _add_resident(client, auth, contract["id"], "Lê Văn C")
+    _add_vehicle(client, auth, contract["id"], "29A1-123.45")
+
+    data = _download(client, auth, contract["id"])
+    today = date.today()
+
+    assert paragraph_with(data, DocxField.SIGNED_ON).startswith(
+        f"Hôm nay, ngày {today.day:02d} tháng {today.month:02d} năm"
+    )
+    assert f"{DocxField.TENANT_NAME} {contract['tenant_name']}" in full_text(data)
+    assert paragraph_with(data, DocxField.TENANT_ID_CARD).startswith(
+        f"{DocxField.TENANT_ID_CARD} {contract['tenant_id_card']} Cấp"
+    )
+    assert f"{DocxField.TENANT_PHONE} {contract['tenant_phone']}" in full_text(data)
+    # The template spaces these labels "Số xe máy :", unlike the constants.
+    assert paragraph_with(data, "Số xe máy") == "Số xe máy : 1"
+    assert paragraph_with(data, "Biển số xe") == "Biển số xe : 29A112345"
+    assert paragraph_with(data, "Số người ở") == "Số người ở : 3"
+    residents = _residents(data)
+    assert "Trần Thị B" in residents[0] and "Lê Văn C" in residents[1]
+    assert residents[2:] == TEMPLATE_RESIDENT_LINES[2:]
+    assert "số phòng 203, tầng 2, " in full_text(data)
+    assert "diện tích sử dụng 25,5 m²" in full_text(data)
+    assert paragraph_with(data, DocxField.TERM).startswith(
+        f"{DocxField.TERM} 6 tháng, từ 01/01/2026 đến hết 30/06/2026 (“Thời Hạn Thuê”)."
+    )
+    assert paragraph_with(data, DocxField.RENT).startswith(
+        f"{DocxField.RENT} {group_thousands(3_500_000)} VNĐ/tháng"
+    )
+    words = ContractDocText.AMOUNT_IN_WORDS.format(words=to_words_vi(3_500_000))
+    assert f"{DocxField.RENT_IN_WORDS} {words})." in full_text(data)
+    assert f"{DocxField.DEPOSIT}  {group_thousands(3_000_000)}  VNĐ" in full_text(data)
+    # Default price list of the building the room is in; units are template text.
+    assert f"{DocxField.ELECTRICITY} {group_thousands(3_500)} VNĐ/kWh;" in full_text(data)
+    assert f"{DocxField.WATER} {group_thousands(25_000)} VNĐ/m³;" in full_text(data)
+
+
+def test_unknown_fields_left_blank(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth)
+    data = _download(client, auth, contract["id"])
+    original = paragraph_texts(template_bytes())
+
+    for label in ("(Số: ", "Ngày sinh:", "Nghề nghiệp:", "Địa chỉ thường trú:", "Phí gửi xe:"):
+        assert paragraph_with(data, label) == next(t for t in original if label in t)
+    assert "Cấp ngày: ………………...  Nơi cấp: ……" in full_text(data)
+    assert "Sinh năm : " in full_text(data)
+
+
+def test_internet_and_common_fee_left_blank_when_unit_differs(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    """The template prices wifi per person; the default list prices it per room."""
+    contract = _contract(client, auth)
+    data = _download(client, auth, contract["id"])
+    original = paragraph_texts(template_bytes())
+    for label in (DocxField.INTERNET, "● Phí dịch vụ chung:"):
+        assert paragraph_with(data, label) == next(t for t in original if label in t)
+
+
+def test_internet_filled_when_priced_per_person(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    _set_service(
+        client, auth, room["building_id"], ServiceCode.INTERNET,
+        unit=ServiceUnit.PER_PERSON, unit_price=50_000,
+    )
+    contract = _contract(client, auth, room)
+    data = _download(client, auth, contract["id"])
+    assert f"{DocxField.INTERNET} {group_thousands(50_000)} VNĐ/Người/tháng;" in full_text(data)
+
+
+def test_no_vehicles_no_residents_keep_dots(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth, deposit=0)
+    data = _download(client, auth, contract["id"])
+    original = paragraph_texts(template_bytes())
+
+    for label in ("Số xe máy", "Biển số xe", DocxField.DEPOSIT):
+        assert paragraph_with(data, label) == next(t for t in original if label in t)
+    assert _residents(data) == TEMPLATE_RESIDENT_LINES
+    assert "None" not in full_text(data)
+
+
+def test_more_than_four_residents(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth, occupants=6)
+    names = ["Người Một", "Người Hai", "Người Ba", "Người Bốn", "Người Năm"]
+    for name in names:
+        _add_resident(client, auth, contract["id"], name)
+
+    data = _download(client, auth, contract["id"])
+    residents = _residents(data)
+    assert len(residents) == len(TEMPLATE_RESIDENT_LINES)
+    for line, name in zip(residents, names[:4], strict=True):
+        assert name in line
+    assert names[4] not in full_text(data)
+    assert len(paragraph_texts(data)) == len(paragraph_texts(template_bytes()))
+
+
+def test_ev_fee_only_when_positive(client: TestClient, auth: dict[str, str]) -> None:
+    with_ev = _contract(client, auth, electric_vehicles=2)
+    room = create_room(client, auth, room_number="102")
+    without_ev = _contract(client, auth, room, tenant_email="b@example.com")
+
+    assert (
+        paragraph_with(_download(client, auth, with_ev["id"]), DocxField.EV_FEE)
+        == f"{DocxField.EV_FEE} "
+        + ContractDocText.EV_FEE.format(price=group_thousands(100_000), count=2)
+    )
+    original = next(t for t in paragraph_texts(template_bytes()) if "Phí xe điện" in t)
+    assert paragraph_with(_download(client, auth, without_ev["id"]), "Phí xe điện") == original
+
+
+def test_special_characters_in_name(client: TestClient, auth: dict[str, str]) -> None:
+    # "ễ" as base letter plus combining marks, the way some keyboards send it.
+    name = "Nguŷ̃n & <Ánh> \"B\""
+    contract = _contract(client, auth, tenant_name=name)
+    data = _download(client, auth, contract["id"])
+
+    ElementTree.fromstring(document_xml(data))
+    assert f"Họ và tên: {name}" in full_text(data)
+
+
+def test_short_contract_months_at_least_one(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth, start_date=START, end_date="2026-01-10T00:00:00Z")
+    data = _download(client, auth, contract["id"])
+    assert paragraph_with(data, DocxField.TERM).startswith(
+        "3.1. Thời hạn thuê: 1 tháng, từ 01/01/2026 đến hết 10/01/2026"
+    )
+
+
+def test_untouched_formatting_end_to_end(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth, electric_vehicles=1, occupants=3)
+    _add_resident(client, auth, contract["id"], "Trần Thị B")
+    _add_vehicle(client, auth, contract["id"], "29A1-123.45")
+    data = _download(client, auth, contract["id"])
+    original = template_bytes()
+
+    before, after = entries(original), entries(data)
+    assert list(before) == list(after)
+    for name, content in before.items():
+        if name != DOCUMENT_XML:
+            assert after[name] == content, name
+    assert structure_only(document_xml(data)) == structure_only(document_xml(original))
+
+
+def test_requires_staff(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    contract = _contract(client, auth)
+    assert client.get(_url(contract["id"])).status_code == status.HTTP_401_UNAUTHORIZED
+
+    mongo_database[Collection.USERS].update_one(
+        {Field.EMAIL: contract["tenant_email"]}, {"$set": {"email_verified": True}}
+    )
+    login = client.post(
+        f"{API}{Route.AUTH_LOGIN}",
+        json={"email": contract["tenant_email"], "password": contract["tenant_phone"]},
+    )
+    tenant = {
+        Header.AUTHORIZATION: f"{AuthScheme.BEARER} {login.json()['data']['access_token']}"
+    }
+    assert client.get(_url(contract["id"]), headers=tenant).status_code == (
+        status.HTTP_403_FORBIDDEN
+    )
+
+
+@pytest.mark.parametrize("contract_id", [str(ObjectId()), "not-an-id"])
+def test_unknown_contract_404(client: TestClient, auth: dict[str, str], contract_id: str) -> None:
+    response = client.get(_url(contract_id), headers=auth)
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.json()["error"] == {
+        "code": ErrorCode.NOT_FOUND,
+        "message": ErrorMessage.CONTRACT_NOT_FOUND,
+    }
+
+
+def test_response_headers(client: TestClient, auth: dict[str, str]) -> None:
+    room = create_room(client, auth, room_number="P.301")
+    contract = _contract(client, auth, room, tenant_name="Nguyễn Văn Đức")
+    response = client.get(_url(contract["id"]), headers=auth)
+
+    assert response.headers["content-type"] == MediaType.DOCX
+    disposition = response.headers[Header.CONTENT_DISPOSITION]
+    disposition.encode("ascii")
+    match = re.fullmatch(r'attachment; filename="([^"]+)"', disposition)
+    assert match is not None
+    assert match.group(1) == ContractDocText.FILENAME.format(
+        room_number="P.301", tenant="Nguyen-Van-Duc"
+    )
+
+
+def test_missing_label_in_template_is_skipped(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner replaces the template; a label that is gone is skipped, the rest fill."""
+    original = template_bytes()
+    xml = document_xml(original).replace("Họ và tên:", "Tên khách:")
+    altered = _rezip(original, xml)
+    monkeypatch.setattr(contract_document_service, "template", lambda: altered)
+
+    contract = _contract(client, auth)
+    data = _download(client, auth, contract["id"])
+    assert paragraph_with(data, "Tên khách:").startswith("Tên khách: ………")
+    assert "Nguyen Van A" not in paragraph_with(data, "Tên khách:")
+    assert "CMND/CCCD số: 001234567" in full_text(data)
+
+
+def _rezip(source: bytes, xml: str) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(source)) as archive, zipfile.ZipFile(buffer, "w") as out:
+        for info in archive.infolist():
+            content = xml.encode() if info.filename == DOCUMENT_XML else archive.read(info)
+            out.writestr(info, content)
+    return buffer.getvalue()
