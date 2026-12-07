@@ -257,6 +257,8 @@ class ServiceCode:
     EV_CHARGING: Final = "ev_charging"
     # Read by the printed contract's "Wifi/Internet" line.
     INTERNET: Final = "internet"
+    # Read by the printed contract's "Phí dịch vụ chung" line (cleaning, rubbish).
+    SANITATION: Final = "sanitation"
 
 
 class ServiceUnit:
@@ -413,7 +415,11 @@ class DocxField:
     TENANT_SECTION_START: Final = "2. BÊN THUÊ (BÊN B)"
     TENANT_SECTION_END: Final = "Hai Bên thống nhất giao kết"
     TENANT_NAME: Final = "Họ và tên:"
+    # One line holds three blanks: number, issue date, issue place.
     TENANT_ID_CARD: Final = "CMND/CCCD số:"
+    TENANT_BIRTH_DATE: Final = "Ngày sinh:"
+    TENANT_OCCUPATION: Final = "Nghề nghiệp:"
+    TENANT_ADDRESS: Final = "Địa chỉ thường trú:"
     # Bên B's line; Bên A's is "Số điện thoại/Zalo:", and matching is case-sensitive.
     TENANT_PHONE: Final = "Điện thoại/Zalo:"
     MOTORBIKES: Final = "Số xe máy:"
@@ -430,7 +436,12 @@ class DocxField:
     ELECTRICITY: Final = "● Điện:"
     WATER: Final = "● Nước:"
     INTERNET: Final = "● Wifi/Internet:"
+    # The unit the template prints after the wifi price; reworded for a per-room price.
+    INTERNET_PERSON_UNIT: Final = "Người"
     EV_FEE: Final = "● Phí xe điện:"
+    COMMON_FEE: Final = "● Phí dịch vụ chung:"
+    # The unit the template prints after the common fee; reworded for a per-room price.
+    COMMON_FEE_PERSON_UNIT: Final = "người"
 
 
 class FillMode:

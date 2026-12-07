@@ -219,6 +219,18 @@ class ContractDocText:
 
     AMOUNT_IN_WORDS: Final = "{words} đồng"
     EV_FEE: Final = "{price} VNĐ/xe/tháng × {count} xe"
+    # No electric vehicle on the contract: the price list's rate alone.
+    EV_RATE: Final = "{price} VNĐ/xe/tháng"
+    ROOM_UNIT_LOWER: Final = "phòng"
+    # A fixed service the template has no line for gets its own line in 5.1.
+    EXTRA_LABEL: Final = "● {name}: "
+    EXTRA_SUFFIX: Final = " {rate};"
+    RATE_PER_MONTH: Final = "VNĐ/tháng"
+    RATE_PER_ROOM: Final = "VNĐ/phòng/tháng"
+    RATE_PER_PERSON: Final = "VNĐ/người/tháng"
+    RATE_PER_EV: Final = "VNĐ/xe/tháng"
+    ROOM_UNIT: Final = "Phòng"
+    DATE: Final = "{}/{}/{}"
     LIST_SEPARATOR: Final = ", "
     DECIMAL_SEPARATOR: Final = ","
     FILENAME: Final = "hop-dong-{room_number}-{tenant}.docx"

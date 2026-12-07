@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { INVOICE_STATUS, STRINGS } from '../../constants'
+import { API_ROUTES, INVOICE_STATUS, STRINGS } from '../../constants'
 import { renderWithStore } from '../../test/utils'
 import type { Invoice } from '../../types/models'
 import { InvoiceManager } from './InvoiceManager'
@@ -52,5 +53,77 @@ describe('InvoiceManager prorated invoices', () => {
 
     expect(await screen.findByText(STRINGS.invoice.daysStayedOf(15, 30))).toBeInTheDocument()
     expect(screen.getAllByText(/\d+\/\d+ /)).toHaveLength(1)
+  })
+})
+
+/** The list answers at once; the PDF answers when `release` is called, or fails. */
+function stubPdfApi(options: { fail?: boolean } = {}) {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pdfCalls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string) => {
+      if (input.includes(API_ROUTES.invoicePdf(regular.id))) {
+        pdfCalls.push(input)
+        return held.then(() =>
+          options.fail
+            ? Response.json(
+                { error: { code: 'internal_error', message: STRINGS.errors.generic } },
+                { status: 500 },
+              )
+            : new Response(new Blob(['pdf'])),
+        )
+      }
+      return Promise.resolve(
+        Response.json({ data: [regular], meta: { page: 1, size: 1, total: 1 } }),
+      )
+    }),
+  )
+  return { pdfCalls, release: () => release() }
+}
+
+async function openPdfModal() {
+  renderWithStore(<InvoiceManager />)
+  await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
+  return screen.getByRole('button', { name: STRINGS.invoice.pdfAction })
+}
+
+describe('InvoiceManager PDF download', () => {
+  it('locks the button while the file is coming, so a second click starts nothing', async () => {
+    URL.createObjectURL = () => 'blob:invoice'
+    URL.revokeObjectURL = () => {}
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const api = stubPdfApi()
+    const button = await openPdfModal()
+
+    await userEvent.click(button)
+    const busy = await screen.findByRole('button', { name: STRINGS.invoice.pdfLoading })
+    expect(busy).toBeDisabled()
+    await userEvent.click(busy)
+
+    api.release()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: STRINGS.invoice.pdfAction })).toBeEnabled(),
+    )
+    expect(api.pdfCalls).toHaveLength(1)
+    expect(click).toHaveBeenCalledTimes(1)
+    click.mockRestore()
+  })
+
+  it('shows the error when the PDF cannot be built and lets the user try again', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const api = stubPdfApi({ fail: true })
+    const button = await openPdfModal()
+
+    await userEvent.click(button)
+    api.release()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(STRINGS.errors.generic)
+    expect(click).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: STRINGS.invoice.pdfAction })).toBeEnabled()
+    click.mockRestore()
   })
 })

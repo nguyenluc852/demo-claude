@@ -6,11 +6,13 @@ dots so it can be written in by hand. What goes where is the table in
 rent line from (`invoice_service.upsert_for_period`) — a contract has no price
 of its own.
 
-A price-list line is filled only when its unit is the one the template prints
-next to it: the template prices wifi per person, and writing a per-room price
-there would state the wrong amount. There is no price-list code for the
-template's "Phí dịch vụ chung" (lift, cleaning, rubbish per person), so that
-line is never filled.
+Section 5.1 reads the building's price list. A line is filled only when its
+unit is one the template can state: electricity per kWh and water per m³. Wifi is
+printed per person; a per-room price (the default) is filled too, with "Người"
+reworded to "Phòng" so the line still states the right amount. "Phí dịch vụ
+chung" (lift, cleaning, rubbish) takes the sanitation fee, a per-room amount in
+the default list, so "người" becomes "phòng" there too. The EV line is the
+invoice formula: the rate per vehicle times the contract's count.
 """
 
 import re
@@ -19,7 +21,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from app.common.docx_fill import DocxTemplate, FieldFill
+from app.common.docx_fill import DocxTemplate, ExtraLine, ExtraLines, FieldFill
 from app.common.money import group_thousands, to_vnd, to_words_vi
 from app.core.constants import (
     ContractDocument,
@@ -27,6 +29,7 @@ from app.core.constants import (
     Field,
     FillMode,
     Pagination,
+    ServiceCategory,
     ServiceCode,
     ServiceUnit,
 )
@@ -42,12 +45,46 @@ _TEMPLATE_PATH = (
     / ContractDocument.TEMPLATE_FILE
 )
 
-# (label, price-list code, the unit the template prints after the blank)
-_PRICE_LINES: tuple[tuple[str, str, str], ...] = (
-    (DocxField.ELECTRICITY, ServiceCode.ELECTRICITY, ServiceUnit.PER_KWH),
-    (DocxField.WATER, ServiceCode.WATER, ServiceUnit.PER_CUBIC_METER),
-    (DocxField.INTERNET, ServiceCode.INTERNET, ServiceUnit.PER_PERSON),
+_NO_REWORD: tuple[tuple[str, str], ...] = ()
+# (label, price-list code, {unit it may be priced in: words to reword after the blank})
+_PRICE_LINES: tuple[tuple[str, str, dict[str, tuple[tuple[str, str], ...]]], ...] = (
+    (DocxField.ELECTRICITY, ServiceCode.ELECTRICITY, {ServiceUnit.PER_KWH: _NO_REWORD}),
+    (DocxField.WATER, ServiceCode.WATER, {ServiceUnit.PER_CUBIC_METER: _NO_REWORD}),
+    (
+        DocxField.INTERNET,
+        ServiceCode.INTERNET,
+        {
+            ServiceUnit.PER_PERSON: _NO_REWORD,
+            ServiceUnit.PER_ROOM: (
+                (DocxField.INTERNET_PERSON_UNIT, ContractDocText.ROOM_UNIT),
+            ),
+        },
+    ),
+    (
+        # The template names cleaning and rubbish; the price list's sanitation fee.
+        DocxField.COMMON_FEE,
+        ServiceCode.SANITATION,
+        {
+            ServiceUnit.PER_PERSON: _NO_REWORD,
+            ServiceUnit.PER_MONTH: (
+                (DocxField.COMMON_FEE_PERSON_UNIT, ContractDocText.ROOM_UNIT_LOWER),
+            ),
+            ServiceUnit.PER_ROOM: (
+                (DocxField.COMMON_FEE_PERSON_UNIT, ContractDocText.ROOM_UNIT_LOWER),
+            ),
+        },
+    ),
 )
+
+# Fixed services the template has its own line for; any other active fixed service
+# gets a line added to 5.1.
+_TEMPLATE_SERVICES = (ServiceCode.INTERNET, ServiceCode.SANITATION, ServiceCode.EV_CHARGING)
+_RATE_TEXT = {
+    ServiceUnit.PER_MONTH: ContractDocText.RATE_PER_MONTH,
+    ServiceUnit.PER_ROOM: ContractDocText.RATE_PER_ROOM,
+    ServiceUnit.PER_PERSON: ContractDocText.RATE_PER_PERSON,
+    ServiceUnit.PER_EV: ContractDocText.RATE_PER_EV,
+}
 
 _FILENAME_UNSAFE = re.compile(r"[^A-Za-z0-9.]+")
 # NFKD splits accents off every Vietnamese letter except đ, which is its own letter.
@@ -66,6 +103,10 @@ def _months(start: datetime, end: datetime) -> int:
 def _area(value: float) -> str:
     text = f"{value:.2f}".rstrip("0").rstrip(".")
     return text.replace(".", ContractDocText.DECIMAL_SEPARATOR)
+
+
+def _date_or_none(moment: datetime | None) -> str | None:
+    return ContractDocText.DATE.format(*_day_parts(moment)) if moment else None
 
 
 def _money_or_none(amount: float) -> str | None:
@@ -87,7 +128,8 @@ class ContractDocumentService:
         contract = await contract_service.get(contract_id)
         room = await room_service.get_document(contract.room_id)
         fields = await self._fields(contract, room)
-        return contract, DocxTemplate(self.template()).fill(fields)
+        extras = await self._extra_services(room)
+        return contract, DocxTemplate(self.template()).fill(fields, extras)
 
     def filename(self, contract: ContractSchema) -> str:
         return ContractDocText.FILENAME.format(
@@ -110,7 +152,24 @@ class ContractDocumentService:
         fields = [
             FieldFill(DocxField.SIGNED_ON, today[:2]),
             FieldFill(DocxField.TENANT_NAME, (contract.tenant_name,), region=party_b),
-            FieldFill(DocxField.TENANT_ID_CARD, (contract.tenant_id_card,), region=party_b),
+            FieldFill(
+                DocxField.TENANT_ID_CARD,
+                (
+                    contract.tenant_id_card,
+                    _date_or_none(contract.tenant_id_card_date),
+                    contract.tenant_id_card_place,
+                ),
+                region=party_b,
+            ),
+            FieldFill(
+                DocxField.TENANT_BIRTH_DATE,
+                (_date_or_none(contract.tenant_birth_date),),
+                region=party_b,
+            ),
+            FieldFill(
+                DocxField.TENANT_OCCUPATION, (contract.tenant_occupation,), region=party_b
+            ),
+            FieldFill(DocxField.TENANT_ADDRESS, (contract.tenant_address,), region=party_b),
             FieldFill(DocxField.TENANT_PHONE, (contract.tenant_phone,), region=party_b),
             FieldFill(
                 DocxField.MOTORBIKES,
@@ -168,6 +227,34 @@ class ContractDocumentService:
         fields += await self._price_fields(contract, room)
         return fields
 
+    async def _extra_services(self, room: dict[str, Any]) -> list[ExtraLines]:
+        """Active fixed services the template has no line for, one line each,
+        placed after the electric-vehicle line that ends the template's list."""
+        building_id = room.get(Field.BUILDING_ID)
+        if building_id is None:
+            return []
+        prices = await service_setting_service.active_map(str(building_id))
+        rows = sorted(
+            (
+                row
+                for code, row in prices.items()
+                if code not in _TEMPLATE_SERVICES
+                and row.get(Field.CATEGORY) == ServiceCategory.FIXED
+                and row.get(Field.UNIT) in _RATE_TEXT
+            ),
+            key=lambda row: str(row.get(Field.NAME, "")),
+        )
+        lines = tuple(
+            ExtraLine(
+                ContractDocText.EXTRA_LABEL.format(name=row[Field.NAME]),
+                group_thousands(float(row.get(Field.UNIT_PRICE, 0))),
+                ContractDocText.EXTRA_SUFFIX.format(rate=_RATE_TEXT[str(row[Field.UNIT])]),
+            )
+            for row in rows
+            if row.get(Field.NAME)
+        )
+        return [ExtraLines(DocxField.EV_FEE, lines)]
+
     async def _price_fields(
         self, contract: ContractSchema, room: dict[str, Any]
     ) -> list[FieldFill]:
@@ -183,22 +270,23 @@ class ContractDocumentService:
             return float(row.get(Field.UNIT_PRICE, 0))
 
         fields = [
-            FieldFill(label, (group_thousands(price),))
-            for label, code, unit in _PRICE_LINES
+            FieldFill(label, (group_thousands(price),), reword=reword)
+            for label, code, units in _PRICE_LINES
+            for unit, reword in units.items()
             if (price := price_of(code, unit)) is not None
         ]
         ev_price = price_of(ServiceCode.EV_CHARGING, ServiceUnit.PER_EV)
-        if contract.electric_vehicles > 0 and ev_price is not None:
-            fields.append(
-                FieldFill(
-                    DocxField.EV_FEE,
-                    (
-                        ContractDocText.EV_FEE.format(
-                            price=group_thousands(ev_price), count=contract.electric_vehicles
-                        ),
-                    ),
+        if ev_price is not None:
+            # The invoice formula: the rate per vehicle times the contract's count.
+            # With no vehicle yet the rate alone is printed, as the price list has it.
+            text = (
+                ContractDocText.EV_FEE.format(
+                    price=group_thousands(ev_price), count=contract.electric_vehicles
                 )
+                if contract.electric_vehicles > 0
+                else ContractDocText.EV_RATE.format(price=group_thousands(ev_price))
             )
+            fields.append(FieldFill(DocxField.EV_FEE, (text,)))
         return fields
 
 

@@ -10,13 +10,15 @@ from xml.etree import ElementTree
 
 import pytest
 
-from app.common.docx_fill import DocxTemplate, FieldFill
+from app.common.docx_fill import DocxTemplate, ExtraLine, ExtraLines, FieldFill
 from app.core.constants import FillMode
 from tests.docx_helpers import (
     DOCUMENT_XML,
+    bold_texts,
     document_xml,
     entries,
     full_text,
+    paragraph_texts,
     paragraph_with,
     structure_only,
     template_bytes,
@@ -230,3 +232,24 @@ def test_template_only_text_changed_vs_original() -> None:
         if name != DOCUMENT_XML:
             assert after[name] == data, name
     assert structure_only(document_xml(current)) == structure_only(document_xml(original))
+
+
+def test_extra_lines_inserted_after_anchor_without_touching_the_rest() -> None:
+    original = template_bytes()
+    filled = DocxTemplate(original).fill(
+        [], [ExtraLines("● Phí xe điện:", (ExtraLine("● Phí giặt: ", "40.000", " VNĐ/tháng;"),))]
+    )
+    texts = paragraph_texts(filled)
+    at = next(i for i, t in enumerate(texts) if t.startswith("● Phí xe điện:"))
+    assert texts[at + 1] == "● Phí giặt: 40.000 VNĐ/tháng;"
+    assert len(texts) == len(paragraph_texts(original)) + 1
+    assert structure_only(document_xml(filled)) == structure_only(document_xml(original))
+    assert "40.000" in bold_texts(filled)
+
+
+def test_extra_lines_skipped_when_anchor_is_missing() -> None:
+    original = template_bytes()
+    filled = DocxTemplate(original).fill(
+        [], [ExtraLines("không có nhãn này", (ExtraLine("a", "b", "c"),))]
+    )
+    assert filled == original

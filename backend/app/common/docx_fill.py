@@ -37,6 +37,12 @@ _PARAGRAPH = re.compile(r"<w:p[ >].*?</w:p>", re.S)
 _TEXT = re.compile(r"(<w:t(?:\s[^>]*)?>)([^<]*)(</w:t>)")
 _PRESERVE_OPEN = '<w:t xml:space="preserve">'
 _PRESERVE_ATTR = "xml:space"
+_RUN = re.compile(r"<w:r[ >].*?</w:r>", re.S)
+_RUN_CLOSE = "</w:r>"
+_RPR = re.compile(r"<w:rPr>.*?</w:rPr>|<w:rPr/>", re.S)
+_EMPTY_RPR = "<w:rPr/>"
+_RPR_LEAD = re.compile(r"(?:<w:rStyle\b[^>]*/>)?(?:<w:rFonts\b[^>]*/>)?")
+_BOLD = re.compile(r"<w:b(?:\s[^>]*)?/>")
 _DOT_RUN = re.compile(r"[.…]+")
 _ELLIPSIS = "…"
 _SPACES = re.compile(r"\s*")
@@ -66,14 +72,51 @@ class FieldFill:
     occurrence: int = 0
     mode: str = FillMode.DOTS
     region: tuple[str, str] | None = None
+    # (old, new) pairs: fixed words after the blank, reworded once it is filled.
+    reword: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class ExtraLine:
+    """One line to add: `label` and `suffix` as the template writes them, with
+    `value` between them in bold."""
+
+    label: str
+    value: str
+    suffix: str
+
+
+@dataclass(frozen=True)
+class ExtraLines:
+    """New paragraphs inserted right after the paragraph holding `anchor`, each a
+    copy of that paragraph's own formatting (its paragraph properties and its
+    first run's font), so an added line looks like the lines around it. Nothing
+    is inserted when the anchor is not in the template."""
+
+    anchor: str
+    lines: tuple[ExtraLine, ...]
 
 
 @dataclass(frozen=True)
 class _Span:
+    """Text replacing `[start, end)`: `value` is what the system filled in (set
+    in bold), `lead` and `trail` are the spacing around it."""
+
     start: int
     end: int
-    text: str
+    value: str
+    lead: str = ""
+    trail: str = ""
+    # Reworded template text rather than a filled value (a unit label), so plain.
+    plain: bool = False
 
+    @property
+    def text(self) -> str:
+        return f"{self.lead}{self.value}{self.trail}"
+
+
+# One run's new content: (text, is a filled value).
+_Segments = list[tuple[str, bool]]
 
 def _anchor_pattern(anchor: str) -> re.Pattern[str]:
     """Spaces in a label match any run of spaces, and a colon may have a space
@@ -104,19 +147,32 @@ def _spans(text: str, start: int, fill: FieldFill) -> list[_Span]:
         gap = _SPACES.match(text, start)
         end = gap.end() if gap else start
         if end >= len(text):
-            return [_Span(start, end, f" {value}")]
+            return [_Span(start, end, value, lead=" ")]
         padding = max(_PAD_MIN, end - start - 1 - _LETTER_IN_SPACES * len(value))
-        return [_Span(start, end, f" {value}{' ' * padding}")]
+        return [_Span(start, end, value, lead=" ", trail=" " * padding)]
 
     blanks = [m for m in _DOT_RUN.finditer(text, start) if _is_dot_blank(m.group())]
-    return [
-        _Span(blank.start(), blank.end(), _spaced(text, blank.start(), blank.end(), value))
+    spans = [
+        _spaced(text, blank.start(), blank.end(), value)
         for blank, value in zip(blanks, values, strict=False)
         if value is not None
     ]
+    if spans:
+        spans += _rewordings(text, blanks[0].end(), fill)
+    return spans
 
 
-def _spaced(text: str, start: int, end: int, value: str) -> str:
+def _rewordings(text: str, start: int, fill: FieldFill) -> list[_Span]:
+    """Fixed words after a filled blank that no longer describe it (the unit)."""
+    spans: list[_Span] = []
+    for old, new in fill.reword:
+        at = text.find(old, start)
+        if at >= 0:
+            spans.append(_Span(at, at + len(old), new, plain=True))
+    return spans
+
+
+def _spaced(text: str, start: int, end: int, value: str) -> _Span:
     """Dots can run straight into a word ("……VNĐ/kWh"); a value there needs a
     space so it does not fuse with it. Slashes and closing punctuation stay tight,
     as in a date "01/01/2026" or "…, tầng"."""
@@ -124,32 +180,89 @@ def _spaced(text: str, start: int, end: int, value: str) -> str:
     after = text[end] if end < len(text) else ""
     lead = " " if before and not before.isspace() and before not in _TIGHT_BEFORE else ""
     trail = " " if after and not after.isspace() and after not in _TIGHT_AFTER else ""
-    return f"{lead}{value}{trail}"
+    return _Span(start, end, value, lead=lead, trail=trail)
 
 
-def _rewrite_texts(texts: list[str], spans: list[_Span]) -> list[str]:
+def _emit(span: _Span, out: _Segments) -> None:
+    if span.lead:
+        out.append((span.lead, False))
+    out.append((span.value, not span.plain))
+    if span.trail:
+        out.append((span.trail, False))
+
+
+def _rewrite_texts(texts: list[str], spans: list[_Span]) -> list[_Segments]:
     """Apply spans (offsets into the joined text) back onto the individual runs."""
     by_start = {span.start: span for span in spans}
-    result: list[str] = []
+    result: list[_Segments] = []
     position = 0
     skip_until = -1
     for text in texts:
-        out: list[str] = []
+        out: _Segments = []
+        plain: list[str] = []
         for char in text:
             span = by_start.get(position)
             if span is not None:
-                out.append(span.text)
+                if plain:
+                    out.append(("".join(plain), False))
+                    plain = []
+                _emit(span, out)
                 skip_until = span.end
             if position >= skip_until:
-                out.append(char)
+                plain.append(char)
             position += 1
-        result.append("".join(out))
+        if plain or not out:
+            out.append(("".join(plain), False))
+        result.append(out)
     # A blank at the very end of the paragraph (nothing after the label) is an
     # insertion past the last character.
     tail = by_start.get(position)
     if tail is not None and result:
-        result[-1] += tail.text
+        _emit(tail, result[-1])
     return result
+
+
+def _bolded(rpr: str) -> str:
+    """The run properties with bold on, the new element in schema order (after
+    rStyle and rFonts) because Word is strict about the order inside rPr."""
+    if not rpr or rpr == _EMPTY_RPR:
+        return "<w:rPr><w:b/></w:rPr>"
+    if _BOLD.search(rpr):
+        return _BOLD.sub("<w:b/>", rpr, count=1)
+    head = len("<w:rPr>")
+    insert = head + _RPR_LEAD.match(rpr, head).end() - head  # type: ignore[union-attr]
+    return f"{rpr[:insert]}<w:b/>{rpr[insert:]}"
+
+
+def _split_run(run: str, segments: _Segments) -> str | None:
+    """Rebuild one run as several, the filled value in its own bold run; the
+    other pieces keep the run's formatting. `None` when the run has no single
+    plain `<w:t>` to split."""
+    open_end = run.index(">") + 1
+    inner = run[open_end : -len(_RUN_CLOSE)]
+    lead = _RPR.match(inner)
+    rpr = lead.group() if lead else ""
+    rest = inner[len(rpr) :]
+    texts = list(_TEXT.finditer(rest))
+    if len(texts) != 1:
+        return None
+    t = texts[0]
+    pieces = [(text, bold) for text, bold in segments if text]
+    parts: list[str] = []
+    for index, (text, bold) in enumerate(pieces):
+        before = rest[: t.start()] if index == 0 else ""
+        after = rest[t.end() :] if index == len(pieces) - 1 else ""
+        parts.append(
+            run[:open_end]
+            + (_bolded(rpr) if bold else rpr)
+            + before
+            + _open_tag(t.group(1), text)
+            + escape(text)
+            + t.group(3)
+            + after
+            + _RUN_CLOSE
+        )
+    return "".join(parts)
 
 
 def _open_tag(original: str, text: str) -> str:
@@ -189,16 +302,25 @@ def _fill_paragraph(paragraph: str, fill: FieldFill, anchor: re.Pattern[str]) ->
     spans = _spans(joined, found.end(), fill)
     if not spans:
         return paragraph
-    new_texts = _rewrite_texts(texts, spans)
+    new_segments = _rewrite_texts(texts, spans)
+    runs = list(_RUN.finditer(paragraph))
 
     pieces: list[str] = []
     cursor = 0
-    for match, old, new in zip(matches, texts, new_texts, strict=True):
+    for match, old, segments in zip(matches, texts, new_segments, strict=True):
+        new = "".join(text for text, _ in segments)
         if new == old:
             continue
-        pieces.append(paragraph[cursor : match.start()])
-        pieces.append(_open_tag(match.group(1), new) + escape(new) + match.group(3))
-        cursor = match.end()
+        start, end, replacement = match.start(), match.end(), None
+        if any(bold for _, bold in segments):
+            run = next((r for r in runs if r.start() <= match.start() < r.end()), None)
+            if run is not None and (split := _split_run(run.group(), segments)) is not None:
+                start, end, replacement = run.start(), run.end(), split
+        if replacement is None:
+            replacement = _open_tag(match.group(1), new) + escape(new) + match.group(3)
+        pieces.append(paragraph[cursor:start])
+        pieces.append(replacement)
+        cursor = end
     pieces.append(paragraph[cursor:])
     return "".join(pieces)
 
@@ -220,16 +342,57 @@ def _apply(xml: str, fill: FieldFill) -> str:
     return xml
 
 
+_PARAGRAPH_PROPERTIES = re.compile(r"<w:pPr>.*?</w:pPr>", re.S)
+
+
+def _clone_run(rpr: str, text: str, bold: bool) -> str:
+    return (
+        f"<w:r>{_bolded(rpr) if bold else rpr}"
+        f'<w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
+    )
+
+
+def _insert_lines(xml: str, extra: ExtraLines) -> str:
+    """Add the lines after the anchor's paragraph. The copy has no `w14:paraId`,
+    which Word wants unique per paragraph."""
+    anchor = _anchor_pattern(extra.anchor)
+    for paragraph in _PARAGRAPH.finditer(xml):
+        if not anchor.search(_joined(paragraph.group())):
+            continue
+        model = paragraph.group()
+        ppr = _PARAGRAPH_PROPERTIES.search(model)
+        run = _RUN.search(model)
+        rpr_match = _RPR.search(run.group()) if run else None
+        rpr = rpr_match.group() if rpr_match else ""
+        properties = ppr.group() if ppr else ""
+        added = "".join(
+            "<w:p>"
+            + properties
+            + _clone_run(rpr, line.label, False)
+            + _clone_run(rpr, line.value, True)
+            + _clone_run(rpr, line.suffix, False)
+            + "</w:p>"
+            for line in extra.lines
+        )
+        return xml[: paragraph.end()] + added + xml[paragraph.end() :]
+    return xml
+
+
 class DocxTemplate:
     def __init__(self, data: bytes) -> None:
         self._data = data
 
-    def fill(self, fields: Sequence[FieldFill]) -> bytes:
+    def fill(
+        self, fields: Sequence[FieldFill], extras: Sequence[ExtraLines] = ()
+    ) -> bytes:
         with zipfile.ZipFile(io.BytesIO(self._data)) as source:
             original = source.read(DOCUMENT_ENTRY).decode("utf-8")
             xml = original
             for field in fields:
                 xml = _apply(xml, field)
+            for extra in extras:
+                if extra.lines:
+                    xml = _insert_lines(xml, extra)
             if xml == original:
                 return self._data
 

@@ -7,12 +7,24 @@ from app.core.constants import ContractStatus, Limits, PaymentCycle
 from app.core.messages import ErrorMessage
 
 
+def _none_if_blank(value: object) -> object:
+    """A form sends an empty box as "": store it as absent, not as an empty string."""
+    return None if isinstance(value, str) and not value.strip() else value
+
+
 class ContractBase(BaseModel):
     room_id: str
     tenant_name: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     tenant_id_card: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.ID_CARD_MAX)
     tenant_phone: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.PHONE_MAX)
     tenant_email: EmailStr
+    # Printed on the paper contract only. Optional: contracts signed before they
+    # existed have none, and the printout leaves those blanks for hand writing.
+    tenant_birth_date: datetime | None = None
+    tenant_occupation: str | None = Field(default=None, max_length=Limits.NAME_MAX)
+    tenant_address: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
+    tenant_id_card_date: datetime | None = None
+    tenant_id_card_place: str | None = Field(default=None, max_length=Limits.NAME_MAX)
     start_date: datetime
     end_date: datetime
     deposit: float = Field(ge=0, le=Limits.MONEY_MAX)
@@ -27,6 +39,13 @@ class ContractBase(BaseModel):
     @classmethod
     def _valid_cycle(cls, value: str) -> str:
         return one_of(value, PaymentCycle.ALL)
+
+    @field_validator(
+        "tenant_occupation", "tenant_address", "tenant_id_card_place", mode="before"
+    )
+    @classmethod
+    def _blank_is_missing(cls, value: object) -> object:
+        return _none_if_blank(value)
 
     @model_validator(mode="after")
     def _end_after_start(self) -> "ContractBase":
@@ -50,6 +69,11 @@ class ContractUpdate(BaseModel):
         default=None, min_length=Limits.NAME_MIN, max_length=Limits.PHONE_MAX
     )
     tenant_email: EmailStr | None = None
+    tenant_birth_date: datetime | None = None
+    tenant_occupation: str | None = Field(default=None, max_length=Limits.NAME_MAX)
+    tenant_address: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
+    tenant_id_card_date: datetime | None = None
+    tenant_id_card_place: str | None = Field(default=None, max_length=Limits.NAME_MAX)
     start_date: datetime | None = None
     end_date: datetime | None = None
     deposit: float | None = Field(default=None, ge=0, le=Limits.MONEY_MAX)
@@ -58,6 +82,13 @@ class ContractUpdate(BaseModel):
     electric_vehicles: int | None = Field(default=None, ge=0, le=Limits.EV_MAX)
     note: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
     status: str | None = None
+
+    @field_validator(
+        "tenant_occupation", "tenant_address", "tenant_id_card_place", mode="before"
+    )
+    @classmethod
+    def _blank_is_missing(cls, value: object) -> object:
+        return _none_if_blank(value)
 
     @field_validator("payment_cycle")
     @classmethod

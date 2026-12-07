@@ -69,7 +69,7 @@ DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
         "active": True,
     },
     {
-        Field.CODE: "sanitation",
+        Field.CODE: ServiceCode.SANITATION,
         "name": "Phí vệ sinh & rác thải",
         "unit_price": 30000.0,
         "unit": ServiceUnit.PER_MONTH,

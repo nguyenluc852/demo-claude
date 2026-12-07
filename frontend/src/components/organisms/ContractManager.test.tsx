@@ -42,6 +42,11 @@ const unverified: Contract = {
   tenant_id_card: '079000000001',
   tenant_phone: '0900000000',
   tenant_email: 'unverified@example.com',
+  tenant_birth_date: null,
+  tenant_occupation: null,
+  tenant_address: null,
+  tenant_id_card_date: null,
+  tenant_id_card_place: null,
   start_date: '2026-01-01T00:00:00',
   end_date: '2026-12-31T00:00:00',
   deposit: 2_000_000,
@@ -250,6 +255,38 @@ describe('ContractManager electric vehicles', () => {
 
     expect(count).toHaveAttribute('min', String(1))
     expect(count).toHaveAttribute('max', String(EV_MAX))
+  })
+})
+
+describe('ContractManager tenant details for the printed contract', () => {
+  it('sends the birth date, job, address and ID card issue date and place', async () => {
+    const patches = await openEdit(unverified)
+
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.birthDateLabel), '1995-03-07')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.occupationLabel), 'Kỹ sư')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.addressLabel), '12 Trần Duy Hưng')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.idCardDateLabel), '2021-04-15')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.idCardPlaceLabel), 'Cục CSQLHC')
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({
+      tenant_birth_date: '1995-03-07T00:00:00.000Z',
+      tenant_occupation: 'Kỹ sư',
+      tenant_address: '12 Trần Duy Hưng',
+      tenant_id_card_date: '2021-04-15T00:00:00.000Z',
+      tenant_id_card_place: 'Cục CSQLHC',
+    })
+  })
+
+  it('leaves the details empty on a contract that has none, and sends no date', async () => {
+    const patches = await openEdit(unverified)
+    expect(screen.getByLabelText(STRINGS.contract.birthDateLabel)).toHaveValue('')
+
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ tenant_birth_date: null, tenant_id_card_date: null })
   })
 })
 

@@ -47,11 +47,30 @@ def paragraph_with(data: bytes, needle: str, occurrence: int = 0) -> str:
     return matches[occurrence]
 
 
-def structure_only(xml: str) -> str:
-    """The XML with every run's text removed, so only formatting is left to compare.
+_ADDED_PARAGRAPH = re.compile(r"<w:p>.*?</w:p>", re.S)
+_EQUAL_NEIGHBOURS = re.compile(r"(<w:r(?: [^>]*)?>(?:(?!</w:r>).)*</w:r>)(?:\1)+", re.S)
 
-    Both spellings of the opening tag collapse to one: the filler may add
-    `xml:space="preserve"` to a run whose new text starts or ends with a space,
-    and that attribute says how to read the text, not how to format it.
+
+def structure_only(xml: str) -> str:
+    """The XML with only formatting left to compare.
+
+    Each run's text is removed. Bold is dropped, and neighbouring runs that then
+    look the same are merged: a filled value is set in bold, which splits its
+    run into several. Both spellings of the opening tag collapse to one too: the
+    filler may add `xml:space="preserve"` to a run whose new text starts or ends
+    with a space, and that attribute says how to read the text, not how to format it.
     """
-    return _TEXT.sub("<w:t></w:t>", xml)
+    # Lines the filler adds to a list (no `w14:paraId`, unlike every template
+    # paragraph) are new content, not formatting that changed.
+    without_added = _ADDED_PARAGRAPH.sub("", xml)
+    bare = _TEXT.sub("<w:t></w:t>", without_added).replace("<w:b/>", "")
+    return _EQUAL_NEIGHBOURS.sub(r"\1", bare)
+
+
+def bold_texts(data: bytes) -> list[str]:
+    """The text of every run that is in bold."""
+    return [
+        "".join(html.unescape(text) for text in _TEXT.findall(run))
+        for run in re.findall(r"<w:r[ >].*?</w:r>", document_xml(data), re.S)
+        if "<w:b/>" in run
+    ]

@@ -29,6 +29,7 @@ from app.services.contract_document import contract_document_service
 from tests.conftest import API
 from tests.docx_helpers import (
     DOCUMENT_XML,
+    bold_texts,
     document_xml,
     entries,
     full_text,
@@ -159,15 +160,153 @@ def test_unknown_fields_left_blank(client: TestClient, auth: dict[str, str]) -> 
     assert "Sinh năm : " in full_text(data)
 
 
-def test_internet_and_common_fee_left_blank_when_unit_differs(
+def test_common_fee_takes_the_sanitation_price(client: TestClient, auth: dict[str, str]) -> None:
+    data = _download(client, auth, _contract(client, auth)["id"])
+    assert (
+        f"{DocxField.COMMON_FEE} {group_thousands(30_000)} VNĐ/phòng/tháng (Thang máy"
+        in full_text(data)
+    )
+
+
+def test_common_fee_priced_per_person_keeps_template_unit(
     client: TestClient, auth: dict[str, str]
 ) -> None:
-    """The template prices wifi per person; the default list prices it per room."""
+    room = create_room(client, auth)
+    _set_service(
+        client, auth, room["building_id"], ServiceCode.SANITATION,
+        unit=ServiceUnit.PER_PERSON, unit_price=20_000,
+    )
+    data = _download(client, auth, _contract(client, auth, room)["id"])
+    assert f"{DocxField.COMMON_FEE} {group_thousands(20_000)} VNĐ/người/tháng" in full_text(data)
+
+
+def _added_lines(data: bytes) -> list[str]:
+    """The lines 5.1 gained for services the template has no line of its own for."""
+    texts = paragraph_texts(data)
+    start = next(i for i, t in enumerate(texts) if t.startswith(DocxField.EV_FEE))
+    end = next(i for i, t in enumerate(texts) if t.startswith("Phí gửi xe"))
+    return texts[start + 1 : end]
+
+
+def _new_service(
+    client: TestClient, auth: dict[str, str], building_id: str, **fields: Any
+) -> None:
+    payload = {"building_id": building_id, "active": True, "category": "fixed", **fields}
+    response = client.post(f"{API}{Route.SERVICES}", json=payload, headers=auth)
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+
+
+def test_fixed_services_without_a_template_line_are_added(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    """The default list has a security fee the template has no line for; a service
+    added in settings follows it, per room or per person."""
+    room = create_room(client, auth)
+    _new_service(
+        client, auth, room["building_id"],
+        code="laundry", name="Phí giặt", unit_price=40_000, unit=ServiceUnit.PER_PERSON,
+    )
+    data = _download(client, auth, _contract(client, auth, room)["id"])
+
+    assert _added_lines(data) == [
+        f"● Phí an ninh & PCCC: {group_thousands(50_000)} {ContractDocText.RATE_PER_MONTH};",
+        f"● Phí giặt: {group_thousands(40_000)} {ContractDocText.RATE_PER_PERSON};",
+    ]
+
+
+def test_inactive_and_metered_services_are_not_added(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    _set_service(client, auth, room["building_id"], "security", active=False)
+    _new_service(
+        client, auth, room["building_id"], code="sauna", name="Phí xông hơi",
+        unit_price=1, unit=ServiceUnit.PER_KWH, category="metered",
+    )
+    data = _download(client, auth, _contract(client, auth, room)["id"])
+    assert _added_lines(data) == []
+
+
+def test_added_lines_look_like_the_line_they_follow(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    data = _download(client, auth, _contract(client, auth)["id"])
+    xml = document_xml(data)
+    paragraphs = re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)
+    model = next(p for p in paragraphs if "Phí xe" in p)
+    added = next(p for p in paragraphs if p.startswith("<w:p>"))
+    props = re.compile(r"<w:pPr>.*?</w:pPr>", re.S)
+    assert props.search(added).group() == props.search(model).group()  # type: ignore[union-attr]
+    ElementTree.fromstring(xml)
+
+
+def test_internet_filled_when_priced_per_room(client: TestClient, auth: dict[str, str]) -> None:
+    """The default list prices wifi per room: the amount is filled and the
+    template's "Người" becomes "Phòng", so the line does not say per person."""
     contract = _contract(client, auth)
     data = _download(client, auth, contract["id"])
+    unit = ContractDocText.ROOM_UNIT
+    assert f"{DocxField.INTERNET} {group_thousands(100_000)} VNĐ/{unit}/tháng;" in full_text(data)
+
+
+def test_internet_left_blank_for_other_units(client: TestClient, auth: dict[str, str]) -> None:
+    room = create_room(client, auth)
+    _set_service(
+        client, auth, room["building_id"], ServiceCode.INTERNET, unit=ServiceUnit.PER_MONTH
+    )
+    data = _download(client, auth, _contract(client, auth, room)["id"])
+    label = DocxField.INTERNET
     original = paragraph_texts(template_bytes())
-    for label in (DocxField.INTERNET, "● Phí dịch vụ chung:"):
+    assert paragraph_with(data, label) == next(t for t in original if label in t)
+
+
+def test_tenant_details_filled(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(
+        client,
+        auth,
+        tenant_birth_date="1995-03-07",
+        tenant_occupation="Kỹ sư",
+        tenant_address="12 Trần Duy Hưng, Cầu Giấy, Hà Nội",
+        tenant_id_card_date="2021-04-15",
+        tenant_id_card_place="Cục CSQLHC về TTXH",
+    )
+    text = full_text(_download(client, auth, contract["id"]))
+    place = contract["tenant_id_card_place"]
+    assert re.search(rf"Cấp ngày: 15/04/2021\s+Nơi cấp: {re.escape(place)}", text)
+    assert f"{DocxField.TENANT_BIRTH_DATE} 07/03/1995" in text
+    assert f"{DocxField.TENANT_OCCUPATION} Kỹ sư" in text
+    assert f"{DocxField.TENANT_ADDRESS} 12 Trần Duy Hưng, Cầu Giấy, Hà Nội" in text
+
+
+def test_tenant_details_missing_keep_dots(client: TestClient, auth: dict[str, str]) -> None:
+    data = _download(client, auth, _contract(client, auth)["id"])
+    original = paragraph_texts(template_bytes())
+    for label in (DocxField.TENANT_BIRTH_DATE, DocxField.TENANT_OCCUPATION, "Địa chỉ thường trú:"):
         assert paragraph_with(data, label) == next(t for t in original if label in t)
+    # Issue date and place stay blank; only the number is filled.
+    line = paragraph_with(data, DocxField.TENANT_ID_CARD)
+    assert line.count("…") > 20 and "Cấp ngày: …" in line
+
+
+def test_blank_tenant_details_are_stored_as_missing(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    contract = _contract(client, auth, tenant_occupation="  ", tenant_address="")
+    assert contract["tenant_occupation"] is None and contract["tenant_address"] is None
+
+
+def test_filled_values_are_bold_and_nothing_else(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    contract = _contract(client, auth, tenant_occupation="Kỹ sư")
+    data = _download(client, auth, contract["id"])
+    added = [t for t in bold_texts(data) if t not in bold_texts(template_bytes())]
+    assert contract["tenant_name"] in "".join(added)
+    assert "Kỹ sư" in added
+    # Labels, dots and the words around a value are never bold.
+    assert not any(DocxField.TENANT_NAME in t or "…" in t for t in added)
+    # Bold is the only formatting a fill adds.
+    assert structure_only(document_xml(data)) == structure_only(document_xml(template_bytes()))
 
 
 def test_internet_filled_when_priced_per_person(
@@ -206,21 +345,25 @@ def test_more_than_four_residents(client: TestClient, auth: dict[str, str]) -> N
     for line, name in zip(residents, names[:4], strict=True):
         assert name in line
     assert names[4] not in full_text(data)
-    assert len(paragraph_texts(data)) == len(paragraph_texts(template_bytes()))
+    added = len(_added_lines(data))
+    assert len(paragraph_texts(data)) == len(paragraph_texts(template_bytes())) + added
 
 
-def test_ev_fee_only_when_positive(client: TestClient, auth: dict[str, str]) -> None:
+def test_ev_fee_is_rate_times_count(client: TestClient, auth: dict[str, str]) -> None:
     with_ev = _contract(client, auth, electric_vehicles=2)
     room = create_room(client, auth, room_number="102")
     without_ev = _contract(client, auth, room, tenant_email="b@example.com")
+    price = group_thousands(100_000)
 
     assert (
         paragraph_with(_download(client, auth, with_ev["id"]), DocxField.EV_FEE)
-        == f"{DocxField.EV_FEE} "
-        + ContractDocText.EV_FEE.format(price=group_thousands(100_000), count=2)
+        == f"{DocxField.EV_FEE} " + ContractDocText.EV_FEE.format(price=price, count=2)
     )
-    original = next(t for t in paragraph_texts(template_bytes()) if "Phí xe điện" in t)
-    assert paragraph_with(_download(client, auth, without_ev["id"]), "Phí xe điện") == original
+    # No vehicle: the rate from the price list alone, not a total of zero.
+    assert (
+        paragraph_with(_download(client, auth, without_ev["id"]), DocxField.EV_FEE)
+        == f"{DocxField.EV_FEE} " + ContractDocText.EV_RATE.format(price=price)
+    )
 
 
 def test_special_characters_in_name(client: TestClient, auth: dict[str, str]) -> None:
