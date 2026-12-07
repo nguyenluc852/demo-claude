@@ -41,7 +41,7 @@ Chủ trọ có sẵn file mẫu `HỢP ĐỒNG CHO THUÊ PHÒNG TRỌ.docx` (h�
 ## Thiết kế
 - File mẫu nằm trong repo (`backend/app/templates/`), không bị sửa.
 - Mẫu tách chữ thành nhiều đoạn nhỏ (ví dụ `…` nằm riêng một đoạn), nên mỗi ô điền được khai báo là *nhãn + vị trí chỗ chấm*, thay đoạn chấm bằng giá trị và giữ nguyên định dạng của đoạn đó. Chỗ chấm thừa kề bên (nếu có) được xóa để dòng không bị lặp chấm.
-- Backend: `GET /contracts/{id}/document` (nhân viên mới gọi được, theo `auth-and-roles`), trả bytes `.docx` — ngoại lệ không phải envelope JSON, như PDF hóa đơn; ghi vào rule `api-contract`. Dịch vụ dựng file nằm ở tầng `services/`, route mỏng. Tên file tải về theo số phòng và tên khách.
+- Backend: `GET /contracts/{id}/document` (nhân viên mới gọi được, theo `auth-and-roles`), trả bytes `.docx` — ngoại lệ không phải envelope JSON, như PDF hóa đơn; ghi vào rule `api-contract`. Dịch vụ dựng file nằm ở tầng `services/`, route mỏng. Tên file tải về do frontend đặt theo số phòng (`hop-dong-<số phòng>.docx`), giống cách tải PDF hóa đơn; header `Content-Disposition` của backend (có thêm tên khách) chỉ có tác dụng khi gọi thẳng URL.
 - Tiền bằng chữ: viết một helper đọc số tiếng Việt trong `common/` (chưa có).
 - Frontend: nút "In hợp đồng" ở màn chi tiết/ hàng của hợp đồng, có trạng thái `loading` chống bấm đúp; chuỗi trong `strings.ts`, đường dẫn trong `api.ts`.
 - Kiểm chứng: test đối chiếu — với mọi đoạn không nằm trong danh sách ô điền, XML phải giống mẫu từng byte; mỗi ô điền có test; ô thiếu dữ liệu vẫn giữ nguyên chỗ chấm; file mở được bằng python-docx.
