@@ -57,6 +57,7 @@ export const API_ROUTES = {
 
   tenantMe: '/tenant/me',
   tenantInvoices: '/tenant/invoices',
+  tenantServices: '/tenant/services',
   tenantResidents: '/tenant/residents',
   tenantResidentDetail: (id: string) => `/tenant/residents/${id}`,
   tenantVehicles: '/tenant/vehicles',

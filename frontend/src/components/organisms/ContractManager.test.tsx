@@ -53,6 +53,7 @@ const unverified: Contract = {
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
   electric_vehicles: 0,
+  uses_laundry: false,
   note: null,
   status: CONTRACT_STATUS.active,
   email_verified: false,
@@ -456,5 +457,65 @@ describe('ContractManager print contract', () => {
     expect(download.saved).toHaveLength(0)
     expect(printButton(unverified)).toBeEnabled()
     download.restore()
+  })
+})
+
+describe('ContractManager shared laundry', () => {
+  it('sends uses_laundry true when the box is ticked', async () => {
+    const patches = await openEdit(unverified)
+    const tick = screen.getByLabelText(STRINGS.contract.usesLaundryLabel)
+    expect(tick).not.toBeChecked()
+
+    await userEvent.click(tick)
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ uses_laundry: true })
+  })
+
+  it('ticks the box for a contract that uses the laundry and sends false when unticked', async () => {
+    const patches = await openEdit({ ...unverified, uses_laundry: true })
+    const tick = screen.getByLabelText(STRINGS.contract.usesLaundryLabel)
+    expect(tick).toBeChecked()
+
+    await userEvent.click(tick)
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ uses_laundry: false })
+  })
+
+  const freeRoom: Room = { ...room, status: ROOM_STATUS.available }
+
+  it('starts a new contract unticked and sends false', async () => {
+    const posts: Record<string, unknown>[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)))
+          return Promise.resolve(Response.json({ data: unverified }))
+        }
+        if (input.includes(API_ROUTES.contracts)) {
+          return Promise.resolve(Response.json({ data: [], meta: { page: 1, size: 1, total: 0 } }))
+        }
+        return Promise.resolve(
+          Response.json({ data: [freeRoom], meta: { page: 1, size: 1, total: 1 } }),
+        )
+      }),
+    )
+    renderWithStore(<ContractManager />)
+    await userEvent.click(await screen.findByRole('button', { name: STRINGS.contract.addAction }))
+    expect(screen.getByLabelText(STRINGS.contract.usesLaundryLabel)).not.toBeChecked()
+
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.tenantNameLabel), 'A')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.idCardLabel), '1')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.phoneLabel), '1')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.emailLabel), 'a@b.c')
+    await userEvent.selectOptions(screen.getByLabelText(STRINGS.contract.roomLabel), freeRoom.id)
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]).toMatchObject({ uses_laundry: false })
   })
 })

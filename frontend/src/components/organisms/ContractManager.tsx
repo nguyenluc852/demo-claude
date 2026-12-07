@@ -53,6 +53,7 @@ const EMPTY_FORM: ContractInput = {
   payment_cycle: PAYMENT_CYCLE.monthly,
   occupants: 1,
   electric_vehicles: 0,
+  uses_laundry: false,
   note: '',
 }
 
@@ -76,6 +77,7 @@ function toForm(contract: Contract): ContractInput {
     payment_cycle: contract.payment_cycle,
     occupants: contract.occupants,
     electric_vehicles: contract.electric_vehicles,
+    uses_laundry: contract.uses_laundry,
     note: contract.note ?? '',
   }
 }
@@ -441,6 +443,16 @@ export function ContractManager() {
                 value={form.occupants}
                 onChange={(event) => update('occupants', Number(event.target.value))}
               />
+              <label className="field checkbox-field" htmlFor="uses_laundry">
+                <Input
+                  id="uses_laundry"
+                  name="uses_laundry"
+                  type="checkbox"
+                  checked={form.uses_laundry ?? false}
+                  onChange={(event) => update('uses_laundry', event.target.checked)}
+                />
+                <span>{STRINGS.contract.usesLaundryLabel}</span>
+              </label>
               <label className="field checkbox-field" htmlFor="uses_ev">
                 <Input
                   id="uses_ev"

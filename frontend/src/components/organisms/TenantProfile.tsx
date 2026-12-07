@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { fetchTenantOverview } from '../../store/slices/tenantSlice'
+import { fetchTenantOverview, fetchTenantServices } from '../../store/slices/tenantSlice'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   contractStatusLabel,
@@ -11,9 +11,10 @@ import {
   roomStatusLabel,
   roomStatusTone,
   roomTypeLabel,
+  serviceUnitLabel,
 } from '../../utils/labels'
 import { Spinner, Text } from '../atoms'
-import { Notice, StatCard, StatusBadge } from '../molecules'
+import { EmptyState, Notice, StatCard, StatusBadge } from '../molecules'
 import { HouseholdPanel } from './HouseholdPanel'
 import { MoveOutPanel } from './MoveOutPanel'
 
@@ -21,10 +22,11 @@ import { MoveOutPanel } from './MoveOutPanel'
  *  screen, kept off the overview so the overview can stay about usage. */
 export function TenantProfile() {
   const dispatch = useAppDispatch()
-  const { overview, status, error } = useAppSelector((state) => state[SLICE.tenant])
+  const { overview, services, status, error } = useAppSelector((state) => state[SLICE.tenant])
 
   useEffect(() => {
     void dispatch(fetchTenantOverview())
+    void dispatch(fetchTenantServices())
   }, [dispatch])
 
   if (status === STATUS.loading || status === STATUS.idle) {
@@ -101,6 +103,33 @@ export function TenantProfile() {
             value={paymentCycleLabel(contract.payment_cycle)}
           />
         </div>
+        <h3>{STRINGS.tenant.servicesHeading}</h3>
+        {services.length === 0 ? (
+          <EmptyState message={STRINGS.tenant.servicesEmpty} />
+        ) : (
+          <div className="table-scroll table-cards">
+            <table>
+              <thead>
+                <tr>
+                  <th>{STRINGS.service.nameLabel}</th>
+                  <th className="num">{STRINGS.service.priceLabel}</th>
+                  <th>{STRINGS.service.unitLabel}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {services.map((service) => (
+                  <tr key={service.code}>
+                    <td data-label={STRINGS.service.nameLabel}>{service.name}</td>
+                    <td className="num" data-label={STRINGS.service.priceLabel}>
+                      {formatMoney(service.unit_price)}
+                    </td>
+                    <td data-label={STRINGS.service.unitLabel}>{serviceUnitLabel(service.unit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="card">

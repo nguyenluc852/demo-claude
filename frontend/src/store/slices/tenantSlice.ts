@@ -3,11 +3,12 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { tenantApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
-import type { Invoice, TenantOverview } from '../../types/models'
+import type { Invoice, TenantOverview, TenantService } from '../../types/models'
 
 interface TenantState {
   overview: TenantOverview | null
   invoices: Invoice[]
+  services: TenantService[]
   status: RequestStatus
   error: string | null
 }
@@ -15,6 +16,7 @@ interface TenantState {
 const initialState: TenantState = {
   overview: null,
   invoices: [],
+  services: [],
   status: STATUS.idle,
   error: null,
 }
@@ -27,6 +29,11 @@ export const fetchTenantOverview = createAsyncThunk(
 export const fetchTenantInvoices = createAsyncThunk(
   `${SLICE.tenant}/invoices`,
   async () => (await tenantApi.invoices()).data,
+)
+
+export const fetchTenantServices = createAsyncThunk(
+  `${SLICE.tenant}/services`,
+  async () => (await tenantApi.services()).data,
 )
 
 const tenantSlice = createSlice({
@@ -49,6 +56,12 @@ const tenantSlice = createSlice({
       })
       .addCase(fetchTenantInvoices.fulfilled, (state, action) => {
         state.invoices = action.payload
+      })
+      .addCase(fetchTenantServices.fulfilled, (state, action) => {
+        state.services = action.payload
+      })
+      .addCase(fetchTenantServices.rejected, (state, action) => {
+        state.error = action.error.message ?? STRINGS.errors.generic
       })
       .addCase(fetchTenantInvoices.rejected, (state, action) => {
         state.error = action.error.message ?? STRINGS.errors.generic

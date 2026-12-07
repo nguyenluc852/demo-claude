@@ -302,6 +302,7 @@ export const STRINGS = {
     cycleLabel: 'Kỳ thanh toán',
     occupantsLabel: 'Số người ở',
     usesEvLabel: 'Dùng xe điện',
+    usesLaundryLabel: 'Sử dụng máy giặt chung',
     evCountLabel: 'Số xe điện',
     noteLabel: 'Ghi chú',
     statusLabel: 'Trạng thái',
@@ -518,6 +519,8 @@ export const STRINGS = {
   tenant: {
     heading: 'Cổng thông tin khách thuê',
     contractHeading: 'Hợp đồng của bạn',
+    servicesHeading: 'Bảng giá dịch vụ',
+    servicesEmpty: 'Chưa có dịch vụ nào áp dụng cho hợp đồng này.',
     roomHeading: 'Phòng của bạn',
     invoicesHeading: 'Lịch sử hóa đơn',
     invoicesEmpty: 'Chưa có hóa đơn nào cho hợp đồng này.',
