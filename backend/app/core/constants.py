@@ -84,6 +84,8 @@ class Route:
     TENANT_VEHICLES: Final = "/tenant/vehicles"
     TENANT_VEHICLE_DETAIL: Final = "/tenant/vehicles/{vehicle_id}"
     TENANT_MOVE_OUT: Final = "/tenant/move-out"
+    # The price list that applies to the signed-in tenant's contract.
+    TENANT_SERVICES: Final = "/tenant/services"
 
     # Move-out notices, as staff see them
     MOVE_OUT_NOTICES: Final = "/move-out-notices"
@@ -160,6 +162,8 @@ class Field:
     BUILDING_ID: Final = "building_id"
     ADDRESS: Final = "address"
     ELECTRIC_VEHICLES: Final = "electric_vehicles"
+    # Ticked on a contract to bill the shared washing machine; absent reads false.
+    USES_LAUNDRY: Final = "uses_laundry"
     START_DATE: Final = "start_date"
     # A final invoice bills part of its period; both stay null on a full month.
     DAYS_STAYED: Final = "days_stayed"
@@ -255,6 +259,8 @@ class ServiceCode:
     ELECTRICITY: Final = "electricity"
     WATER: Final = "water"
     EV_CHARGING: Final = "ev_charging"
+    # Shared washing machine: billed only to contracts with `uses_laundry`.
+    LAUNDRY: Final = "laundry"
     # Read by the printed contract's "Wifi/Internet" line.
     INTERNET: Final = "internet"
     # Read by the printed contract's "Phí dịch vụ chung" line (cleaning, rubbish).

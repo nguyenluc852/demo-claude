@@ -33,6 +33,9 @@ class ContractBase(BaseModel):
     # Billed per vehicle on every invoice; 0 means the contract has none. Staff
     # only, like `occupants` — no tenant route accepts it.
     electric_vehicles: int = Field(default=0, ge=0, le=Limits.EV_MAX)
+    # Bills the building's `laundry` fee on every invoice. Staff only; contracts
+    # stored before the flag existed read as False.
+    uses_laundry: bool = False
     note: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
 
     @field_validator("payment_cycle")
@@ -80,6 +83,8 @@ class ContractUpdate(BaseModel):
     payment_cycle: str | None = None
     occupants: int | None = Field(default=None, ge=1)
     electric_vehicles: int | None = Field(default=None, ge=0, le=Limits.EV_MAX)
+    # None leaves it alone; False (unticking) is kept by `exclude_none`.
+    uses_laundry: bool | None = None
     note: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
     status: str | None = None
 

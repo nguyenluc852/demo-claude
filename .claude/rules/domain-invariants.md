@@ -37,6 +37,12 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   dòng `ServiceCode.EV_CHARGING`, đơn vị `ServiceUnit.PER_EV`, số lượng bằng số xe; bằng 0
   thì không có dòng. Con số này độc lập với danh sách xe máy đã khai, và như `occupants`, chỉ
   nhân viên đổi. Sửa số xe chỉ ảnh hưởng hóa đơn tính sau đó.
+- **Phí máy giặt chung tính theo cờ `uses_laundry` của hợp đồng** (mặc định `false`, hợp đồng
+  cũ thiếu trường đọc ra `false`): dòng `ServiceCode.LAUNDRY`, giá lấy từ bảng giá của tòa
+  (mặc định 100.000, `ServiceUnit.PER_ROOM`, cố định), số lượng 1; không tick hoặc dịch vụ đang
+  tắt thì không có dòng. Chỉ nhân viên đổi cờ, và chỉ ảnh hưởng hóa đơn tính sau đó. Quy tắc
+  "dịch vụ có áp dụng cho hợp đồng không" (xe điện, máy giặt) nằm duy nhất ở
+  `service_applies()` trong `services/service_setting.py`.
 - **Gửi lại hóa đơn không bao giờ ghi đè trạng thái thanh toán.** Gửi lần đầu chuyển
   hóa đơn nháp sang `unpaid`; gửi lại một hóa đơn đã trả một phần hoặc đã trả đủ thì
   giữ nguyên trạng thái đó.
