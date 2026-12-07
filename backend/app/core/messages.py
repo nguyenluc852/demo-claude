@@ -214,6 +214,17 @@ class PdfText:
     FILENAME: Final = "invoice-{room_number}-{period}.pdf"
 
 
+class ContractDocText:
+    """Text the printed contract writes into the template's blanks."""
+
+    AMOUNT_IN_WORDS: Final = "{words} đồng"
+    EV_FEE: Final = "{price} VNĐ/xe/tháng × {count} xe"
+    LIST_SEPARATOR: Final = ", "
+    DECIMAL_SEPARATOR: Final = ","
+    FILENAME: Final = "hop-dong-{room_number}-{tenant}.docx"
+    FILENAME_FALLBACK: Final = "khach"
+
+
 class MoneyWords:
     """The words `to_words_vi` reads an amount with."""
 

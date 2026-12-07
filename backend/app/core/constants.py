@@ -41,6 +41,7 @@ class Route:
     CONTRACT_VEHICLES: Final = "/contracts/{contract_id}/vehicles"
     CONTRACT_VEHICLE_DETAIL: Final = "/contracts/{contract_id}/vehicles/{vehicle_id}"
     CONTRACT_FINAL_INVOICE: Final = "/contracts/{contract_id}/final-invoice"
+    CONTRACT_DOCUMENT: Final = "/contracts/{contract_id}/document"
 
     # Meter readings
     METERS: Final = "/meters"
@@ -139,6 +140,10 @@ class Field:
     CODE: Final = "code"
     CREATED_AT: Final = "created_at"
     FLOOR: Final = "floor"
+    AREA: Final = "area"
+    BASE_PRICE: Final = "base_price"
+    UNIT_PRICE: Final = "unit_price"
+    UNIT: Final = "unit"
     VERIFICATION_TOKEN: Final = "verification_token"
     TOTAL: Final = "total"
     PAID_AMOUNT: Final = "paid_amount"
@@ -250,6 +255,8 @@ class ServiceCode:
     ELECTRICITY: Final = "electricity"
     WATER: Final = "water"
     EV_CHARGING: Final = "ev_charging"
+    # Read by the printed contract's "Wifi/Internet" line.
+    INTERNET: Final = "internet"
 
 
 class ServiceUnit:
@@ -376,6 +383,50 @@ class AppMeta:
 class MediaType:
     PDF: Final = "application/pdf"
     HTML: Final = "text/html"
+    DOCX: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+class ContractDocument:
+    """The printed rental contract, filled from the owner's Word template."""
+
+    # Under `app/`; replacing this file is how the owner updates the template.
+    TEMPLATE_DIR: Final = "templates"
+    TEMPLATE_FILE: Final = "contract_template.docx"
+    # The template has four "Họ tên" lines for people living with the tenant.
+    RESIDENT_LINES: Final = 4
+    # Contract length in months is the day span over an average month, at least 1.
+    DAYS_PER_MONTH: Final = 30.44
+    MIN_MONTHS: Final = 1
+
+
+class DocxField:
+    """Labels in the contract template that a filled blank follows.
+
+    These are data matched against the owner's file, not copy: if the template
+    rewords a label, change it here. A space before a colon is optional, so
+    "Số xe máy:" also matches "Số xe máy :".
+    """
+
+    SIGNED_ON: Final = "Hôm nay, ngày"
+    TENANT_NAME: Final = "Họ và tên:"
+    TENANT_ID_CARD: Final = "CMND/CCCD số:"
+    # Bên B's line; Bên A's is "Số điện thoại/Zalo:", and matching is case-sensitive.
+    TENANT_PHONE: Final = "Điện thoại/Zalo:"
+    MOTORBIKES: Final = "Số xe máy:"
+    PLATES: Final = "Biển số xe:"
+    OCCUPANTS: Final = "Số người ở:"
+    RESIDENT: Final = "Họ tên:"
+    # "số phòng ……, tầng ……": room number, then floor.
+    ROOM_AND_FLOOR: Final = "số phòng"
+    AREA: Final = "diện tích sử dụng"
+    TERM: Final = "3.1. Thời hạn thuê:"
+    RENT: Final = "4.1. Giá thuê:"
+    RENT_IN_WORDS: Final = "Bằng chữ:"
+    DEPOSIT: Final = "4.2. Tiền đặt cọc:"
+    ELECTRICITY: Final = "● Điện:"
+    WATER: Final = "● Nước:"
+    INTERNET: Final = "● Wifi/Internet:"
+    EV_FEE: Final = "● Phí xe điện:"
 
 
 class FillMode:

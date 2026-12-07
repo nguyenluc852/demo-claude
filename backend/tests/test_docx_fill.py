@@ -105,6 +105,11 @@ def test_dots_mode_skips_spaces_before_the_dots() -> None:
     assert "4.2. Tiền đặt cọc:  3.000.000  VNĐ" in paragraph_with(filled, "4.2. Tiền đặt cọc:")
 
 
+def test_value_does_not_fuse_with_the_next_word() -> None:
+    filled = _fill(FieldFill(anchor="● Điện:", values=("3.500",)))
+    assert paragraph_with(filled, "● Điện:") == "● Điện: 3.500 VNĐ/kWh;"
+
+
 def test_escapes_xml() -> None:
     filled = _fill(FieldFill(anchor="Họ và tên:", values=("A & B <x>",)))
     root = ElementTree.fromstring(document_xml(filled))

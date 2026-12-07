@@ -27,7 +27,9 @@ và phản chiếu ở `frontend/src/types/api.ts`:
 - một danh sách → `{"data": [...], "meta": {"page", "size", "total"}}`
 - mọi lỗi → `{"error": {"code", "message"}}`
 
-Route xuất PDF hóa đơn là ngoại lệ cố ý duy nhất: nó trả về bytes, không phải JSON.
+Route xuất PDF hóa đơn là ngoại lệ cố ý: nó trả về bytes, không phải JSON. Route tải hợp
+đồng dạng Word (`GET /contracts/{contract_id}/document`, `MediaType.DOCX`) là ngoại lệ thứ
+hai cùng loại; lỗi của cả hai vẫn đi qua envelope lỗi.
 
 ## Lỗi
 

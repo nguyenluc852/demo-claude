@@ -39,6 +39,8 @@ _SPACES = re.compile(r"\s*")
 # "Sinh năm" column) stays on the line. A letter is about two spaces wide.
 _LETTER_IN_SPACES = 2
 _PAD_MIN = 4
+_TIGHT_BEFORE = "/("
+_TIGHT_AFTER = "/,.;:)"
 
 
 @dataclass(frozen=True)
@@ -88,10 +90,21 @@ def _spans(text: str, start: int, fill: FieldFill) -> list[_Span]:
 
     blanks = [m for m in _DOT_RUN.finditer(text, start) if _is_dot_blank(m.group())]
     return [
-        _Span(blank.start(), blank.end(), value)
+        _Span(blank.start(), blank.end(), _spaced(text, blank.start(), blank.end(), value))
         for blank, value in zip(blanks, fill.values, strict=False)
         if value is not None
     ]
+
+
+def _spaced(text: str, start: int, end: int, value: str) -> str:
+    """Dots can run straight into a word ("……VNĐ/kWh"); a value there needs a
+    space so it does not fuse with it. Slashes and closing punctuation stay tight,
+    as in a date "01/01/2026" or "…, tầng"."""
+    before = text[start - 1] if start > 0 else ""
+    after = text[end] if end < len(text) else ""
+    lead = " " if before and not before.isspace() and before not in _TIGHT_BEFORE else ""
+    trail = " " if after and not after.isspace() and after not in _TIGHT_AFTER else ""
+    return f"{lead}{value}{trail}"
 
 
 def _rewrite_texts(texts: list[str], spans: list[_Span]) -> list[str]:

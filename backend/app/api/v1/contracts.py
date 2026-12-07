@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.common.deps import PaginationDep, StaffDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
-from app.core.constants import QueryParam, Route, Tag
+from app.core.constants import Header, MediaType, QueryParam, Route, Tag
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
 from app.schemas.invoice import FinalInvoiceInput, InvoiceSchema
 from app.services.contract import contract_service
+from app.services.contract_document import contract_document_service
 from app.services.final_invoice import final_invoice_service
 
 router = APIRouter(tags=[Tag.CONTRACTS])
@@ -30,6 +31,21 @@ async def list_contracts(
 @router.get(Route.CONTRACT_DETAIL, response_model=DataResponse[ContractSchema])
 async def get_contract(contract_id: str, _: StaffDep) -> DataResponse[ContractSchema]:
     return DataResponse(data=await contract_service.get(contract_id))
+
+
+@router.get(Route.CONTRACT_DOCUMENT)
+async def download_document(contract_id: str, _: StaffDep) -> Response:
+    """The contract as a Word file, filled from the owner's template. Bytes, not JSON."""
+    contract, content = await contract_document_service.render(contract_id)
+    return Response(
+        content=content,
+        media_type=MediaType.DOCX,
+        headers={
+            Header.CONTENT_DISPOSITION: Header.ATTACHMENT_TEMPLATE.format(
+                name=contract_document_service.filename(contract)
+            )
+        },
+    )
 
 
 @router.post(
