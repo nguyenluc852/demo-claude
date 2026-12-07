@@ -1,0 +1,49 @@
+# In hợp đồng cho thuê ra file Word — thiết kế
+
+Trạng thái: **chờ người dùng duyệt**. Các điểm đánh dấu *(quyết định của builder)* là lựa chọn của mình, cần người dùng xem lại.
+
+## Mục đích
+Chủ trọ có sẵn file mẫu `HỢP ĐỒNG CHO THUÊ PHÒNG TRỌ.docx` (hợp đồng 17 điều + 3 phụ lục, đã dùng thật). Ở CMS, từ một hợp đồng đã ký, bấm một nút để tải về file Word đã điền sẵn thông tin hệ thống đang có, rồi in và ký.
+
+## Mục tiêu / không mục tiêu
+- Mục tiêu: nút "In hợp đồng" ở CMS tải về `.docx` sinh từ file mẫu; chỉ điền vào chỗ chấm `……`.
+- **Ràng buộc cứng (người dùng): tuyệt đối không sửa format file mẫu.** Chữ cố định, đoạn, font, bảng, đánh số, lề, footer, phụ lục giữ nguyên từng byte ngoài các ô được điền.
+- Không làm: khách thuê tự tải hợp đồng ở cổng khách; xuất PDF; sửa nội dung điều khoản; thêm field mới (ngày sinh, nghề nghiệp, địa chỉ thường trú, nơi cấp CCCD, số hợp đồng, người đại diện và tài khoản Bên A) vào hệ thống.
+- Anti-goal: file ra khác mẫu về định dạng; điền sai dữ liệu vào ô; bịa giá trị cho chỗ hệ thống không có dữ liệu.
+
+## Quyết định (người dùng đã nói)
+- **Chỗ nào hệ thống không có dữ liệu thì để nguyên chỗ chấm để viết tay**, chỉ điền phần có dữ liệu.
+- **Địa chỉ đổi thành "Số nhà 1 ngách 75/8 Phú Đô, Từ Liêm, Hà Nội"**, thay chữ cứng "9 ngách 8/11/36/89 (Phú Đô)" của mẫu. Áp dụng cho mọi chỗ mẫu nêu địa chỉ nhà trọ: Điều 1, dòng "tại số …" ở đầu hợp đồng, "Địa điểm" của Phụ lục 01, dòng giới thiệu Phụ lục 02. Địa chỉ này là hằng, không lấy từ tòa nhà *(người dùng nói "đổi phần địa chỉ", mình hiểu là đúng các chỗ ấy; hai tòa dùng chung địa chỉ này)*.
+
+## Điền gì, từ đâu
+| Ô trong mẫu | Nguồn |
+|---|---|
+| Ngày ký (ngày/tháng/năm) | ngày in |
+| Bên B: họ tên, CCCD, điện thoại, số người ở | hợp đồng (`tenant_name`, `tenant_id_card`, `tenant_phone`, `occupants`) |
+| Số xe máy, biển số xe | danh sách xe đã khai của hợp đồng (các biển cách nhau dấu phẩy; chưa khai thì để trống) |
+| Họ tên người ở cùng (4 dòng) | danh sách người ở cùng; "Sinh năm" để trống |
+| Số phòng, tầng, diện tích | phòng |
+| Số tháng, từ ngày, đến hết ngày | hợp đồng (`start_date`, `end_date`); số tháng làm tròn theo khoảng ngày |
+| Giá thuê (số và chữ) | giá phòng của hợp đồng |
+| Tiền đặt cọc | `deposit` |
+| Điện, nước, wifi, phí dịch vụ chung | bảng giá của tòa chứa phòng |
+| Phí xe điện | từ số xe điện của hợp đồng và giá dịch vụ xe điện *(builder: số xe bằng 0 thì để trống)* |
+| Số tiền Phụ lục 01, danh mục tài sản | giữ nguyên chữ của mẫu |
+
+**Để trống (không có dữ liệu):** số hợp đồng; Bên A (người đại diện, điện thoại, tài khoản); Bên B (ngày sinh, nghề nghiệp, địa chỉ thường trú, ngày/nơi cấp CCCD); năm sinh người ở cùng; phí gửi xe; ngày bàn giao; ngày hiệu lực khác ngày ký; ngày và chỉ số công tơ ở Phụ lục 01; cột "Tình trạng khi bàn giao".
+
+## Phương án đã cân nhắc
+1. **Sửa trực tiếp `document.xml` của mẫu, thay đúng từng đoạn chữ chấm (chọn)**: giữ nguyên mọi thứ khác, không thêm thư viện nặng, kiểm chứng được bằng cách so XML.
+2. Chèn placeholder `{{...}}` vào mẫu rồi dùng thư viện template: sửa chính file mẫu, trái ràng buộc cứng.
+3. Dựng lại hợp đồng bằng python-docx/PDF: không giữ được định dạng của mẫu.
+
+## Thiết kế
+- File mẫu để nguyên trong repo (`backend/app/templates/`), không bị sửa.
+- Mẫu tách chữ thành nhiều đoạn nhỏ (ví dụ `…` nằm riêng một đoạn), nên mỗi ô điền được khai báo là *nhãn + vị trí chỗ chấm*, thay đoạn chấm bằng giá trị và giữ nguyên định dạng của đoạn đó. Chỗ chấm thừa kề bên (nếu có) được xóa để dòng không bị lặp chấm.
+- Backend: `GET /contracts/{id}/document` (nhân viên mới gọi được, theo `auth-and-roles`), trả bytes `.docx` — ngoại lệ không phải envelope JSON, như PDF hóa đơn; ghi vào rule `api-contract`. Dịch vụ dựng file nằm ở tầng `services/`, route mỏng. Tên file tải về theo số phòng và tên khách.
+- Tiền bằng chữ: viết một helper đọc số tiếng Việt trong `common/` (chưa có).
+- Frontend: nút "In hợp đồng" ở màn chi tiết/ hàng của hợp đồng, có trạng thái `loading` chống bấm đúp; chuỗi trong `strings.ts`, đường dẫn trong `api.ts`.
+- Kiểm chứng: test đối chiếu — với mọi đoạn không nằm trong danh sách ô điền, XML phải giống mẫu từng byte; mỗi ô điền có test; ô thiếu dữ liệu vẫn giữ nguyên chỗ chấm; file mở được bằng python-docx.
+
+## Để builder quyết
+Cách cắt số tháng, định dạng ngày (`dd/mm/yyyy`), định dạng tiền (`6.000.000`), tên file tải về, vị trí chính xác của nút trên giao diện.
