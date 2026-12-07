@@ -200,18 +200,40 @@ def test_fixed_services_without_a_template_line_are_added(
     client: TestClient, auth: dict[str, str]
 ) -> None:
     """The default list has a security fee the template has no line for; a service
-    added in settings follows it, per room or per person."""
+    added in settings follows it, per room or per person. The washing machine is
+    in the default list too, but this contract did not tick it."""
     room = create_room(client, auth)
     _new_service(
         client, auth, room["building_id"],
-        code="laundry", name="Phí giặt", unit_price=40_000, unit=ServiceUnit.PER_PERSON,
+        code="gym", name="Phí phòng gym", unit_price=40_000, unit=ServiceUnit.PER_PERSON,
     )
     data = _download(client, auth, _contract(client, auth, room)["id"])
 
     assert _added_lines(data) == [
         f"● Phí an ninh & PCCC: {group_thousands(50_000)} {ContractDocText.RATE_PER_MONTH};",
-        f"● Phí giặt: {group_thousands(40_000)} {ContractDocText.RATE_PER_PERSON};",
+        f"● Phí phòng gym: {group_thousands(40_000)} {ContractDocText.RATE_PER_PERSON};",
     ]
+
+
+def test_laundry_line_in_word_only_when_ticked(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    laundry = f"● Phí máy giặt chung: {group_thousands(100_000)} {ContractDocText.RATE_PER_ROOM};"
+    ticked = _contract(client, auth, uses_laundry=True)
+    room = create_room(client, auth, room_number="102")
+    unticked = _contract(client, auth, room, tenant_email="b@example.com")
+
+    assert laundry in _added_lines(_download(client, auth, ticked["id"]))
+    assert laundry not in _added_lines(_download(client, auth, unticked["id"]))
+
+
+def test_laundry_line_absent_when_service_is_off(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    room = create_room(client, auth)
+    _set_service(client, auth, room["building_id"], ServiceCode.LAUNDRY, active=False)
+    data = _download(client, auth, _contract(client, auth, room, uses_laundry=True)["id"])
+    assert not any("máy giặt" in line for line in _added_lines(data))
 
 
 def test_inactive_and_metered_services_are_not_added(

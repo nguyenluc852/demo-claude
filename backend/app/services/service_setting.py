@@ -29,11 +29,13 @@ from app.schemas.service import (
     ServiceCreate,
     ServiceSchema,
     ServiceUpdate,
+    TenantServiceSchema,
 )
 
 # `list` is a method on this service and shadows the builtin inside the class
 # body, so the return type is spelled out here, as services/room.py does.
 PublicServices = list[PublicServiceSchema]
+TenantServices = list[TenantServiceSchema]
 
 DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
     {
@@ -86,7 +88,30 @@ DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
         "category": ServiceCategory.FIXED,
         "active": True,
     },
+    {
+        # Per room per month, billed only to contracts that tick `uses_laundry`.
+        Field.CODE: ServiceCode.LAUNDRY,
+        "name": "Phí máy giặt chung",
+        "unit_price": 100000.0,
+        "unit": ServiceUnit.PER_ROOM,
+        "category": ServiceCategory.FIXED,
+        "active": True,
+    },
 )
+
+
+def service_applies(
+    code: str, unit: str, *, electric_vehicles: int, uses_laundry: bool
+) -> bool:
+    """Whether a price-list row concerns one contract at all.
+
+    The single rule invoices, the tenant's price list and the printed contract
+    share: the EV fee only with an electric vehicle, the washing machine only
+    when the contract ticks it, every other service always.
+    """
+    if unit == ServiceUnit.PER_EV and electric_vehicles == 0:
+        return False
+    return code != ServiceCode.LAUNDRY or uses_laundry
 
 
 class ServiceSettingService:
@@ -164,6 +189,28 @@ class ServiceSettingService:
         return sorted(
             services,
             key=lambda s: (s.building_name, ServiceCategory.ALL.index(s.category), s.name),
+        )
+
+    async def for_contract(
+        self, building_id: str, *, electric_vehicles: int, uses_laundry: bool
+    ) -> TenantServices:
+        """One building's switched-on prices that concern one contract.
+
+        Ordered like the homepage list: by `ServiceCategory.ALL`, then by name.
+        """
+        prices = await self.active_map(building_id)
+        services = [
+            TenantServiceSchema.model_validate(row)
+            for row in prices.values()
+            if service_applies(
+                str(row.get(Field.CODE)),
+                str(row.get(Field.UNIT)),
+                electric_vehicles=electric_vehicles,
+                uses_laundry=uses_laundry,
+            )
+        ]
+        return sorted(
+            services, key=lambda s: (ServiceCategory.ALL.index(s.category), s.name)
         )
 
     async def get(self, service_id: str) -> ServiceSchema:

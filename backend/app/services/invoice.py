@@ -43,7 +43,7 @@ from app.schemas.invoice import (
 )
 from app.schemas.tenant import TenantBalance
 from app.services.email import render_invoice_email, send_email
-from app.services.service_setting import service_setting_service
+from app.services.service_setting import service_applies, service_setting_service
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,7 @@ class InvoiceService:
         water_usage: float,
         occupants: int,
         electric_vehicles: int,
+        uses_laundry: bool,
         meters: dict[str, tuple[float, float]],
         building_id: str,
         ratio: float = 1.0,
@@ -126,10 +127,13 @@ class InvoiceService:
                 old_new = meters.get(code)
                 meter_old, meter_new = old_new if old_new else (None, None)
             else:
-                quantity = _fixed_quantity(unit, occupants, electric_vehicles)
-                if unit == ServiceUnit.PER_EV and quantity == 0:
-                    # No electric vehicle, no charge — and no zero line either.
+                if not service_applies(
+                    code, unit, electric_vehicles=electric_vehicles, uses_laundry=uses_laundry
+                ):
+                    # No electric vehicle or no washing machine, no charge — and
+                    # no zero line either.
                     continue
+                quantity = _fixed_quantity(unit, occupants, electric_vehicles)
                 meter_old = meter_new = None
 
             share = ratio if category != ServiceCategory.METERED else 1.0
@@ -178,6 +182,8 @@ class InvoiceService:
             occupants=occupants,
             # Contracts signed before the field existed have no EVs.
             electric_vehicles=int(contract.get(Field.ELECTRIC_VEHICLES, 0)),
+            # Likewise, contracts from before the flag never use the washing machine.
+            uses_laundry=bool(contract.get(Field.USES_LAUNDRY, False)),
             meters=meters,
             building_id=str(room[Field.BUILDING_ID]),
             ratio=ratio,

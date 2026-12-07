@@ -67,3 +67,13 @@ class PublicServiceSchema(BaseModel):
     unit_price: float
     unit: str
     category: str
+
+
+class TenantServiceSchema(BaseModel):
+    """One line of the price list that applies to a tenant's own contract."""
+
+    code: str
+    name: str
+    unit_price: float
+    unit: str
+    category: str
