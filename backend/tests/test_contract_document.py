@@ -136,6 +136,18 @@ def test_fills_known_fields(client: TestClient, auth: dict[str, str]) -> None:
     assert f"{DocxField.WATER} {group_thousands(25_000)} VNĐ/m³;" in full_text(data)
 
 
+def test_fractional_rent_number_and_words_agree(client: TestClient, auth: dict[str, str]) -> None:
+    room = create_room(client, auth, base_price=3_500_000.6)
+    contract = _contract(client, auth, room)
+    data = _download(client, auth, contract["id"])
+
+    assert paragraph_with(data, DocxField.RENT).startswith(
+        f"{DocxField.RENT} {group_thousands(3_500_001)} VNĐ/tháng"
+    )
+    words = ContractDocText.AMOUNT_IN_WORDS.format(words=to_words_vi(3_500_001))
+    assert f"{DocxField.RENT_IN_WORDS} {words})." in full_text(data)
+
+
 def test_unknown_fields_left_blank(client: TestClient, auth: dict[str, str]) -> None:
     contract = _contract(client, auth)
     data = _download(client, auth, contract["id"])

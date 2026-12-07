@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from app.common.docx_fill import DocxTemplate, FieldFill
-from app.common.money import group_thousands, to_words_vi
+from app.common.money import group_thousands, to_vnd, to_words_vi
 from app.core.constants import (
     ContractDocument,
     DocxField,
@@ -102,7 +102,8 @@ class ContractDocumentService:
         vehicles, vehicle_count = await household_service.list_vehicles(
             contract.id, 0, Pagination.GRID_SIZE
         )
-        rent = float(room.get(Field.BASE_PRICE, 0))
+        # Rounded once, so the figure and the amount in words are the same number.
+        rent = to_vnd(float(room.get(Field.BASE_PRICE, 0)))
         today = _day_parts(date.today())
 
         party_b = (DocxField.TENANT_SECTION_START, DocxField.TENANT_SECTION_END)
