@@ -8,6 +8,7 @@ import {
   createContract,
   deleteContract,
   fetchContracts,
+  printContract,
   resendVerification,
   updateContract,
 } from '../../store/slices/contractsSlice'
@@ -41,6 +42,11 @@ const EMPTY_FORM: ContractInput = {
   tenant_id_card: '',
   tenant_phone: '',
   tenant_email: '',
+  tenant_birth_date: '',
+  tenant_occupation: '',
+  tenant_address: '',
+  tenant_id_card_date: '',
+  tenant_id_card_place: '',
   start_date: '',
   end_date: '',
   deposit: 0,
@@ -57,6 +63,13 @@ function toForm(contract: Contract): ContractInput {
     tenant_id_card: contract.tenant_id_card,
     tenant_phone: contract.tenant_phone,
     tenant_email: contract.tenant_email,
+    tenant_birth_date: contract.tenant_birth_date ? toDateInput(contract.tenant_birth_date) : '',
+    tenant_occupation: contract.tenant_occupation ?? '',
+    tenant_address: contract.tenant_address ?? '',
+    tenant_id_card_date: contract.tenant_id_card_date
+      ? toDateInput(contract.tenant_id_card_date)
+      : '',
+    tenant_id_card_place: contract.tenant_id_card_place ?? '',
     start_date: toDateInput(contract.start_date),
     end_date: toDateInput(contract.end_date),
     deposit: contract.deposit,
@@ -72,11 +85,15 @@ function toIso(date: string): string {
   return new Date(date).toISOString()
 }
 
+/** An optional date box left empty is sent as "no date", not as an invalid one. */
+function toOptionalIso(date: string | null | undefined): string | null {
+  return date ? toIso(date) : null
+}
+
 export function ContractManager() {
   const dispatch = useAppDispatch()
-  const { entities, status, submitting, resendingIds, notice, error } = useAppSelector(
-    (state) => state[SLICE.contracts],
-  )
+  const { entities, status, submitting, resendingIds, printingIds, notice, error } =
+    useAppSelector((state) => state[SLICE.contracts])
   const rooms = useAppSelector((state) => state[SLICE.rooms].entities)
 
   const [open, setOpen] = useState(false)
@@ -135,6 +152,8 @@ export function ContractManager() {
     event.preventDefault()
     const payload = {
       ...form,
+      tenant_birth_date: toOptionalIso(form.tenant_birth_date),
+      tenant_id_card_date: toOptionalIso(form.tenant_id_card_date),
       start_date: toIso(form.start_date),
       end_date: toIso(form.end_date),
       electric_vehicles: usesEv ? form.electric_vehicles : 0,
@@ -265,6 +284,20 @@ export function ContractManager() {
                           {STRINGS.finalInvoice.action}
                         </Button>
                       )}
+                      {/* A terminated contract still prints: it is the paper on file. */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={printingIds.includes(contract.id)}
+                        loadingLabel={STRINGS.contract.printing}
+                        onClick={() =>
+                          void dispatch(
+                            printContract({ id: contract.id, roomNumber: contract.room_number }),
+                          )
+                        }
+                      >
+                        {STRINGS.contract.printAction}
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
                         {STRINGS.common.edit}
                       </Button>
@@ -352,6 +385,38 @@ export function ContractManager() {
                 value={form.tenant_id_card}
                 required
                 onChange={(event) => update('tenant_id_card', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.contract.idCardDateLabel}
+                name="tenant_id_card_date"
+                type="date"
+                value={form.tenant_id_card_date ?? ''}
+                onChange={(event) => update('tenant_id_card_date', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.contract.idCardPlaceLabel}
+                name="tenant_id_card_place"
+                value={form.tenant_id_card_place ?? ''}
+                onChange={(event) => update('tenant_id_card_place', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.contract.birthDateLabel}
+                name="tenant_birth_date"
+                type="date"
+                value={form.tenant_birth_date ?? ''}
+                onChange={(event) => update('tenant_birth_date', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.contract.occupationLabel}
+                name="tenant_occupation"
+                value={form.tenant_occupation ?? ''}
+                onChange={(event) => update('tenant_occupation', event.target.value)}
+              />
+              <FormField
+                label={STRINGS.contract.addressLabel}
+                name="tenant_address"
+                value={form.tenant_address ?? ''}
+                onChange={(event) => update('tenant_address', event.target.value)}
               />
               <FormField
                 label={STRINGS.contract.phoneLabel}

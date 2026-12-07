@@ -12,6 +12,7 @@ import {
   setStatusFilter,
 } from '../../store/slices/invoicesSlice'
 import type { Invoice } from '../../types/models'
+import { saveBlob } from '../../utils/download'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   INVOICE_STATUS_OPTIONS,
@@ -24,12 +25,11 @@ import { EmptyState, InvoiceLineTable, Modal, Notice, StatusBadge } from '../mol
 /** Downloads the PDF the API renders, then releases the temporary object URL. */
 async function downloadPdf(invoice: Invoice) {
   const blob = await invoicesApi.pdf(invoice.id)
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${invoice.room_number ?? invoice.id}-${invoice.period}.pdf`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveBlob(blob, `${invoice.room_number ?? invoice.id}-${invoice.period}.pdf`)
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : STRINGS.errors.generic
 }
 
 export function InvoiceManager() {
@@ -42,6 +42,9 @@ export function InvoiceManager() {
 
   const [selected, setSelected] = useState<Invoice | null>(null)
   const [paidAmount, setPaidAmount] = useState('')
+  // The PDF download is not a store request, so its state lives here.
+  const [pdfLoading, setPdfLoading] = useState(false)
+  const [pdfError, setPdfError] = useState<string | null>(null)
 
   useEffect(() => {
     void dispatch(fetchInvoices({ status: statusFilter, period: periodFilter }))
@@ -57,7 +60,23 @@ export function InvoiceManager() {
     }
   }, [entities, selected])
 
+  async function onDownloadPdf(invoice: Invoice) {
+    if (pdfLoading) {
+      return
+    }
+    setPdfLoading(true)
+    setPdfError(null)
+    try {
+      await downloadPdf(invoice)
+    } catch (error) {
+      setPdfError(errorText(error))
+    } finally {
+      setPdfLoading(false)
+    }
+  }
+
   function openDetail(invoice: Invoice) {
+    setPdfError(null)
     setSelected(invoice)
     setPaidAmount(String(invoice.paid_amount))
   }
@@ -186,7 +205,12 @@ export function InvoiceManager() {
           busyLabel={STRINGS.common.updating}
           footer={
             <>
-              <Button variant="secondary" onClick={() => void downloadPdf(selected)}>
+              <Button
+                variant="secondary"
+                loading={pdfLoading}
+                loadingLabel={STRINGS.invoice.pdfLoading}
+                onClick={() => void onDownloadPdf(selected)}
+              >
                 {STRINGS.invoice.pdfAction}
               </Button>
               <Button
@@ -200,6 +224,7 @@ export function InvoiceManager() {
             </>
           }
         >
+          {pdfError ? <Notice message={pdfError} tone="danger" /> : null}
           <InvoiceLineTable invoice={selected} />
 
           <div className="invoice-total">

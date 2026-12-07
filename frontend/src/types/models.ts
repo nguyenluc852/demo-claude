@@ -124,6 +124,11 @@ export interface Contract {
   tenant_id_card: string
   tenant_phone: string
   tenant_email: string
+  tenant_birth_date: string | null
+  tenant_occupation: string | null
+  tenant_address: string | null
+  tenant_id_card_date: string | null
+  tenant_id_card_place: string | null
   start_date: string
   end_date: string
   deposit: number
@@ -142,6 +147,11 @@ export interface ContractInput {
   tenant_id_card: string
   tenant_phone: string
   tenant_email: string
+  tenant_birth_date?: string | null
+  tenant_occupation?: string | null
+  tenant_address?: string | null
+  tenant_id_card_date?: string | null
+  tenant_id_card_place?: string | null
   start_date: string
   end_date: string
   deposit: number

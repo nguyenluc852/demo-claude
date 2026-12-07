@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   API_ROUTES,
   CONTRACT_STATUS,
+  DOWNLOAD_FILENAME,
   EV_MAX,
   PAYMENT_CYCLE,
   ROOM_STATUS,
@@ -41,6 +42,11 @@ const unverified: Contract = {
   tenant_id_card: '079000000001',
   tenant_phone: '0900000000',
   tenant_email: 'unverified@example.com',
+  tenant_birth_date: null,
+  tenant_occupation: null,
+  tenant_address: null,
+  tenant_id_card_date: null,
+  tenant_id_card_place: null,
   start_date: '2026-01-01T00:00:00',
   end_date: '2026-12-31T00:00:00',
   deposit: 2_000_000,
@@ -252,6 +258,38 @@ describe('ContractManager electric vehicles', () => {
   })
 })
 
+describe('ContractManager tenant details for the printed contract', () => {
+  it('sends the birth date, job, address and ID card issue date and place', async () => {
+    const patches = await openEdit(unverified)
+
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.birthDateLabel), '1995-03-07')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.occupationLabel), 'Kỹ sư')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.addressLabel), '12 Trần Duy Hưng')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.idCardDateLabel), '2021-04-15')
+    await userEvent.type(screen.getByLabelText(STRINGS.contract.idCardPlaceLabel), 'Cục CSQLHC')
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({
+      tenant_birth_date: '1995-03-07T00:00:00.000Z',
+      tenant_occupation: 'Kỹ sư',
+      tenant_address: '12 Trần Duy Hưng',
+      tenant_id_card_date: '2021-04-15T00:00:00.000Z',
+      tenant_id_card_place: 'Cục CSQLHC',
+    })
+  })
+
+  it('leaves the details empty on a contract that has none, and sends no date', async () => {
+    const patches = await openEdit(unverified)
+    expect(screen.getByLabelText(STRINGS.contract.birthDateLabel)).toHaveValue('')
+
+    await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ tenant_birth_date: null, tenant_id_card_date: null })
+  })
+})
+
 describe('ContractManager final invoice', () => {
   it('offers the final invoice on a live contract and not on a terminated one', async () => {
     const ended: Contract = {
@@ -276,5 +314,147 @@ describe('ContractManager final invoice', () => {
     expect(
       await screen.findByText(`${STRINGS.finalInvoice.heading} · ${unverified.room_number}`),
     ).toBeInTheDocument()
+  })
+})
+
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+/**
+ * Serves the list and holds the document request open until `release` is
+ * called, so the pending state of a row can be observed. `fail` answers it
+ * with the error envelope instead of the `.docx` bytes.
+ */
+function stubDocumentApi(contracts: Contract[], { fail = false } = {}) {
+  const documentCalls: string[] = []
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string) => {
+      const target = contracts.find((contract) =>
+        input.includes(API_ROUTES.contractDocument(contract.id)),
+      )
+      if (target) {
+        documentCalls.push(input)
+        return held.then(() =>
+          fail
+            ? Response.json(
+                { error: { code: 'internal_error', message: STRINGS.errors.generic } },
+                { status: 500 },
+              )
+            : new Response(new Blob(['docx']), {
+                headers: {
+                  'Content-Type': DOCX_TYPE,
+                  'Content-Disposition': 'attachment; filename="hop-dong.docx"',
+                },
+              }),
+        )
+      }
+      if (input.includes(API_ROUTES.contracts)) {
+        return Promise.resolve(
+          Response.json({
+            data: contracts,
+            meta: { page: 1, size: contracts.length, total: contracts.length },
+          }),
+        )
+      }
+      return Promise.resolve(Response.json({ data: [room], meta: { page: 1, size: 1, total: 1 } }))
+    }),
+  )
+  return { documentCalls, release: () => release() }
+}
+
+/** jsdom has no object URLs and cannot follow a download link; record the file name instead. */
+function stubDownload() {
+  const saved: string[] = []
+  const created: Blob[] = []
+  URL.createObjectURL = (blob: Blob) => {
+    created.push(blob)
+    return 'blob:contract'
+  }
+  URL.revokeObjectURL = () => {}
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download)
+    })
+  return { saved, created, restore: () => click.mockRestore() }
+}
+
+function printButton(contract: Contract) {
+  return row(contract).getByRole('button', { name: STRINGS.contract.printAction })
+}
+
+describe('ContractManager print contract', () => {
+  it('offers printing on a terminated contract too', async () => {
+    const ended: Contract = {
+      ...verified,
+      id: 'contract-4',
+      tenant_email: 'ended@example.com',
+      status: CONTRACT_STATUS.terminated,
+    }
+    stubDocumentApi([unverified, ended])
+    renderWithStore(<ContractManager />)
+    await screen.findByText(ended.tenant_email)
+
+    expect(printButton(ended)).toBeInTheDocument()
+  })
+
+  it('downloads the document of that contract and names the file after its room', async () => {
+    const api = stubDocumentApi([unverified, verified])
+    const download = stubDownload()
+    renderWithStore(<ContractManager />)
+    await screen.findByText(unverified.tenant_email)
+
+    await userEvent.click(printButton(verified))
+    api.release()
+
+    await waitFor(() => expect(download.saved).toHaveLength(1))
+    expect(api.documentCalls).toHaveLength(1)
+    expect(api.documentCalls[0]).toContain(API_ROUTES.contractDocument(verified.id))
+    expect(download.created[0]?.type).toBe(DOCX_TYPE)
+    expect(download.saved[0]).toBe(DOWNLOAD_FILENAME.contractDocument(verified.room_number!))
+    download.restore()
+  })
+
+  // One row in flight must not lock the others (`async-ui-state`), and a
+  // second click on the busy row must not start a second download.
+  it('locks only that row while the file is coming and ignores a second click', async () => {
+    const api = stubDocumentApi([unverified, alsoUnverified])
+    const download = stubDownload()
+    renderWithStore(<ContractManager />)
+    await screen.findByText(unverified.tenant_email)
+
+    await userEvent.click(printButton(unverified))
+    const busy = await waitFor(() =>
+      row(unverified).getByRole('button', { name: STRINGS.contract.printing }),
+    )
+    expect(busy).toBeDisabled()
+    await userEvent.click(busy)
+    expect(printButton(alsoUnverified)).toBeEnabled()
+
+    api.release()
+    await waitFor(() => expect(printButton(unverified)).toBeEnabled())
+    expect(api.documentCalls).toHaveLength(1)
+    expect(download.saved).toHaveLength(1)
+    download.restore()
+  })
+
+  it('shows the error when the document cannot be built', async () => {
+    const api = stubDocumentApi([unverified], { fail: true })
+    const download = stubDownload()
+    renderWithStore(<ContractManager />)
+    await screen.findByText(unverified.tenant_email)
+
+    await userEvent.click(printButton(unverified))
+    api.release()
+
+    expect(await screen.findByText(STRINGS.errors.generic)).toBeInTheDocument()
+    expect(download.saved).toHaveLength(0)
+    expect(printButton(unverified)).toBeEnabled()
+    download.restore()
   })
 })

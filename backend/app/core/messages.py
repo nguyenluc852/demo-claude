@@ -212,3 +212,43 @@ class PdfText:
     PRORATION_LABEL: Final = "Tinh theo ngay o"
     PRORATION_VALUE: Final = "{days_stayed}/{days_in_period} ngay"
     FILENAME: Final = "invoice-{room_number}-{period}.pdf"
+
+
+class ContractDocText:
+    """Text the printed contract writes into the template's blanks."""
+
+    AMOUNT_IN_WORDS: Final = "{words} đồng"
+    EV_FEE: Final = "{price} VNĐ/xe/tháng × {count} xe"
+    # No electric vehicle on the contract: the price list's rate alone.
+    EV_RATE: Final = "{price} VNĐ/xe/tháng"
+    ROOM_UNIT_LOWER: Final = "phòng"
+    # A fixed service the template has no line for gets its own line in 5.1.
+    EXTRA_LABEL: Final = "● {name}: "
+    EXTRA_SUFFIX: Final = " {rate};"
+    RATE_PER_MONTH: Final = "VNĐ/tháng"
+    RATE_PER_ROOM: Final = "VNĐ/phòng/tháng"
+    RATE_PER_PERSON: Final = "VNĐ/người/tháng"
+    RATE_PER_EV: Final = "VNĐ/xe/tháng"
+    ROOM_UNIT: Final = "Phòng"
+    DATE: Final = "{}/{}/{}"
+    LIST_SEPARATOR: Final = ", "
+    DECIMAL_SEPARATOR: Final = ","
+    FILENAME: Final = "hop-dong-{room_number}-{tenant}.docx"
+    FILENAME_FALLBACK: Final = "khach"
+
+
+class MoneyWords:
+    """The words `to_words_vi` reads an amount with."""
+
+    DIGITS: Final = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín")
+    # Scales of a three-digit group; past "tỷ" they repeat with "tỷ" appended.
+    SCALES: Final = ("", "nghìn", "triệu")
+    BILLION: Final = "tỷ"
+    HUNDRED: Final = "trăm"
+    TEN: Final = "mười"
+    TENS: Final = "mươi"
+    # A zero tens digit before a non-zero unit: "một trăm lẻ một".
+    ZERO_TENS: Final = "lẻ"
+    # Spoken forms a unit takes after "mươi"/"mười".
+    ONE_AFTER_TENS: Final = "mốt"
+    FIVE_AFTER_TENS: Final = "lăm"
