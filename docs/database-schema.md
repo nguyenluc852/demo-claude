@@ -61,6 +61,7 @@ erDiagram
         string payment_cycle
         int occupants
         int electric_vehicles
+        bool uses_laundry "thiếu = false"
         int resident_count "bộ đếm hạn mức"
         string note
         string status "active|expiring|overdue|terminated"
@@ -200,4 +201,4 @@ erDiagram
 - **Trường chụp sao chép (denormalize):** `building_id` được chép từ phòng sang `contracts`, `meter_readings`, `invoices`, `move_out_notices` để lọc theo tòa mà không cần nối lại về phòng.
 - **Một phòng, một kỳ, một hóa đơn:** khách cũ trả phòng giữa tháng và khách mới vào cùng tháng dùng chung khóa `(room_id, period)`, nên kỳ đó thuộc đúng một hợp đồng (xem rule `domain-invariants`).
 - **Ghi chú về index:** `contracts` có index trên `email`, nhưng document hợp đồng lưu địa chỉ ở trường `tenant_email`, nên index này hiện không phục vụ truy vấn nào. Chưa sửa, chỉ ghi nhận.
-- **Các trường cố định trong schema Pydantic:** năm trường mới của hợp đồng (`tenant_birth_date`, `tenant_occupation`, `tenant_address`, `tenant_id_card_date`, `tenant_id_card_place`) là tùy chọn; hợp đồng cũ không có chúng.
+- **Các trường cố định trong schema Pydantic:** năm trường mới của hợp đồng (`tenant_birth_date`, `tenant_occupation`, `tenant_address`, `tenant_id_card_date`, `tenant_id_card_place`) là tùy chọn; hợp đồng cũ không có chúng. `uses_laundry` cũng vậy: hợp đồng cũ không có trường này đọc ra `false`.
