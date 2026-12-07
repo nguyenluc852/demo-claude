@@ -176,6 +176,14 @@ def test_escapes_xml() -> None:
     assert "Họ và tên: A & B <x>" in texts
 
 
+def test_control_characters_are_cleaned() -> None:
+    """XML 1.0 has no place for most control characters; a line break or tab in a
+    one-line blank reads as a space."""
+    filled = _fill(FieldFill(anchor="Họ và tên:", values=("A\x00B\x0bC\x1fD\tE\nF\r\nG",)))
+    ElementTree.fromstring(document_xml(filled))
+    assert paragraph_with(filled, "Họ và tên:") == "Họ và tên: ABCD E F  G"
+
+
 def test_output_is_valid_docx() -> None:
     filled = _fill(FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",)))
     with zipfile.ZipFile(io.BytesIO(filled)) as archive:

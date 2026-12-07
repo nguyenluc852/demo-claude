@@ -221,6 +221,14 @@ def test_special_characters_in_name(client: TestClient, auth: dict[str, str]) ->
     assert f"Họ và tên: {name}" in full_text(data)
 
 
+def test_control_characters_in_name(client: TestClient, auth: dict[str, str]) -> None:
+    contract = _contract(client, auth, tenant_name="Bad\x0bName")
+    data = _download(client, auth, contract["id"])
+
+    ElementTree.fromstring(document_xml(data))
+    assert paragraph_with(data, DocxField.TENANT_NAME) == f"{DocxField.TENANT_NAME} BadName"
+
+
 def test_short_contract_months_at_least_one(client: TestClient, auth: dict[str, str]) -> None:
     contract = _contract(client, auth, start_date=START, end_date="2026-01-10T00:00:00Z")
     data = _download(client, auth, contract["id"])

@@ -46,6 +46,10 @@ _LETTER_IN_SPACES = 2
 _PAD_MIN = 4
 _TIGHT_BEFORE = "/("
 _TIGHT_AFTER = "/,.;:)"
+# A blank is one line inside one `<w:t>`: a line break or tab there reads as a space.
+_WHITESPACE_CONTROL = re.compile(r"[\t\n\r]")
+# Characters XML 1.0 does not allow at all; one would make document.xml unreadable.
+_NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 @dataclass(frozen=True)
@@ -83,9 +87,16 @@ def _is_dot_blank(run: str) -> bool:
     return _ELLIPSIS in run or len(run) > 1
 
 
+def _clean(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _NOT_XML.sub("", _WHITESPACE_CONTROL.sub(" ", value))
+
+
 def _spans(text: str, start: int, fill: FieldFill) -> list[_Span]:
+    values = [_clean(value) for value in fill.values]
     if fill.mode == FillMode.BLANK:
-        value = fill.values[0] if fill.values else None
+        value = values[0] if values else None
         if value is None:
             return []
         gap = _SPACES.match(text, start)
@@ -98,7 +109,7 @@ def _spans(text: str, start: int, fill: FieldFill) -> list[_Span]:
     blanks = [m for m in _DOT_RUN.finditer(text, start) if _is_dot_blank(m.group())]
     return [
         _Span(blank.start(), blank.end(), _spaced(text, blank.start(), blank.end(), value))
-        for blank, value in zip(blanks, fill.values, strict=False)
+        for blank, value in zip(blanks, values, strict=False)
         if value is not None
     ]
 
