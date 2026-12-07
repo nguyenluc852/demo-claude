@@ -168,6 +168,16 @@ def test_missing_region_anchor_fills_nothing() -> None:
     assert filled == template
 
 
+def test_missing_region_end_fills_nothing() -> None:
+    source = template_bytes()
+    xml = document_xml(source).replace("Hai Bên thống nhất giao kết", "Hai Bên giao kết")
+    template = _rezip(source, xml)
+    filled = DocxTemplate(template).fill(
+        [FieldFill(anchor="Họ và tên:", values=("Nguyễn Văn A",), region=REGION)]
+    )
+    assert filled == template
+
+
 def test_escapes_xml() -> None:
     filled = _fill(FieldFill(anchor="Họ và tên:", values=("A & B <x>",)))
     root = ElementTree.fromstring(document_xml(filled))
@@ -182,6 +192,11 @@ def test_control_characters_are_cleaned() -> None:
     filled = _fill(FieldFill(anchor="Họ và tên:", values=("A\x00B\x0bC\x1fD\tE\nF\r\nG",)))
     ElementTree.fromstring(document_xml(filled))
     assert paragraph_with(filled, "Họ và tên:") == "Họ và tên: ABCD E F  G"
+
+
+def test_value_cleaned_to_nothing_keeps_dots() -> None:
+    original = template_bytes()
+    assert _fill(FieldFill(anchor="Họ và tên:", values=("\x0b\n",))) == original
 
 
 def test_output_is_valid_docx() -> None:

@@ -90,7 +90,9 @@ def _is_dot_blank(run: str) -> bool:
 def _clean(value: str | None) -> str | None:
     if value is None:
         return None
-    return _NOT_XML.sub("", _WHITESPACE_CONTROL.sub(" ", value))
+    cleaned = _NOT_XML.sub("", _WHITESPACE_CONTROL.sub(" ", value))
+    # Nothing left to write: keep the blank, as for a value that is not there.
+    return cleaned if cleaned.strip() else None
 
 
 def _spans(text: str, start: int, fill: FieldFill) -> list[_Span]:
