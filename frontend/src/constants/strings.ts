@@ -6,9 +6,10 @@
  */
 export const STRINGS = {
   app: {
-    title: 'Nhà Trọ Huy Long',
+    title: 'An Cư Home',
     tagline: 'Hệ thống quản lý phòng trọ thông minh',
-    shortName: 'Huy Long',
+    shortName: 'An Cư Home',
+    logoAlt: 'An Cư Home',
   },
   health: {
     checking: 'Đang kiểm tra máy chủ…',
@@ -196,6 +197,8 @@ export const STRINGS = {
     occupied: 'Đang thuê',
     maintenance: 'Bảo trì',
     overdue: 'Chậm đóng tiền',
+    soon: 'Sắp trống',
+    soonFrom: (date: string) => `Sắp trống từ ${date}`,
   },
   roomType: {
     studio: 'Studio',

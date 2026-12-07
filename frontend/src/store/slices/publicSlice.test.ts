@@ -19,6 +19,7 @@ const room: PublicRoom = {
   images: ['/img/101.jpg'],
   description: null,
   status: ROOM_STATUS.available,
+  available_from: null,
 }
 
 const lead: LeadInput = { name: 'Khach', phone: '0900000000' }

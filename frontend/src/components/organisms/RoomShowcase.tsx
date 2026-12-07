@@ -6,7 +6,12 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { fetchPublicRooms } from '../../store/slices/publicSlice'
 import type { PublicRoom } from '../../types/models'
 import { formatMoney } from '../../utils/format'
-import { roomStatusLabel, roomStatusTone, roomTypeLabel } from '../../utils/labels'
+import {
+  publicRoomFilterValue,
+  publicRoomLabel,
+  publicRoomTone,
+  roomTypeLabel,
+} from '../../utils/labels'
 import { Button, Spinner, Text } from '../atoms'
 import { EmptyState, ImageGallery, Modal, RoomCard, RoomFilterBar, StatusBadge } from '../molecules'
 
@@ -33,7 +38,7 @@ export function RoomShowcase({ onBookRoom }: RoomShowcaseProps) {
       rooms.filter(
         (room) =>
           (!roomType || room.room_type === roomType) &&
-          (!roomStatus || room.status === roomStatus),
+          (!roomStatus || publicRoomFilterValue(room) === roomStatus),
       ),
     [rooms, roomType, roomStatus],
   )
@@ -122,10 +127,7 @@ export function RoomShowcase({ onBookRoom }: RoomShowcaseProps) {
             </div>
             <div className="field">
               <span>{STRINGS.room.statusLabel}</span>
-              <StatusBadge
-                label={roomStatusLabel(selected.status)}
-                tone={roomStatusTone(selected.status)}
-              />
+              <StatusBadge label={publicRoomLabel(selected)} tone={publicRoomTone(selected)} />
             </div>
           </div>
 

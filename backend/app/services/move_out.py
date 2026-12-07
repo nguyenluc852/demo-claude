@@ -7,7 +7,7 @@ Contracts and rooms are read straight from their collections rather than
 through `contract_service`, which imports this module for its delete cascade.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
@@ -16,7 +16,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import NotFoundError
-from app.core.constants import Business, Collection, Field, Limits, NoticeStatus
+from app.core.constants import Business, Collection, ContractStatus, Field, Limits, NoticeStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.move_out import MoveOutInput, MoveOutNoticeSchema
@@ -84,6 +84,36 @@ class MoveOutService:
                 key, update, return_document=ReturnDocument.AFTER
             )
         return self._decorate(document)
+
+    async def upcoming_vacancies(self) -> dict[str, str]:
+        """Rooms whose tenant leaves in under `Limits.SHORT_NOTICE_DAYS` days:
+        room id → the planned move-out day.
+
+        The notice must belong to the room's live contract. A terminated
+        contract keeps its notice for reading, and its room may by now be let to
+        someone else, so that notice says nothing about the room.
+        """
+        cutoff = (datetime.now().date() + timedelta(days=Limits.SHORT_NOTICE_DAYS)).strftime(
+            Business.DATE_FORMAT
+        )
+        # Days compare as text because the format is year-month-day. Strictly
+        # before the cutoff, as a notice is "short" under the same limit.
+        notices = {
+            str(doc[Field.CONTRACT_ID]): str(doc[Field.MOVE_OUT_DATE])
+            async for doc in self._collection.find({Field.MOVE_OUT_DATE: {"$lt": cutoff}})
+        }
+        if not notices:
+            return {}
+        live = get_collection(Collection.CONTRACTS).find(
+            {
+                Field.ID: {"$in": [ObjectId(contract_id) for contract_id in notices]},
+                Field.STATUS: {"$ne": ContractStatus.TERMINATED},
+            }
+        )
+        return {
+            str(contract[Field.ROOM_ID]): notices[str(contract[Field.ID])]
+            async for contract in live
+        }
 
     async def withdraw(self, contract_id: str) -> None:
         """Idempotent: with no notice left, withdrawing has nothing more to do."""

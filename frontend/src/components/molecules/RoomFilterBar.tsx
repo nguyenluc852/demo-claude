@@ -1,5 +1,5 @@
 import { STRINGS } from '../../constants'
-import { ROOM_STATUS_OPTIONS, ROOM_TYPE_OPTIONS } from '../../utils/labels'
+import { PUBLIC_ROOM_FILTER_OPTIONS, ROOM_TYPE_OPTIONS } from '../../utils/labels'
 import { SelectField } from './SelectField'
 
 interface RoomFilterBarProps {
@@ -32,7 +32,7 @@ export function RoomFilterBar({
         label={STRINGS.home.filterStatusLabel}
         name="room-filter-status"
         value={status}
-        options={ROOM_STATUS_OPTIONS}
+        options={PUBLIC_ROOM_FILTER_OPTIONS}
         placeholder={STRINGS.common.all}
         onChange={onStatusChange}
       />

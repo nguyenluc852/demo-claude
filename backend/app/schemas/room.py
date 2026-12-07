@@ -89,3 +89,5 @@ class PublicRoomSchema(BaseModel):
     images: list[str]
     description: str | None
     status: str
+    # Set on a let room whose tenant leaves soon: the day it frees up (`YYYY-MM-DD`).
+    available_from: str | None = None

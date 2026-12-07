@@ -49,6 +49,9 @@ export const ROOM_STATUS = {
   overdue: 'overdue',
 } as const
 
+/** The homepage lists vacant rooms and rooms freeing up soon; this is the second filter value. */
+export const ROOM_FILTER_SOON = 'soon'
+
 export const ROOM_TYPE = {
   studio: 'studio',
   oneBedroom: '1pn',
