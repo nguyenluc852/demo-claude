@@ -12,6 +12,7 @@ import {
   setStatusFilter,
 } from '../../store/slices/invoicesSlice'
 import type { Invoice } from '../../types/models'
+import { saveBlob } from '../../utils/download'
 import { formatDate, formatMoney } from '../../utils/format'
 import {
   INVOICE_STATUS_OPTIONS,
@@ -24,12 +25,7 @@ import { EmptyState, InvoiceLineTable, Modal, Notice, StatusBadge } from '../mol
 /** Downloads the PDF the API renders, then releases the temporary object URL. */
 async function downloadPdf(invoice: Invoice) {
   const blob = await invoicesApi.pdf(invoice.id)
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${invoice.room_number ?? invoice.id}-${invoice.period}.pdf`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveBlob(blob, `${invoice.room_number ?? invoice.id}-${invoice.period}.pdf`)
 }
 
 export function InvoiceManager() {

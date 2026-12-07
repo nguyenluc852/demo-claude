@@ -8,6 +8,7 @@ import {
   createContract,
   deleteContract,
   fetchContracts,
+  printContract,
   resendVerification,
   updateContract,
 } from '../../store/slices/contractsSlice'
@@ -74,9 +75,8 @@ function toIso(date: string): string {
 
 export function ContractManager() {
   const dispatch = useAppDispatch()
-  const { entities, status, submitting, resendingIds, notice, error } = useAppSelector(
-    (state) => state[SLICE.contracts],
-  )
+  const { entities, status, submitting, resendingIds, printingIds, notice, error } =
+    useAppSelector((state) => state[SLICE.contracts])
   const rooms = useAppSelector((state) => state[SLICE.rooms].entities)
 
   const [open, setOpen] = useState(false)
@@ -265,6 +265,20 @@ export function ContractManager() {
                           {STRINGS.finalInvoice.action}
                         </Button>
                       )}
+                      {/* A terminated contract still prints: it is the paper on file. */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={printingIds.includes(contract.id)}
+                        loadingLabel={STRINGS.contract.printing}
+                        onClick={() =>
+                          void dispatch(
+                            printContract({ id: contract.id, roomNumber: contract.room_number }),
+                          )
+                        }
+                      >
+                        {STRINGS.contract.printAction}
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
                         {STRINGS.common.edit}
                       </Button>

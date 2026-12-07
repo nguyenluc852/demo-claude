@@ -188,6 +188,14 @@ export const HOME_MEDIA = {
   hero: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=1400&q=80',
 } as const
 
+/**
+ * Names of the files the CMS saves from a binary response. A blob URL carries
+ * no `Content-Disposition`, so the name is set on the download link here.
+ */
+export const DOWNLOAD_FILENAME = {
+  contractDocument: (room: string) => `hop-dong-${room}.docx`,
+} as const
+
 /** How long the stat counters take to run up to their real value. */
 export const COUNT_UP_MS = 900 as const
 
