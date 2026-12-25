@@ -173,6 +173,7 @@ class Field:
     UPDATED_AT: Final = "updated_at"
     TENANT_NAME: Final = "tenant_name"
     TENANT_PHONE: Final = "tenant_phone"
+    TENANT_EMAIL: Final = "tenant_email"
 
 
 class UserRole:

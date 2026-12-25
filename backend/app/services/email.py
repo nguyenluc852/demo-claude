@@ -11,7 +11,7 @@ import httpx
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.config import settings
-from app.core.constants import Brevo, Email, Header, ServiceCode
+from app.core.constants import Brevo, Email, Header, InvoiceStatus, ServiceCode
 from app.core.messages import EmailTemplate
 from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
 
@@ -251,6 +251,37 @@ def render_invoice_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}{_qr_block()}</div>"
     )
     return _shell(EmailTemplate.INVOICE_HEADING, subtitle, body)
+
+
+def render_payment_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) -> str:
+    """Confirm what was collected; a part payment also states this period's rest.
+
+    The remainder is `invoice_due`, never `amount_due`: the latter folds in
+    earlier periods' debt, which this payment did not touch.
+    """
+    room_number = invoice.room_number or ""
+    is_paid = invoice.status == InvoiceStatus.PAID
+    heading = (
+        EmailTemplate.PAYMENT_HEADING_PAID if is_paid else EmailTemplate.PAYMENT_HEADING_PARTIAL
+    )
+    intro = (
+        EmailTemplate.PAYMENT_INTRO_PAID if is_paid else EmailTemplate.PAYMENT_INTRO_PARTIAL
+    ).format(room_number=room_number, period=invoice.period)
+
+    rows = [(EmailTemplate.PAYMENT_RECEIVED_LABEL, settlement.paid_amount)]
+    if not is_paid:
+        rows.append((EmailTemplate.PAYMENT_REMAINING_LABEL, settlement.invoice_due))
+    cells = "".join(
+        f'<tr><td style="{_STYLE_TD}">{label}</td>'
+        f'<td style="{_STYLE_TD_NUM}"><b>{_money(amount)}</b></td></tr>'
+        for label, amount in rows
+    )
+    body = (
+        f"<p>{EmailTemplate.INVOICE_GREETING.format(tenant_name=invoice.tenant_name or '')}</p>"
+        f"<p>{intro}</p>"
+        f'<table style="{_STYLE_TABLE}"><tbody>{cells}</tbody></table>'
+    )
+    return _shell(heading, intro, body)
 
 
 def _qr_block() -> str:

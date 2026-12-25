@@ -46,6 +46,11 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
 - **Gửi lại hóa đơn không bao giờ ghi đè trạng thái thanh toán.** Gửi lần đầu chuyển
   hóa đơn nháp sang `unpaid`; gửi lại một hóa đơn đã trả một phần hoặc đã trả đủ thì
   giữ nguyên trạng thái đó.
+- **Ghi nhận thanh toán gửi mail xác nhận cho khách, best-effort.** Chỉ gửi khi số tiền đã
+  thu (sau `to_vnd`) tăng so với lần trước và trạng thái mới là `paid` hoặc `partially_paid`; bấm
+  lặp cùng số tiền, sửa giảm hay đưa về 0 thì không gửi. Gửi sau khi đã ghi DB: `EmailDeliveryError` hay hợp
+  đồng không có email chỉ ghi log, thanh toán vẫn thành công. Số "còn thiếu" là `invoice_due`
+  của chính kỳ đó, không gồm nợ kỳ trước. `set_status` không gửi mail.
 - **Hóa đơn cuối là hóa đơn của chính kỳ chứa ngày trả phòng, tính theo ngày ở.** Tiền phòng
   và mọi phí cố định nhân `ngày ở / số ngày của tháng` (ngày trả tính là một ngày ở; hợp đồng
   bắt đầu cùng tháng thì đếm từ ngày bắt đầu); điện nước theo chỉ số thực. Ngày trả không

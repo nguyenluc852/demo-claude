@@ -168,6 +168,25 @@ class EmailTemplate:
     )
     INVOICE_QR_HINT: Final = "Quét mã QR bằng app ngân hàng để chuyển khoản"
     INVOICE_QR_ALT: Final = "Mã QR chuyển khoản"
+
+    # Sent when staff record a payment that changes what was collected.
+    PAYMENT_SUBJECT_PAID: Final = (
+        "[Nhà trọ] Đã nhận đủ tiền phòng {room_number} — kỳ {period}"
+    )
+    PAYMENT_SUBJECT_PARTIAL: Final = (
+        "[Nhà trọ] Đã nhận một phần tiền phòng {room_number} — kỳ {period}"
+    )
+    PAYMENT_HEADING_PAID: Final = "Đã nhận đủ thanh toán"
+    PAYMENT_HEADING_PARTIAL: Final = "Đã nhận một phần thanh toán"
+    PAYMENT_INTRO_PAID: Final = (
+        "Chúng tôi đã nhận đủ tiền hóa đơn phòng {room_number} kỳ {period}. Cảm ơn bạn."
+    )
+    PAYMENT_INTRO_PARTIAL: Final = (
+        "Chúng tôi đã nhận một phần tiền hóa đơn phòng {room_number} kỳ {period}. "
+        "Vui lòng thanh toán phần còn lại trước hạn."
+    )
+    PAYMENT_RECEIVED_LABEL: Final = "Đã thu"
+    PAYMENT_REMAINING_LABEL: Final = "Còn thiếu của kỳ này"
     INVOICE_FOOTER: Final = (
         "Email được gửi tự động từ hệ thống quản lý nhà trọ. Vui lòng không trả lời email này."
     )
