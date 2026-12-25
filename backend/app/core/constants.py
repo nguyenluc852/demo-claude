@@ -173,6 +173,7 @@ class Field:
     UPDATED_AT: Final = "updated_at"
     TENANT_NAME: Final = "tenant_name"
     TENANT_PHONE: Final = "tenant_phone"
+    TENANT_EMAIL: Final = "tenant_email"
 
 
 class UserRole:
@@ -363,6 +364,17 @@ class Brevo:
     FIELD_TO: Final = "to"
     FIELD_SUBJECT: Final = "subject"
     FIELD_HTML: Final = "htmlContent"
+
+
+class Email:
+    """Assets the outbound mail points at.
+
+    The QR is a static file under `frontend/public/`, served on the same origin
+    as the app. Mail clients strip base64 images embedded in HTML, so the email
+    can only reference it by public URL (`PUBLIC_BASE_URL` + this path).
+    """
+
+    PAYMENT_QR_PATH: Final = "/payment-qr.png"
 
 
 class Header:
