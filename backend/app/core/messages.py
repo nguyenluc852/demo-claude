@@ -99,6 +99,9 @@ class ErrorMessage:
     # Services / master data
     SERVICE_NOT_FOUND: Final = "Không tìm thấy dịch vụ"
     SERVICE_CODE_TAKEN: Final = "Mã dịch vụ này đã tồn tại"
+    SERVICE_ACTIVE_CANNOT_DELETE: Final = (
+        "Dịch vụ đang áp dụng, không thể xóa. Hãy tạm ngưng dịch vụ trước rồi xóa"
+    )
     SERVICE_PRICE_MISSING: Final = "Chưa cấu hình đơn giá cho dịch vụ này"
 
     # Leads

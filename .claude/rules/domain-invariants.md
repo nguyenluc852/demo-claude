@@ -39,6 +39,9 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   chung không bao giờ ghi đè hóa đơn đã phát hành. **Mỗi tòa có bảng giá riêng** (mã dịch vụ
   duy nhất trong một tòa), hóa đơn lấy giá của tòa chứa phòng; tòa mới được bù bảng giá mặc
   định, xóa tòa xóa luôn bảng giá của nó.
+- **Dòng giá đang áp dụng không xóa được.** `DELETE /services/{id}` với dòng `active` bị từ chối
+  409 (`SERVICE_ACTIVE_CANNOT_DELETE`); phải tạm ngưng (`active=false`) trước rồi mới xóa. Xóa tòa
+  vẫn xóa cả bảng giá của nó, kể cả dòng đang bật (`delete_for_building` không đi qua kiểm tra này).
 - **Phí xe điện tính theo `electric_vehicles` của hợp đồng** (0..`Limits.EV_MAX`, mặc định 0):
   dòng `ServiceCode.EV_CHARGING`, đơn vị `ServiceUnit.PER_EV`, số lượng bằng số xe; bằng 0
   thì không có dòng. Con số này độc lập với danh sách xe máy đã khai, và như `occupants`, chỉ
