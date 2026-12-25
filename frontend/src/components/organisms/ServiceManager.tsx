@@ -173,7 +173,9 @@ export function ServiceManager() {
                       <Button
                         size="sm"
                         variant="danger"
-                        disabled={submitting}
+                        // A price in use is what the next invoice bills: pause it before deleting.
+                        disabled={submitting || service.active}
+                        title={service.active ? STRINGS.service.deleteBlockedHint : undefined}
                         onClick={() => void onDelete(service)}
                       >
                         {STRINGS.common.delete}

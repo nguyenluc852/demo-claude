@@ -273,7 +273,9 @@ async def seed() -> None:
                 deposit=next(price for n, _, _, _, price in ROOMS if n == number),
                 payment_cycle=PaymentCycle.MONTHLY,
                 occupants=occupants,
-            )
+            ),
+            # Demo history: these leases started months ago on purpose.
+            allow_past_start=True,
         )
         print(f"contract signed: {number} -> {name}")
 

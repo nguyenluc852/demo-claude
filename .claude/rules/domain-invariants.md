@@ -14,6 +14,12 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   thoại) kèm email xác thực. **Email là best-effort, ba việc kia thì không**: mail
   hỏng chỉ ghi log, hợp đồng vẫn được tạo. Ba lần ghi đã xong trước khi gửi và không
   có transaction để hoàn tác, nên ném lỗi ở đó là báo thất bại cho việc đã thành công. Chấm dứt hoặc xóa hợp đồng thì trả phòng về `available`.
+- **Hợp đồng mới không bắt đầu trước hôm nay.** Tạo hợp đồng với `start_date` trước ngày hôm nay
+  (so theo ngày UTC, `today_utc()` trong `common/periods.py`) bị từ chối 400
+  (`CONTRACT_START_IN_PAST`), kiểm sau khi tìm phòng và trước mọi lần ghi. **Sửa** hợp đồng không
+  bao giờ kiểm ngày bắt đầu. Chỉ seed nhập lùi được, bằng `create(..., allow_past_start=True)`;
+  route không truyền cờ đó. Test đóng băng "hôm nay" về 2020-01-01 bằng fixture autouse trong
+  `conftest.py`.
 - **Khách thuê chưa bấm link xác thực thì chưa đăng nhập được.** Tài khoản nhân viên
   được tin cậy ngay khi tạo nên bỏ qua bước này. Sửa email trên hợp đồng sẽ reset trạng
   thái xác thực và gửi link mới.
@@ -33,6 +39,9 @@ coi mọi chỉnh sửa ở đây là quyết định về sản phẩm, không 
   chung không bao giờ ghi đè hóa đơn đã phát hành. **Mỗi tòa có bảng giá riêng** (mã dịch vụ
   duy nhất trong một tòa), hóa đơn lấy giá của tòa chứa phòng; tòa mới được bù bảng giá mặc
   định, xóa tòa xóa luôn bảng giá của nó.
+- **Dòng giá đang áp dụng không xóa được.** `DELETE /services/{id}` với dòng `active` bị từ chối
+  409 (`SERVICE_ACTIVE_CANNOT_DELETE`); phải tạm ngưng (`active=false`) trước rồi mới xóa. Xóa tòa
+  vẫn xóa cả bảng giá của nó, kể cả dòng đang bật (`delete_for_building` không đi qua kiểm tra này).
 - **Phí xe điện tính theo `electric_vehicles` của hợp đồng** (0..`Limits.EV_MAX`, mặc định 0):
   dòng `ServiceCode.EV_CHARGING`, đơn vị `ServiceUnit.PER_EV`, số lượng bằng số xe; bằng 0
   thì không có dòng. Con số này độc lập với danh sách xe máy đã khai, và như `occupants`, chỉ
