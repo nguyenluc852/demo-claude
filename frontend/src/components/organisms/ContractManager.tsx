@@ -14,7 +14,7 @@ import {
 } from '../../store/slices/contractsSlice'
 import { fetchRooms } from '../../store/slices/roomsSlice'
 import type { Contract, ContractInput } from '../../types/models'
-import { formatDate, formatMoney, toDateInput } from '../../utils/format'
+import { formatDate, formatMoney, toDateInput, todayInput } from '../../utils/format'
 import {
   CONTRACT_STATUS_OPTIONS,
   CYCLE_OPTIONS,
@@ -33,8 +33,6 @@ import {
 } from '../molecules'
 import { FinalInvoiceModal } from './FinalInvoiceModal'
 import { HouseholdPanel } from './HouseholdPanel'
-
-const TODAY = () => new Date().toISOString().slice(0, 10)
 
 const EMPTY_FORM: ContractInput = {
   room_id: '',
@@ -132,7 +130,7 @@ export function ContractManager() {
 
   function openCreate() {
     setEditing(null)
-    setForm({ ...EMPTY_FORM, start_date: TODAY(), end_date: TODAY() })
+    setForm({ ...EMPTY_FORM, start_date: todayInput(), end_date: todayInput() })
     setStatusValue('')
     setUsesEv(false)
     setOpen(true)
@@ -481,6 +479,8 @@ export function ContractManager() {
                 name="start_date"
                 type="date"
                 value={form.start_date}
+                // A new lease cannot start in the past; a running one keeps its start date.
+                min={editing ? undefined : todayInput()}
                 required
                 onChange={(event) => update('start_date', event.target.value)}
               />

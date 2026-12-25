@@ -69,6 +69,7 @@ class ErrorMessage:
     CONTRACT_NOT_EDITABLE: Final = "Hợp đồng đã chấm dứt, không thể thay đổi thông tin này"
     ROOM_ALREADY_OCCUPIED: Final = "Phòng này đã có hợp đồng đang hiệu lực"
     CONTRACT_END_BEFORE_START: Final = "Ngày hết hạn phải sau ngày bắt đầu"
+    CONTRACT_START_IN_PAST: Final = "Ngày bắt đầu hợp đồng mới không được trước hôm nay"
 
     # Meter readings
     METER_NOT_FOUND: Final = "Không tìm thấy chỉ số của kỳ này"

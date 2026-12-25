@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import pytest
@@ -20,9 +21,12 @@ settings.mongodb_db = f"{settings.mongodb_db}_test"
 settings.brevo_api_key = ""
 
 from app.main import app  # noqa: E402  (import order is deliberate, see above)
+from app.services import contract as contract_module  # noqa: E402
 from app.services.item import item_service  # noqa: E402
 
 API = f"{ApiPrefix.ROOT}{ApiPrefix.V1}"
+
+EARLY_TODAY = date(2020, 1, 1)
 
 ADMIN_EMAIL = "admin@motel.example.com"
 # Fixture-only, on the throwaway test database. Deliberately not a password
@@ -68,6 +72,17 @@ def clean_database() -> Iterator[None]:
         database[name].delete_many({})
     yield
     mongo.close()
+
+
+@pytest.fixture(autouse=True)
+def early_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Freeze "today" for the start-date rule at a day before every fixture date.
+
+    The suite signs leases starting in 2026 that are already in the past, and
+    they must keep signing as the calendar moves. Patched where the contract
+    service looks the name up; `test_contract_start_date` moves it again.
+    """
+    monkeypatch.setattr(contract_module, "today_utc", lambda: EARLY_TODAY)
 
 
 @pytest.fixture

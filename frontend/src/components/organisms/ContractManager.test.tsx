@@ -14,6 +14,7 @@ import {
 } from '../../constants'
 import { renderWithStore } from '../../test/utils'
 import type { Contract, Room } from '../../types/models'
+import { toDateInput, todayInput } from '../../utils/format'
 import { ContractManager } from './ContractManager'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -517,5 +518,34 @@ describe('ContractManager shared laundry', () => {
 
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toMatchObject({ uses_laundry: false })
+  })
+})
+
+describe('ContractManager start date', () => {
+  afterEach(() => vi.useRealTimers())
+
+  // A local-time morning: in a zone ahead of UTC the UTC date is still the day before.
+  const NOW = new Date(2027, 2, 10, 6, 30)
+
+  it('keeps a new contract from starting before today and defaults it to today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+    stubApi([verified])
+    renderWithStore(<ContractManager />)
+    await userEvent.click(await screen.findByRole('button', { name: STRINGS.contract.addAction }))
+
+    const start = screen.getByLabelText(STRINGS.contract.startLabel)
+    expect(start).toHaveAttribute('min', todayInput())
+    expect(start).toHaveValue(todayInput())
+  })
+
+  it('puts no lower bound on the start date of a contract being edited', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+    await openEdit(unverified)
+
+    const start = screen.getByLabelText(STRINGS.contract.startLabel)
+    expect(start).not.toHaveAttribute('min')
+    expect(start).toHaveValue(toDateInput(unverified.start_date))
   })
 })
