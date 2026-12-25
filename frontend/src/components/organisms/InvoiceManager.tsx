@@ -75,6 +75,15 @@ export function InvoiceManager() {
     }
   }
 
+  /** The API mails the tenant before it answers, so this resolves once the mail
+   *  is out. Close the dialog then; on a failure it stays open with the error. */
+  async function onMarkPaid(invoice: Invoice) {
+    const result = await dispatch(recordPayment({ id: invoice.id, paidAmount: invoice.total }))
+    if (recordPayment.fulfilled.match(result)) {
+      setSelected(null)
+    }
+  }
+
   function openDetail(invoice: Invoice) {
     setPdfError(null)
     setSelected(invoice)
@@ -267,14 +276,10 @@ export function InvoiceManager() {
               </Button>
               <Button
                 variant="secondary"
-                disabled={
-                  isPending(selected.id) || selected.status === INVOICE_STATUS.paid
-                }
-                onClick={() =>
-                  void dispatch(
-                    recordPayment({ id: selected.id, paidAmount: selected.total }),
-                  )
-                }
+                loading={isPending(selected.id)}
+                loadingLabel={STRINGS.invoice.markPaidLoading}
+                disabled={selected.status === INVOICE_STATUS.paid}
+                onClick={() => void onMarkPaid(selected)}
               >
                 {STRINGS.invoice.markPaidAction}
               </Button>

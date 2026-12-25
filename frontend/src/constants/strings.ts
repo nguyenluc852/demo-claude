@@ -380,6 +380,7 @@ export const STRINGS = {
     paymentLabel: 'Số tiền đã thu',
     paymentAction: 'Cập nhật',
     markPaidAction: 'Đánh dấu đã thanh toán',
+    markPaidLoading: 'Đang ghi nhận và gửi mail…',
     periodFilterAll: 'Mọi kỳ',
     prorated: 'Tính theo ngày ở',
     daysStayedOf: (stayed: number, inPeriod: number) => `${stayed}/${inPeriod} ngày`,
