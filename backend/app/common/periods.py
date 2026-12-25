@@ -2,13 +2,18 @@
 
 import calendar
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from app.core.constants import Business
 
 
 def format_period(moment: date | datetime) -> str:
     return moment.strftime(Business.PERIOD_FORMAT)
+
+
+def today_utc() -> date:
+    """Today's calendar date in UTC — the day date-only rules compare against."""
+    return datetime.now(UTC).date()
 
 
 def current_period() -> str:

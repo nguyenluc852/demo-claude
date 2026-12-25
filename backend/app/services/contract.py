@@ -5,7 +5,7 @@ room to occupied; terminating one hands the room back to the available pool.
 """
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
@@ -18,6 +18,7 @@ from app.common.exceptions import (
     ForbiddenError,
     NotFoundError,
 )
+from app.common.periods import today_utc
 from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
@@ -45,6 +46,10 @@ def derive_status(current: str, end_date: datetime) -> str:
         return ContractStatus.EXPIRING
     return current if current == ContractStatus.OVERDUE else ContractStatus.ACTIVE
 
+
+def _start_day(start: datetime) -> date:
+    """The UTC calendar day a lease starts on; a naive value is taken as UTC."""
+    return start.astimezone(UTC).date() if start.tzinfo else start.date()
 
 
 async def _send_verification(email: str, token: str) -> None:
@@ -124,8 +129,18 @@ class ContractService:
         )
         return document
 
-    async def create(self, payload: ContractCreate) -> ContractSchema:
+    async def create(
+        self, payload: ContractCreate, *, allow_past_start: bool = False
+    ) -> ContractSchema:
+        """Sign a new lease.
+
+        A new lease may not start before today (UTC). Only creation is checked:
+        editing a running lease must not trip over its own start date. The seed
+        backfills history, so it alone passes `allow_past_start`; the route never does.
+        """
         room = await room_service.get_document(payload.room_id)  # 404s on an unknown room
+        if not allow_past_start and _start_day(payload.start_date) < today_utc():
+            raise BadRequestError(ErrorMessage.CONTRACT_START_IN_PAST)
         if await self.active_for_room(payload.room_id) is not None:
             raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED)
 

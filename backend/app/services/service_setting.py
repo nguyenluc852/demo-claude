@@ -249,9 +249,19 @@ class ServiceSettingService:
         return await self.get(service_id)
 
     async def delete(self, service_id: str) -> None:
-        result = await self._collection.delete_one(
-            {Field.ID: to_object_id(service_id, ErrorMessage.SERVICE_NOT_FOUND)}
-        )
+        """Delete one price row, but only once it is paused.
+
+        An active row is what the next invoice will bill, so deleting it by
+        mistake silently drops a charge; staff pause it first. Deleting a whole
+        building goes through `delete_for_building`, which skips this check.
+        """
+        object_id = to_object_id(service_id, ErrorMessage.SERVICE_NOT_FOUND)
+        document = await self._collection.find_one({Field.ID: object_id})
+        if document is None:
+            raise NotFoundError(ErrorMessage.SERVICE_NOT_FOUND)
+        if document.get(Field.ACTIVE):
+            raise ConflictError(ErrorMessage.SERVICE_ACTIVE_CANNOT_DELETE)
+        result = await self._collection.delete_one({Field.ID: object_id})
         if result.deleted_count == 0:
             raise NotFoundError(ErrorMessage.SERVICE_NOT_FOUND)
 

@@ -69,6 +69,7 @@ class ErrorMessage:
     CONTRACT_NOT_EDITABLE: Final = "Hợp đồng đã chấm dứt, không thể thay đổi thông tin này"
     ROOM_ALREADY_OCCUPIED: Final = "Phòng này đã có hợp đồng đang hiệu lực"
     CONTRACT_END_BEFORE_START: Final = "Ngày hết hạn phải sau ngày bắt đầu"
+    CONTRACT_START_IN_PAST: Final = "Ngày bắt đầu hợp đồng mới không được trước hôm nay"
 
     # Meter readings
     METER_NOT_FOUND: Final = "Không tìm thấy chỉ số của kỳ này"
@@ -98,6 +99,9 @@ class ErrorMessage:
     # Services / master data
     SERVICE_NOT_FOUND: Final = "Không tìm thấy dịch vụ"
     SERVICE_CODE_TAKEN: Final = "Mã dịch vụ này đã tồn tại"
+    SERVICE_ACTIVE_CANNOT_DELETE: Final = (
+        "Dịch vụ đang áp dụng, không thể xóa. Hãy tạm ngưng dịch vụ trước rồi xóa"
+    )
     SERVICE_PRICE_MISSING: Final = "Chưa cấu hình đơn giá cho dịch vụ này"
 
     # Leads

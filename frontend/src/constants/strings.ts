@@ -419,6 +419,7 @@ export const STRINGS = {
     activeLabel: 'Đang áp dụng',
     inactiveLabel: 'Tạm ngưng',
     deleteConfirm: 'Xóa dịch vụ này khỏi bảng giá?',
+    deleteBlockedHint: 'Dịch vụ đang áp dụng, hãy tạm ngưng trước rồi mới xóa được.',
   },
   buildings: {
     switcherLabel: 'Tòa nhà',
