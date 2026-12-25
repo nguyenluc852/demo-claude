@@ -166,6 +166,8 @@ class EmailTemplate:
         "Chủ tài khoản: BAN QUAN LY NHA TRO",
         "Nội dung: {room_number} {period}",
     )
+    INVOICE_QR_HINT: Final = "Quét mã QR bằng app ngân hàng để chuyển khoản"
+    INVOICE_QR_ALT: Final = "Mã QR chuyển khoản"
     INVOICE_FOOTER: Final = (
         "Email được gửi tự động từ hệ thống quản lý nhà trọ. Vui lòng không trả lời email này."
     )

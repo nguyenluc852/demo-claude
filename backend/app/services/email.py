@@ -11,7 +11,7 @@ import httpx
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.config import settings
-from app.core.constants import Brevo, Header, ServiceCode
+from app.core.constants import Brevo, Email, Header, ServiceCode
 from app.core.messages import EmailTemplate
 from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
 
@@ -248,6 +248,24 @@ def render_invoice_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f"</div>"
         f'<div style="{_STYLE_BANK}">'
         f'<div style="font-weight:700;margin-bottom:8px;">'
-        f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}</div>"
+        f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}{_qr_block()}</div>"
     )
     return _shell(EmailTemplate.INVOICE_HEADING, subtitle, body)
+
+
+def _qr_block() -> str:
+    """The bank's QR, linked by public URL rather than embedded.
+
+    Mail clients drop base64 images in HTML, so the image has to live somewhere
+    the recipient's client can fetch it. On a local run `PUBLIC_BASE_URL` is
+    localhost and the image shows broken; the bank lines above still carry
+    everything needed to transfer.
+    """
+    src = f"{settings.public_base_url.rstrip('/')}{Email.PAYMENT_QR_PATH}"
+    return (
+        f'<div style="text-align:center;margin-top:12px;">'
+        f"<div>{EmailTemplate.INVOICE_QR_HINT}</div>"
+        f'<img src="{src}" alt="{EmailTemplate.INVOICE_QR_ALT}" width="200" '
+        f'style="display:block;margin:8px auto 0;">'
+        f"</div>"
+    )

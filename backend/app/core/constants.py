@@ -365,6 +365,17 @@ class Brevo:
     FIELD_HTML: Final = "htmlContent"
 
 
+class Email:
+    """Assets the outbound mail points at.
+
+    The QR is a static file under `frontend/public/`, served on the same origin
+    as the app. Mail clients strip base64 images embedded in HTML, so the email
+    can only reference it by public URL (`PUBLIC_BASE_URL` + this path).
+    """
+
+    PAYMENT_QR_PATH: Final = "/payment-qr.png"
+
+
 class Header:
     REQUEST_ID: Final = "X-Request-ID"
     AUTHORIZATION: Final = "Authorization"
