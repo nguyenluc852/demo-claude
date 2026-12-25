@@ -387,7 +387,9 @@ class InvoiceService:
         )
         return await self.get(invoice_id)
 
-    async def record_payment(self, invoice_id: str, paid_amount: float) -> InvoiceSchema:
+    async def record_payment(
+        self, invoice_id: str, paid_amount: float, *, notify: bool = True
+    ) -> InvoiceSchema:
         invoice = await self.get(invoice_id)
         if paid_amount < 0:
             raise BadRequestError(ErrorMessage.PAYMENT_NEGATIVE)
@@ -410,7 +412,8 @@ class InvoiceService:
         updated = await self.get(invoice_id)
         # Only money arriving is news. A repeated click with the same amount, or
         # staff correcting the figure down (to zero or otherwise), mails nothing.
-        if amount > previous and status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID):
+        paid_now = status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID)
+        if notify and amount > previous and paid_now:
             await self._notify_payment(updated)
         return updated
 

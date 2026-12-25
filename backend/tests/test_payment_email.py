@@ -185,3 +185,21 @@ def test_invoice_without_tenant_email_still_records_payment(
     assert _pay(client, auth, invoice, invoice[Field.TOTAL]) == InvoiceStatus.PAID
 
     assert sent == []
+
+
+def test_notify_false_records_the_payment_without_mailing(
+    client: TestClient, auth: dict[str, str], monkeypatch: Any
+) -> None:
+    """The seed script records payments this way: demo data must never mail anyone."""
+    invoice = _sent_invoice(client, auth)
+    sent = _recording_mailer(monkeypatch)
+    portal: Any = client.portal
+
+    result = portal.call(
+        lambda: invoice_module.invoice_service.record_payment(
+            invoice["id"], invoice[Field.TOTAL], notify=False
+        )
+    )
+
+    assert result.status == InvoiceStatus.PAID
+    assert sent == []
