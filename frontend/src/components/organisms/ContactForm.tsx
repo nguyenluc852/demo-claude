@@ -25,7 +25,7 @@ function today(): string {
 
 export function ContactForm({ preselectedRoom }: ContactFormProps) {
   const dispatch = useAppDispatch()
-  const { submitting, leadMessage, error } = useAppSelector((state) => state[SLICE.publicSite])
+  const { submitting, leadMessage, leadError } = useAppSelector((state) => state[SLICE.publicSite])
   const [form, setForm] = useState(EMPTY)
 
   useEffect(() => {
@@ -133,7 +133,7 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
               onChange={(event) => update('message', event.target.value)}
             />
 
-            {error ? <Notice message={error} tone="danger" /> : null}
+            {leadError ? <Notice message={leadError} tone="danger" /> : null}
             {leadMessage ? <Notice message={leadMessage} tone="success" /> : null}
 
             <Button
