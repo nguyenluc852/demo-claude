@@ -121,11 +121,18 @@ async def send_email(to: str, subject: str, html_body: str) -> None:
 
 
 def _shell(header_title: str, header_subtitle: str, body: str) -> str:
+    """The branded card. An empty subtitle drops the line, for a mail whose body
+    already opens with the same sentence."""
+    subtitle = (
+        f'<div style="opacity:.9;margin-top:6px;">{header_subtitle}</div>'
+        if header_subtitle
+        else ""
+    )
     return (
         f'<div style="{_STYLE_PAGE}"><div style="{_STYLE_CARD}">'
         f'<div style="{_STYLE_HEADER}">'
         f'<div style="font-size:22px;font-weight:700;">{header_title}</div>'
-        f'<div style="opacity:.9;margin-top:6px;">{header_subtitle}</div>'
+        f"{subtitle}"
         f"</div>"
         f'<div style="{_STYLE_BODY}">{body}</div>'
         f'<div style="{_STYLE_FOOTER}">{EmailTemplate.INVOICE_FOOTER}</div>'
@@ -292,7 +299,8 @@ def render_payment_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f"<p>{intro}</p>"
         f'<table style="{_STYLE_TABLE}"><tbody>{cells}</tbody></table>'
     )
-    return _shell(heading, intro, body)
+    # The body opens with the same sentence, so the header carries only the title.
+    return _shell(heading, "", body)
 
 
 def qr_url() -> str:
