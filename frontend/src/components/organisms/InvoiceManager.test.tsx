@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -127,5 +127,70 @@ describe('InvoiceManager PDF download', () => {
     expect(click).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: STRINGS.invoice.pdfAction })).toBeEnabled()
     click.mockRestore()
+  })
+})
+
+describe('InvoiceManager mark as paid', () => {
+  /** The list answers at once; the payment answers when `release` is called, or fails. */
+  function stubPaymentApi(options: { fail?: boolean } = {}) {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const paymentCalls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        if (input.includes(API_ROUTES.invoicePayment(regular.id))) {
+          paymentCalls.push(input)
+          return held.then(() =>
+            options.fail
+              ? Response.json(
+                  { error: { code: 'internal_error', message: STRINGS.errors.generic } },
+                  { status: 500 },
+                )
+              : Response.json({
+                  data: { ...regular, status: INVOICE_STATUS.paid, paid_amount: regular.total },
+                }),
+          )
+        }
+        return Promise.resolve(
+          Response.json({ data: [regular], meta: { page: 1, size: 1, total: 1 } }),
+        )
+      }),
+    )
+    return { paymentCalls, release: () => release() }
+  }
+
+  async function openDetail() {
+    renderWithStore(<InvoiceManager />)
+    await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
+    return screen.getByRole('button', { name: STRINGS.invoice.markPaidAction })
+  }
+
+  it('shows it is working while the mail goes out, then closes the dialog', async () => {
+    const api = stubPaymentApi()
+    const button = await openDetail()
+
+    await userEvent.click(button)
+    const busy = await screen.findByRole('button', { name: STRINGS.invoice.markPaidLoading })
+    expect(busy).toBeDisabled()
+    await userEvent.click(busy)
+
+    api.release()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.paymentCalls).toHaveLength(1)
+  })
+
+  it('keeps the dialog open and shows the error when recording the payment fails', async () => {
+    const api = stubPaymentApi({ fail: true })
+    const button = await openDetail()
+
+    await userEvent.click(button)
+    api.release()
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(STRINGS.errors.generic)
+    expect(within(dialog).getByRole('button', { name: STRINGS.invoice.markPaidAction })).toBeEnabled()
   })
 })
