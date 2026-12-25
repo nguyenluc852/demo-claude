@@ -42,7 +42,7 @@ from app.schemas.invoice import (
     InvoiceSettlement,
 )
 from app.schemas.tenant import TenantBalance
-from app.services.email import render_invoice_email, send_email
+from app.services.email import render_invoice_email, render_payment_email, send_email
 from app.services.service_setting import service_applies, service_setting_service
 
 logger = logging.getLogger(__name__)
@@ -387,7 +387,9 @@ class InvoiceService:
         )
         return await self.get(invoice_id)
 
-    async def record_payment(self, invoice_id: str, paid_amount: float) -> InvoiceSchema:
+    async def record_payment(
+        self, invoice_id: str, paid_amount: float, *, notify: bool = True
+    ) -> InvoiceSchema:
         invoice = await self.get(invoice_id)
         if paid_amount < 0:
             raise BadRequestError(ErrorMessage.PAYMENT_NEGATIVE)
@@ -402,11 +404,43 @@ class InvoiceService:
         else:
             status = InvoiceStatus.SENT if invoice.sent_at else InvoiceStatus.DRAFT
 
+        previous = to_vnd(invoice.paid_amount)
         await self._collection.update_one(
             {Field.ID: to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)},
             {"$set": {Field.PAID_AMOUNT: amount, Field.STATUS: status}},
         )
-        return await self.get(invoice_id)
+        updated = await self.get(invoice_id)
+        # Only money arriving is news. A repeated click with the same amount, or
+        # staff correcting the figure down (to zero or otherwise), mails nothing.
+        paid_now = status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID)
+        if notify and amount > previous and paid_now:
+            await self._notify_payment(updated)
+        return updated
+
+    async def _notify_payment(self, invoice: InvoiceSchema) -> None:
+        """Mail the payment confirmation, best-effort.
+
+        The payment is already written and there is no transaction to undo it,
+        so a missing address or a refused message is logged, never raised.
+        """
+        if not invoice.tenant_email:
+            logger.info("Invoice %s has no tenant email; payment not mailed.", invoice.id)
+            return
+
+        settlement = await self.settlement_for(invoice)
+        subject = (
+            EmailTemplate.PAYMENT_SUBJECT_PAID
+            if invoice.status == InvoiceStatus.PAID
+            else EmailTemplate.PAYMENT_SUBJECT_PARTIAL
+        )
+        try:
+            await send_email(
+                invoice.tenant_email,
+                subject.format(room_number=invoice.room_number or "", period=invoice.period),
+                render_payment_email(invoice, settlement),
+            )
+        except EmailDeliveryError:
+            logger.warning("Payment confirmation for invoice %s could not be mailed.", invoice.id)
 
     async def set_status(self, invoice_id: str, status: str) -> InvoiceSchema:
         await self._collection.update_one(

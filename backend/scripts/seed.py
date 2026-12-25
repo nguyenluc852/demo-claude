@@ -70,11 +70,14 @@ async def issue_invoices(room_id: str, periods: list[str]) -> None:
         )
         await invoice_service.set_status(invoice_id, InvoiceStatus.UNPAID)
 
+        # Seeding never mails anyone: one address in the demo data is a real inbox.
         total = float(document[Field.TOTAL])
         if status == InvoiceStatus.PAID:
-            await invoice_service.record_payment(invoice_id, total)
+            await invoice_service.record_payment(invoice_id, total, notify=False)
         elif status == InvoiceStatus.PARTIALLY_PAID:
-            await invoice_service.record_payment(invoice_id, round(total / 2))
+            await invoice_service.record_payment(
+                invoice_id, round(total / 2), notify=False
+            )
 
 
 def admin_account() -> UserCreate:
