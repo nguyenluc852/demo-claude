@@ -56,6 +56,8 @@ describe('InvoiceManager prorated invoices', () => {
   })
 })
 
+// Plain string bodies: Node 22's fetch cannot wrap jsdom's Blob in a Response
+// ("object.stream is not a function"), which is what CI runs.
 /** The list answers at once; the PDF answers when `release` is called, or fails. */
 function stubPdfApi(options: { fail?: boolean } = {}) {
   let release: () => void = () => {}
@@ -74,7 +76,7 @@ function stubPdfApi(options: { fail?: boolean } = {}) {
                 { error: { code: 'internal_error', message: STRINGS.errors.generic } },
                 { status: 500 },
               )
-            : new Response(new Blob(['pdf'])),
+            : new Response('pdf'),
         )
       }
       return Promise.resolve(

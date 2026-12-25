@@ -346,7 +346,7 @@ function stubDocumentApi(contracts: Contract[], { fail = false } = {}) {
                 { error: { code: 'internal_error', message: STRINGS.errors.generic } },
                 { status: 500 },
               )
-            : new Response(new Blob(['docx']), {
+            : new Response('docx', {
                 headers: {
                   'Content-Type': DOCX_TYPE,
                   'Content-Disposition': 'attachment; filename="hop-dong.docx"',
