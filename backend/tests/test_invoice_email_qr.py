@@ -1,17 +1,17 @@
 """The invoice email carries the bank's QR code next to the transfer details.
 
-The image is a static file the frontend serves, so the email can only point at
-it by public URL: mail clients strip base64 images embedded in HTML.
+The image is a static file the API serves, so the email can only point at it by
+public URL: mail clients strip base64 images embedded in HTML.
 """
 
 from typing import Any
 
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
-from app.core.constants import Email, Field, Route
+from app.core.constants import Field, MediaType, Route
 from app.core.messages import EmailTemplate
 from app.services import invoice as invoice_module
+from app.services.email import qr_url
 from tests.conftest import API
 from tests.factories import create_contract, create_room, save_reading
 
@@ -48,7 +48,20 @@ def test_invoice_email_carries_the_qr(
 
     assert len(sent) == 1
     html = sent[0][2]
-    qr_url = f"{settings.public_base_url.rstrip('/')}{Email.PAYMENT_QR_PATH}"
-    assert f'src="{qr_url}"' in html
+    assert f'src="{qr_url()}"' in html
     assert EmailTemplate.INVOICE_QR_HINT in html
     assert f'alt="{EmailTemplate.INVOICE_QR_ALT}"' in html
+    # Beside the transfer details, not under them: heading and image share one row.
+    between = html[html.index(EmailTemplate.INVOICE_BANK_HEADING) : html.index("<img")]
+    assert "</td><td" in between
+    assert "</tr>" not in between
+
+
+def test_the_qr_the_email_points_at_is_served_without_a_login(client: TestClient) -> None:
+    """The mail client fetches it with no session, and gets a real PNG back."""
+    response = client.get(f"{API}{Route.PUBLIC_PAYMENT_QR}")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == MediaType.PNG
+    assert response.content.startswith(b"\x89PNG")
+    assert qr_url().endswith(f"{API}{Route.PUBLIC_PAYMENT_QR}")

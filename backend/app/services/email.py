@@ -11,7 +11,15 @@ import httpx
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.config import settings
-from app.core.constants import Brevo, Email, Header, InvoiceStatus, ServiceCode
+from app.core.constants import (
+    ApiPrefix,
+    Brevo,
+    Email,
+    Header,
+    InvoiceStatus,
+    Route,
+    ServiceCode,
+)
 from app.core.messages import EmailTemplate
 from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
 
@@ -113,11 +121,18 @@ async def send_email(to: str, subject: str, html_body: str) -> None:
 
 
 def _shell(header_title: str, header_subtitle: str, body: str) -> str:
+    """The branded card. An empty subtitle drops the line, for a mail whose body
+    already opens with the same sentence."""
+    subtitle = (
+        f'<div style="opacity:.9;margin-top:6px;">{header_subtitle}</div>'
+        if header_subtitle
+        else ""
+    )
     return (
         f'<div style="{_STYLE_PAGE}"><div style="{_STYLE_CARD}">'
         f'<div style="{_STYLE_HEADER}">'
         f'<div style="font-size:22px;font-weight:700;">{header_title}</div>'
-        f'<div style="opacity:.9;margin-top:6px;">{header_subtitle}</div>'
+        f"{subtitle}"
         f"</div>"
         f'<div style="{_STYLE_BODY}">{body}</div>'
         f'<div style="{_STYLE_FOOTER}">{EmailTemplate.INVOICE_FOOTER}</div>'
@@ -247,8 +262,11 @@ def render_invoice_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f"{EmailTemplate.INVOICE_DUE_LABEL}: {invoice.due_date:%d/%m/%Y}</div>"
         f"</div>"
         f'<div style="{_STYLE_BANK}">'
+        f'<table role="presentation" style="width:100%;border-collapse:collapse;"><tr>'
+        f'<td style="vertical-align:top;padding-right:12px;">'
         f'<div style="font-weight:700;margin-bottom:8px;">'
-        f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}{_qr_block()}</div>"
+        f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}</td>"
+        f"{_qr_cell()}</tr></table></div>"
     )
     return _shell(EmailTemplate.INVOICE_HEADING, subtitle, body)
 
@@ -281,22 +299,32 @@ def render_payment_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f"<p>{intro}</p>"
         f'<table style="{_STYLE_TABLE}"><tbody>{cells}</tbody></table>'
     )
-    return _shell(heading, intro, body)
+    # The body opens with the same sentence, so the header carries only the title.
+    return _shell(heading, "", body)
 
 
-def _qr_block() -> str:
-    """The bank's QR, linked by public URL rather than embedded.
-
-    Mail clients drop base64 images in HTML, so the image has to live somewhere
-    the recipient's client can fetch it. On a local run `PUBLIC_BASE_URL` is
-    localhost and the image shows broken; the bank lines above still carry
-    everything needed to transfer.
-    """
-    src = f"{settings.public_base_url.rstrip('/')}{Email.PAYMENT_QR_PATH}"
+def qr_url() -> str:
+    """Where a mail client fetches the QR: the API route, on the public origin."""
     return (
-        f'<div style="text-align:center;margin-top:12px;">'
-        f"<div>{EmailTemplate.INVOICE_QR_HINT}</div>"
-        f'<img src="{src}" alt="{EmailTemplate.INVOICE_QR_ALT}" width="200" '
-        f'style="display:block;margin:8px auto 0;">'
-        f"</div>"
+        f"{settings.public_base_url.rstrip('/')}"
+        f"{ApiPrefix.ROOT}{ApiPrefix.V1}{Route.PUBLIC_PAYMENT_QR}"
     )
+
+
+def _qr_cell() -> str:
+    """The bank's QR in its own table cell, beside the transfer details.
+
+    Linked by public URL rather than embedded: mail clients drop base64 images in
+    HTML, so the image has to live somewhere the recipient's client can fetch it.
+    On a local run `PUBLIC_BASE_URL` is localhost and the image shows broken; the
+    bank lines beside it still carry everything needed to transfer.
+    """
+    src = qr_url()
+    return (
+        f'<td style="vertical-align:top;width:{Email.PAYMENT_QR_WIDTH}px;text-align:center;">'
+        f'<img src="{src}" alt="{EmailTemplate.INVOICE_QR_ALT}" '
+        f'width="{Email.PAYMENT_QR_WIDTH}" style="display:block;width:100%;height:auto;">'
+        f'<div style="{_STYLE_WORK}">{EmailTemplate.INVOICE_QR_HINT}</div>'
+        f"</td>"
+    )
+

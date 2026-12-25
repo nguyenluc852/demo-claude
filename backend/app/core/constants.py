@@ -75,6 +75,7 @@ class Route:
     PUBLIC_ROOMS: Final = "/public/rooms"
     PUBLIC_LEADS: Final = "/public/leads"
     PUBLIC_SERVICES: Final = "/public/services"
+    PUBLIC_PAYMENT_QR: Final = "/public/payment-qr.png"
 
     # Tenant self-service portal
     TENANT_ME: Final = "/tenant/me"
@@ -369,15 +370,23 @@ class Brevo:
 class Email:
     """Assets the outbound mail points at.
 
-    The QR is a static file under `frontend/public/`, served on the same origin
-    as the app. Mail clients strip base64 images embedded in HTML, so the email
-    can only reference it by public URL (`PUBLIC_BASE_URL` + this path).
+    The QR is a static file under `app/templates/`, served by this API at
+    `Route.PUBLIC_PAYMENT_QR`. Mail clients strip base64 images embedded in HTML,
+    so the email can only reference it by public URL: `PUBLIC_BASE_URL` plus this
+    path. It goes through the API, not the frontend's `public/` folder, so the
+    image is live the moment the backend is, whatever state the frontend deploy
+    is in; the frontend's `/api` proxy carries it from the same origin.
     """
 
-    PAYMENT_QR_PATH: Final = "/payment-qr.png"
+    PAYMENT_QR_FILE: Final = "payment-qr.png"
+    # Width of the QR column beside the bank details, in pixels.
+    PAYMENT_QR_WIDTH: Final = 170
+    # Mail clients and their image proxies cache; the QR changes at most yearly.
+    PAYMENT_QR_MAX_AGE: Final = 86400
 
 
 class Header:
+    CACHE_CONTROL: Final = "Cache-Control"
     REQUEST_ID: Final = "X-Request-ID"
     AUTHORIZATION: Final = "Authorization"
     API_KEY: Final = "api-key"
@@ -404,6 +413,7 @@ class MediaType:
     PDF: Final = "application/pdf"
     HTML: Final = "text/html"
     DOCX: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    PNG: Final = "image/png"
 
 
 class ContractDocument:

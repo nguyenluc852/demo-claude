@@ -87,6 +87,11 @@ def test_full_payment_sends_one_paid_email(
     assert to == TENANT_EMAIL
     assert subject == _subject(EmailTemplate.PAYMENT_SUBJECT_PAID, invoice)
     assert EmailTemplate.PAYMENT_HEADING_PAID in html
+    # The intro sentence is printed once, in the body, not again in the header.
+    intro = EmailTemplate.PAYMENT_INTRO_PAID.format(
+        room_number=invoice[Field.ROOM_NUMBER], period=PERIOD
+    )
+    assert html.count(intro) == 1
     assert EmailTemplate.PAYMENT_REMAINING_LABEL not in html
 
 
