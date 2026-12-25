@@ -14,6 +14,9 @@ interface PublicState {
   submitting: boolean
   /** Confirmation copy returned by the API after a contact form submission. */
   leadMessage: string | null
+  /** Why the contact form's last submission failed; only that submission sets it. */
+  leadError: string | null
+  /** Why the rooms failed to load. Kept apart from `leadError` so a listing failure never shows up inside the form. */
   error: string | null
 }
 
@@ -24,6 +27,7 @@ const initialState: PublicState = {
   status: STATUS.idle,
   submitting: false,
   leadMessage: null,
+  leadError: null,
   error: null,
 }
 
@@ -48,6 +52,7 @@ const publicSlice = createSlice({
   reducers: {
     clearLeadMessage: (state) => {
       state.leadMessage = null
+      state.leadError = null
     },
     clearError: (state) => {
       state.error = null
@@ -81,7 +86,7 @@ const publicSlice = createSlice({
       })
       .addCase(submitLead.pending,(state) => {
         state.submitting = true
-        state.error = null
+        state.leadError = null
         state.leadMessage = null
       })
       .addCase(submitLead.fulfilled, (state, action) => {
@@ -90,7 +95,7 @@ const publicSlice = createSlice({
       })
       .addCase(submitLead.rejected, (state, action) => {
         state.submitting = false
-        state.error = action.error.message ?? STRINGS.errors.generic
+        state.leadError = action.error.message ?? STRINGS.errors.generic
       })
   },
 })

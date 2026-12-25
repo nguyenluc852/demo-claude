@@ -46,6 +46,18 @@ describe('publicSlice', () => {
     expect(state.error).toBeNull()
   })
 
+  it('keeps a failed room listing out of the contact form', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    const store = makeStore()
+
+    await store.dispatch(fetchPublicRooms())
+
+    const state = store.getState()[SLICE.publicSite]
+    expect(state.status).toBe(STATUS.failed)
+    expect(state.error).not.toBeNull()
+    expect(state.leadError).toBeNull()
+  })
+
   it('stores the public service prices the API returned', async () => {
     const service = { name: 'Điện', unit_price: 3500, unit: 'kwh', category: 'metered' }
     vi.stubGlobal(
@@ -75,7 +87,7 @@ describe('publicSlice', () => {
     const state = store.getState()[SLICE.publicSite]
     expect(state.leadMessage).toBe(CONFIRMATION)
     expect(state.submitting).toBe(false)
-    expect(state.error).toBeNull()
+    expect(state.leadError).toBeNull()
   })
 
   it('surfaces the error envelope when the lead is rejected', async () => {
@@ -93,7 +105,8 @@ describe('publicSlice', () => {
     await store.dispatch(submitLead(lead))
 
     const state = store.getState()[SLICE.publicSite]
-    expect(state.error).toBe(ERROR_MESSAGE)
+    expect(state.leadError).toBe(ERROR_MESSAGE)
+    expect(state.error).toBeNull()
     expect(state.leadMessage).toBeNull()
     expect(state.submitting).toBe(false)
   })
