@@ -1,10 +1,17 @@
-import { API_ROUTES, QUERY_PARAM } from '../constants'
+import { API_ROUTES, HTTP_HEADER, QUERY_PARAM } from '../constants'
 import type { DataResponse, PageResponse } from '../types/api'
 import type {
   ApiMessage,
   Building,
   BuildingInput,
+  ChangePasswordInput,
   Contract,
+  ContractIntake,
+  ContractIntakeApproval,
+  ContractIntakeLink,
+  ContractIntakeStatus,
+  ContractIntakeSubmission,
+  PublicContractIntake,
   ContractInput,
   HouseholdScope,
   Resident,
@@ -60,6 +67,8 @@ export const healthApi = {
 export const authApi = {
   login: (payload: LoginRequest) =>
     apiClient.post<DataResponse<TokenPayload>>(API_ROUTES.authLogin, payload),
+  changePassword: (payload: ChangePasswordInput) =>
+    apiClient.post<DataResponse<ApiMessage>>(API_ROUTES.authChangePassword, payload),
   me: () => apiClient.get<DataResponse<User>>(API_ROUTES.authMe),
   verify: (token: string) =>
     apiClient.post<DataResponse<ApiMessage>>(
@@ -127,6 +136,47 @@ export const contractsApi = {
     apiClient.post<DataResponse<Invoice>>(API_ROUTES.contractFinalInvoice(id), payload),
   /** The signed-contract `.docx`, filled from the template; bytes, not an envelope. */
   document: (id: string) => apiClient.blob(API_ROUTES.contractDocument(id)),
+}
+
+export const contractIntakesApi = {
+  list: (status: ContractIntakeStatus | '', page: number, size: number, signal?: AbortSignal) =>
+    apiClient.get<PageResponse<ContractIntake>>(withQuery(API_ROUTES.contractIntakes, {
+      [QUERY_PARAM.status]: status,
+      [QUERY_PARAM.page]: page,
+      [QUERY_PARAM.size]: size,
+    }), { signal }),
+  detail: (id: string) =>
+    apiClient.get<DataResponse<ContractIntake>>(API_ROUTES.contractIntakeDetail(id)),
+  invite: (payload: { room_id: string; email: string }) =>
+    apiClient.post<DataResponse<ContractIntakeLink>>(API_ROUTES.contractIntakes, payload),
+  requestRevision: (id: string, payload: { revision: number; reason: string }) =>
+    apiClient.post<DataResponse<ContractIntakeLink>>(API_ROUTES.contractIntakeRevision(id), payload),
+  reissue: (id: string, revision: number) =>
+    apiClient.post<DataResponse<ContractIntakeLink>>(API_ROUTES.contractIntakeReissue(id), { revision }),
+  cancel: (id: string, revision: number) =>
+    apiClient.post<DataResponse<ContractIntake>>(API_ROUTES.contractIntakeCancel(id), { revision }),
+  approve: (id: string, payload: ContractIntakeApproval) =>
+    apiClient.post<DataResponse<Contract>>(API_ROUTES.contractIntakeApprove(id), payload),
+}
+
+function publicIntakeOptions(token: string, signal?: AbortSignal) {
+  return {
+    headers: { [HTTP_HEADER.contractIntakeToken]: token },
+    credentials: 'omit',
+    cache: 'no-store',
+    signal,
+  } as const
+}
+
+export const publicContractIntakeApi = {
+  get: (token: string, signal?: AbortSignal) =>
+    apiClient.get<DataResponse<PublicContractIntake>>(
+      API_ROUTES.publicContractIntake, publicIntakeOptions(token, signal),
+    ),
+  submit: (token: string, payload: ContractIntakeSubmission) =>
+    apiClient.post<DataResponse<ApiMessage>>(
+      API_ROUTES.publicContractIntake, payload, publicIntakeOptions(token),
+    ),
 }
 
 export const householdApi = {

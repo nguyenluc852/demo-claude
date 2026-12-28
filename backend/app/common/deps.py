@@ -3,10 +3,11 @@
 import secrets
 from typing import Annotated, Any
 
+from bson import ObjectId
 from fastapi import Depends, Header, Query
 
 from app.common.building_access import BuildingAccess
-from app.common.documents import serialize, to_object_id
+from app.common.documents import serialize
 from app.common.exceptions import ForbiddenError, UnauthorizedError
 from app.common.schemas import PaginationParams
 from app.common.security import decode_access_token
@@ -48,7 +49,7 @@ def _bearer_token(authorization: str | None) -> str:
 
 
 async def current_user(
-    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    authorization: Annotated[str | None, Header(alias=HeaderName.AUTHORIZATION)] = None,
 ) -> UserSchema:
     """Resolve the caller from the bearer token, re-reading the row every request.
 
@@ -57,13 +58,22 @@ async def current_user(
     """
     payload = decode_access_token(_bearer_token(authorization))
     subject = payload.get(AuthScheme.SUBJECT_CLAIM)
-    if not isinstance(subject, str):
+    version = payload.get(AuthScheme.VERSION_CLAIM, AuthScheme.INITIAL_VERSION)
+    if (
+        not isinstance(subject, str)
+        or not ObjectId.is_valid(subject)
+        or type(version) is not int
+        or version < AuthScheme.INITIAL_VERSION
+    ):
         raise UnauthorizedError(ErrorMessage.INVALID_TOKEN)
 
     document: dict[str, Any] | None = await get_collection(Collection.USERS).find_one(
-        {Field.ID: to_object_id(subject, ErrorMessage.INVALID_TOKEN)}
+        {Field.ID: ObjectId(subject)}
     )
     if document is None:
+        raise UnauthorizedError(ErrorMessage.INVALID_TOKEN)
+    stored_version = document.get(Field.AUTH_VERSION, AuthScheme.INITIAL_VERSION)
+    if type(stored_version) is not int or stored_version != version:
         raise UnauthorizedError(ErrorMessage.INVALID_TOKEN)
     return UserSchema.model_validate(serialize(document))
 

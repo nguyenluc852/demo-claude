@@ -26,6 +26,10 @@ class ErrorMessage:
     INTERNAL_ERROR: Final = "An unexpected error occurred"
 
     # Auth
+    PASSWORD_MISMATCH: Final = "Mật khẩu xác nhận không khớp"
+    PASSWORD_TOO_MANY_BYTES: Final = "Mật khẩu mới vượt quá giới hạn byte"
+    CURRENT_PASSWORD_INCORRECT: Final = "Mật khẩu hiện tại không đúng"
+    PASSWORD_UNCHANGED: Final = "Mật khẩu mới phải khác mật khẩu hiện tại"
     INVALID_CREDENTIALS: Final = "Email hoặc mật khẩu không đúng"
     EMAIL_TAKEN: Final = "Email này đã được đăng ký"
     USERNAME_TAKEN: Final = "Tên đăng nhập này đã tồn tại"
@@ -72,6 +76,16 @@ class ErrorMessage:
     ROOM_ALREADY_OCCUPIED: Final = "Phòng này đã có hợp đồng đang hiệu lực"
     CONTRACT_END_BEFORE_START: Final = "Ngày hết hạn phải sau ngày bắt đầu"
     CONTRACT_START_IN_PAST: Final = "Ngày bắt đầu hợp đồng mới không được trước hôm nay"
+
+    INTAKE_NOT_FOUND: Final = "Không tìm thấy hồ sơ hợp đồng"
+    INTAKE_LINK_INVALID: Final = (
+        "Liên kết điền hợp đồng không còn hiệu lực. Vui lòng liên hệ quản trị viên."
+    )
+    INTAKE_ROOM_UNAVAILABLE: Final = "Phòng không còn ở trạng thái trống"
+    INTAKE_ROOM_MOVED: Final = "Phòng đã chuyển sang tòa khác kể từ khi gửi lời mời"
+    INTAKE_APPROVAL_PENDING: Final = (
+        "Hồ sơ đang được duyệt hoặc cần đối soát hợp đồng và tài khoản"
+    )
 
     # Meter readings
     METER_NOT_FOUND: Final = "Không tìm thấy chỉ số của kỳ này"
@@ -122,6 +136,8 @@ class SuccessMessage:
     ITEM_CREATED: Final = "Item created"
     ITEM_DELETED: Final = "Item deleted"
     EMAIL_VERIFIED: Final = "Email đã được xác minh. Bạn có thể đăng nhập."
+    PASSWORD_CHANGED: Final = "Đã đổi mật khẩu. Vui lòng đăng nhập lại."
+    INTAKE_SUBMITTED: Final = "Đã gửi, chờ Admin duyệt"
     VERIFICATION_SENT: Final = "Đã gửi lại email xác minh"
     INVOICE_SENT: Final = "Đã gửi hóa đơn tới email khách thuê"
     LEAD_RECEIVED: Final = "Đã nhận thông tin. Chúng tôi sẽ liên hệ với bạn sớm nhất."
@@ -135,6 +151,10 @@ class EmailTemplate:
     """Subjects and body copy for outbound mail."""
 
     INVOICE_SUBJECT: Final = "[Nhà trọ] Hóa đơn phòng {room_number} — kỳ {period}"
+    INTAKE_SUBJECT: Final = "[Nhà trọ] Điền thông tin hợp đồng"
+    INTAKE_HEADING: Final = "Thông tin hợp đồng thuê phòng"
+    INTAKE_INTRO: Final = "Vui lòng điền thông tin theo liên kết bên dưới."
+    INTAKE_ACTION: Final = "Điền thông tin hợp đồng"
     VERIFY_SUBJECT: Final = "[Nhà trọ] Xác minh địa chỉ email của bạn"
 
     VERIFY_HEADING: Final = "Xác minh địa chỉ email"

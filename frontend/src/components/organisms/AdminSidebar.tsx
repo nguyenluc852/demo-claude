@@ -8,6 +8,7 @@ import { selectBuilding } from '../../store/slices/buildingsSlice'
 import { Button, Logo, Text } from '../atoms'
 import { BuildingSwitcher } from '../molecules'
 import { roleLabel } from '../../utils/labels'
+import { ChangePasswordDialog } from './ChangePasswordDialog'
 
 const LINKS = [
   { to: ROUTE_PATH.admin, label: STRINGS.nav.dashboard, end: true },
@@ -87,6 +88,7 @@ export function AdminSidebar() {
             {user.username} · {roleLabel(user.role)}
           </Text>
         ) : null}
+        {user && <ChangePasswordDialog />}
         <NavLink to={ROUTE_PATH.home}>{STRINGS.nav.home}</NavLink>
         <Button variant="secondary" size="sm" onClick={() => dispatch(logout())}>
           {STRINGS.nav.logout}

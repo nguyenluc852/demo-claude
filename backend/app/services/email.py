@@ -6,6 +6,7 @@ account to exercise the flows that trigger email.
 """
 
 import logging
+from html import escape
 
 import httpx
 
@@ -79,9 +80,13 @@ def _number(value: float | None) -> str:
     return "—" if value is None else f"{value:,.0f}"
 
 
-async def send_email(to: str, subject: str, html_body: str) -> None:
+async def send_email(
+    to: str, subject: str, html_body: str, *, sensitive: bool = False
+) -> None:
     """Deliver one message, or log it when no mail credential is configured."""
     if not settings.email_enabled:
+        if sensitive:
+            return
         # Name the missing half. Guessing which one is unset costs a deploy cycle.
         missing = "BREVO_API_KEY" if not settings.brevo_api_key else "EMAIL_FROM"
         logger.info(
@@ -107,16 +112,18 @@ async def send_email(to: str, subject: str, html_body: str) -> None:
     except httpx.HTTPError as exc:
         # Network-level failure. The key lives in a header, so nothing secret
         # reaches the log here.
-        logger.error("Mail provider unreachable for %s: %s", to, exc)
+        if not sensitive:
+            logger.error("Mail provider unreachable for %s: %s", to, exc)
         raise EmailDeliveryError from exc
 
     if response.is_error:
-        logger.error(
-            "Mail provider rejected the message to %s: %s %s",
-            to,
-            response.status_code,
-            response.text,
-        )
+        if not sensitive:
+            logger.error(
+                "Mail provider rejected the message to %s: %s %s",
+                to,
+                response.status_code,
+                response.text,
+            )
         raise EmailDeliveryError
 
 
@@ -154,6 +161,15 @@ def render_verification_email(verify_url: str) -> str:
     return _shell(
         EmailTemplate.VERIFY_HEADING, EmailTemplate.VERIFY_SUBTITLE, body
     )
+
+
+def render_intake_email(link: str) -> str:
+    body = (
+        f"<p>{EmailTemplate.INTAKE_INTRO}</p>"
+        f'<p><a href="{escape(link)}" style="{_STYLE_BUTTON}">'
+        f"{EmailTemplate.INTAKE_ACTION}</a></p>"
+    )
+    return _shell(EmailTemplate.INTAKE_HEADING, "", body)
 
 
 def _work(line: InvoiceLine, invoice: InvoiceSchema) -> str:

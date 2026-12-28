@@ -1,4 +1,4 @@
-import type { BUILDING_ACCESS } from '../constants'
+import type { BUILDING_ACCESS, CONTRACT_INTAKE_STATUS } from '../constants'
 
 /** Mirrors the Pydantic schemas in backend/app/schemas/, field for field. */
 
@@ -29,6 +29,12 @@ export interface UserUpdate {
   building_access?: BuildingGrant[]
   role?: string
   email_verified?: boolean
+}
+
+export interface ChangePasswordInput {
+  current_password: string
+  new_password: string
+  confirm_password: string
 }
 
 export interface LoginRequest {
@@ -173,6 +179,50 @@ export interface ContractInput {
   electric_vehicles: number
   uses_laundry?: boolean
   note?: string | null
+}
+
+export type ContractIntakeSubmission = Pick<ContractInput,
+  | 'tenant_name' | 'tenant_id_card' | 'tenant_phone' | 'tenant_birth_date'
+  | 'tenant_occupation' | 'tenant_address' | 'tenant_id_card_date' | 'tenant_id_card_place'
+>
+
+export type ContractIntakeStatus =
+  (typeof CONTRACT_INTAKE_STATUS)[keyof typeof CONTRACT_INTAKE_STATUS]
+
+export interface ContractIntake {
+  id: string
+  room_id: string
+  building_id: string | null
+  email: string
+  status: ContractIntakeStatus
+  revision: number
+  expires_at: string | null
+  room_number: string | null
+  submission: ContractIntakeSubmission | null
+  reason: string | null
+  contract_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PublicContractIntake {
+  room_number: string | null
+  reason: string | null
+  expires_at: string
+}
+
+export interface ContractIntakeLink {
+  intake: ContractIntake
+  link: string
+  email_sent: boolean
+}
+
+export type ContractIntakeApproval = Pick<ContractInput,
+  | 'start_date' | 'end_date' | 'deposit' | 'payment_cycle' | 'occupants' | 'electric_vehicles'
+> & {
+  revision: number
+  uses_laundry: boolean
+  note: string | null
 }
 
 /** One line of the price list that applies to the tenant's own contract. */

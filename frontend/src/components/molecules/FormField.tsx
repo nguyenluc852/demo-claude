@@ -1,8 +1,8 @@
-import type { InputHTMLAttributes } from 'react'
+import type { ComponentPropsWithRef } from 'react'
 
 import { Input } from '../atoms'
 
-interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+interface FormFieldProps extends ComponentPropsWithRef<'input'> {
   label: string
   name: string
 }
