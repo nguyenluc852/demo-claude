@@ -16,7 +16,12 @@ async def list_leads(
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
 ) -> PageResponse[LeadSchema]:
-    leads, total = await lead_service.list(pagination.offset, pagination.size, status_filter, allowed_building_ids=access.readable_ids(building_id))
+    leads, total = await lead_service.list(
+        pagination.offset,
+        pagination.size,
+        status_filter,
+        allowed_building_ids=access.readable_ids(building_id),
+    )
     return PageResponse(
         data=leads,
         meta=PageMeta(page=pagination.page, size=pagination.size, total=total),
@@ -27,9 +32,9 @@ async def list_leads(
 async def update_lead(
     lead_id: str, payload: LeadUpdate, access: AccessDep
 ) -> DataResponse[LeadSchema]:
-    return DataResponse(data=await lead_service.update(lead_id, payload,access))
+    return DataResponse(data=await lead_service.update(lead_id, payload, access))
 
 
 @router.delete(Route.LEAD_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lead(lead_id: str, access: AccessDep) -> None:
-    await lead_service.delete(lead_id,access)
+    await lead_service.delete(lead_id, access)

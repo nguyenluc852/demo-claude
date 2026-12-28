@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query
 
-from app.common.deps import CurrentUserDep
+from app.common.deps import AccessDep, CurrentUserDep
 from app.common.schemas import DataResponse
 from app.core.constants import QueryParam, Route, Tag
 from app.core.messages import SuccessMessage
@@ -37,6 +37,7 @@ async def verify_email(
 @router.post(Route.AUTH_RESEND_VERIFICATION, response_model=DataResponse[MessageResponse])
 async def resend_verification(
     payload: ResendVerificationRequest,
+    access: AccessDep,
 ) -> DataResponse[MessageResponse]:
-    await auth_service.resend_verification(payload.email)
+    await auth_service.resend_verification(payload.email, access)
     return DataResponse(data=MessageResponse(message=SuccessMessage.VERIFICATION_SENT))

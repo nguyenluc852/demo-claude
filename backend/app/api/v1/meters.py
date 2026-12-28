@@ -18,12 +18,12 @@ async def meter_grid(
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[MeterRow]:
     """One row per occupied room. Bounded by the room grid cap, not by paging."""
-    rows = await meter_service.grid(period, tab, search, allowed_building_ids=access.readable_ids(building_id))
+    rows = await meter_service.grid(
+        period, tab, search, allowed_building_ids=access.readable_ids(building_id)
+    )
     return PageResponse(
         data=rows,
-        meta=PageMeta(
-            page=Pagination.DEFAULT_PAGE, size=Pagination.GRID_SIZE, total=len(rows)
-        ),
+        meta=PageMeta(page=Pagination.DEFAULT_PAGE, size=Pagination.GRID_SIZE, total=len(rows)),
     )
 
 
@@ -31,4 +31,4 @@ async def meter_grid(
 async def save_reading(
     room_id: str, payload: MeterReadingSave, access: AccessDep
 ) -> DataResponse[MeterRow]:
-    return DataResponse(data=await meter_service.save(room_id, payload))
+    return DataResponse(data=await meter_service.save(room_id, payload, access=access))

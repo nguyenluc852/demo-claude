@@ -15,12 +15,18 @@ from app.db.mongo import get_collection
 from app.schemas.dashboard import DashboardSummary, RevenuePoint, RevenueSeries
 from app.services.contract import derive_status
 
-_UNSETTLED = (InvoiceStatus.DRAFT, InvoiceStatus.SENT, InvoiceStatus.UNPAID,
-              InvoiceStatus.PARTIALLY_PAID)
+_UNSETTLED = (
+    InvoiceStatus.DRAFT,
+    InvoiceStatus.SENT,
+    InvoiceStatus.UNPAID,
+    InvoiceStatus.PARTIALLY_PAID,
+)
 
 
 class DashboardService:
-    async def summary(self, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> DashboardSummary:
+    async def summary(
+        self, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None
+    ) -> DashboardSummary:
         rooms = get_collection(Collection.ROOMS)
         contracts = get_collection(Collection.CONTRACTS)
         invoices = get_collection(Collection.INVOICES)
@@ -68,7 +74,11 @@ class DashboardService:
         )
 
     async def revenue(
-        self, months: int = Business.REVENUE_MONTHS, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None
+        self,
+        months: int = Business.REVENUE_MONTHS,
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
     ) -> RevenueSeries:
         """Rent and service income per period, split so the chart can stack them."""
         periods = recent_periods(months)
@@ -77,7 +87,9 @@ class DashboardService:
         }
 
         invoices = get_collection(Collection.INVOICES)
-        cursor = invoices.find({**building_filter(allowed_building_ids, building_id), Field.PERIOD: {"$in": periods}})
+        cursor = invoices.find(
+            {**building_filter(allowed_building_ids, building_id), Field.PERIOD: {"$in": periods}}
+        )
         async for invoice in cursor:
             bucket = buckets[str(invoice[Field.PERIOD])]
             room_charge = float(invoice.get("room_charge", 0))

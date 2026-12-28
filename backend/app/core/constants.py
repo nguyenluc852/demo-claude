@@ -127,9 +127,10 @@ class Collection:
 
 
 class Field:
-    BUILDING_ACCESS: Final = "building_access"
     """Document field names used in queries, sorts, and index definitions."""
 
+    BUILDING_ACCESS: Final = "building_access"
+    UNVERIFIED_BUILDING_ID: Final = "unverified_building_id"
     ID: Final = "_id"
     EMAIL: Final = "email"
     USERNAME: Final = "username"
@@ -392,7 +393,7 @@ class Header:
     API_KEY: Final = "api-key"
     CRON_SECRET: Final = "X-Cron-Secret"
     CONTENT_DISPOSITION: Final = "Content-Disposition"
-    ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"' 
+    ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"'
 
 
 class AuthScheme:

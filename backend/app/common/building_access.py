@@ -12,7 +12,7 @@ BuildingIds = tuple[str, ...] | None
 
 
 class BuildingAccess:
-    def __init__(self, user: UserSchema):
+    def __init__(self, user: UserSchema) -> None:
         self.admin = user.role == UserRole.ADMIN
         self.grants = {canonical_id(g.building_id): g.access for g in user.building_access}
 

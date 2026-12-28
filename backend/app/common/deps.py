@@ -120,9 +120,7 @@ async def require_cron_secret(
     """
     if not settings.cron_secret:
         raise ForbiddenError(ErrorMessage.INVALID_CRON_SECRET)
-    if cron_secret is None or not secrets.compare_digest(
-        cron_secret, settings.cron_secret
-    ):
+    if cron_secret is None or not secrets.compare_digest(cron_secret, settings.cron_secret):
         raise ForbiddenError(ErrorMessage.INVALID_CRON_SECRET)
 
 

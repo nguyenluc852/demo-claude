@@ -10,9 +10,10 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.building_access import BuildingIds, building_filter
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import (
+    AppError,
     BadRequestError,
     ConflictError,
     EmailDeliveryError,
@@ -83,13 +84,22 @@ class ContractService:
         """Attach the room number and the freshly derived status."""
         data = serialize(document)
         data[Field.STATUS] = derive_status(str(data[Field.STATUS]), data["end_date"])
-        room = await get_collection(Collection.ROOMS).find_one(
-            {Field.ID: ObjectId(str(data[Field.ROOM_ID]))}
+        room_id = data.get(Field.ROOM_ID)
+        room = (
+            await get_collection(Collection.ROOMS).find_one(
+                {Field.ID: ObjectId(str(room_id)), Field.BUILDING_ID: data.get(Field.BUILDING_ID)}
+            )
+            if room_id and ObjectId.is_valid(str(room_id))
+            else None
         )
         data[Field.ROOM_NUMBER] = room.get(Field.ROOM_NUMBER) if room else None
 
         account = await user_service.get_by_email(str(data["tenant_email"]))
-        data["email_verified"] = bool(account and account.get("email_verified"))
+        data["email_verified"] = bool(
+            account
+            and account.get(Field.CONTRACT_ID) == data["id"]
+            and account.get("email_verified")
+        )
         return ContractSchema.model_validate(data)
 
     async def list(
@@ -97,15 +107,31 @@ class ContractService:
         offset: int,
         limit: int,
         status: str | None = None,
-        building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> tuple[list[ContractSchema], int]:
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
+    ) -> tuple[list[ContractSchema], int]:
         query: dict[str, Any] = {Field.STATUS: status} if status else {}
         query.update(building_filter(allowed_building_ids, building_id))
         total: int = await self._collection.count_documents(query)
         cursor = self._collection.find(query).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
         return [await self._decorate(doc) async for doc in cursor], total
 
-    async def get(self, contract_id: str) -> ContractSchema:
-        return await self._decorate(await self.get_document(contract_id))
+    async def authorize(
+        self, contract_id: str, access: BuildingAccess, *, write: bool
+    ) -> dict[str, Any]:
+        document = await self.get_document(contract_id)
+        check = access.require_write if write else access.require_read
+        check(document.get(Field.BUILDING_ID))
+        return document
+
+    async def get(
+        self, contract_id: str, *, access: BuildingAccess | None = None
+    ) -> ContractSchema:
+        document = await self.get_document(contract_id)
+        if access:
+            access.require_read(document.get(Field.BUILDING_ID))
+        return await self._decorate(document)
 
     async def get_document(self, contract_id: str) -> dict[str, Any]:
         document: dict[str, Any] | None = await self._collection.find_one(
@@ -129,7 +155,11 @@ class ContractService:
         return document
 
     async def create(
-        self, payload: ContractCreate, *, allow_past_start: bool = False
+        self,
+        payload: ContractCreate,
+        *,
+        allow_past_start: bool = False,
+        access: BuildingAccess | None = None,
     ) -> ContractSchema:
         """Sign a new lease.
 
@@ -138,13 +168,21 @@ class ContractService:
         backfills history, so it alone passes `allow_past_start`; the route never does.
         """
         room = await room_service.get_document(payload.room_id)  # 404s on an unknown room
+        room_id = str(room[Field.ID])
+        building_id = room.get(Field.BUILDING_ID)
+        if access:
+            access.require_write(building_id)
+        if not building_id:
+            raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
         if not allow_past_start and _start_day(payload.start_date) < today_utc():
             raise BadRequestError(ErrorMessage.CONTRACT_START_IN_PAST)
-        if await self.active_for_room(payload.room_id) is not None:
+        if await self.active_for_room(room_id) is not None:
             raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED)
 
+        candidate = await user_service.tenant_candidate(payload.tenant_email, access)
         document: dict[str, Any] = {
             **payload.model_dump(),
+            Field.ROOM_ID: room_id,
             "tenant_email": payload.tenant_email.lower(),
             # A snapshot of the room's building, so lists and revenue can be
             # scoped without joining back to the room.
@@ -155,30 +193,56 @@ class ContractService:
         result = await self._collection.insert_one(document)
         document[Field.ID] = result.inserted_id
 
-        await room_service.set_status(
-            ObjectId(payload.room_id), RoomStatus.OCCUPIED
+        rooms = get_collection(Collection.ROOMS)
+        claimed = await rooms.update_one(
+            {**identity(room), Field.STATUS: room[Field.STATUS]},
+            {"$set": {Field.STATUS: RoomStatus.OCCUPIED}},
         )
-
-        token = await user_service.provision_tenant(
-            email=payload.tenant_email,
-            phone=payload.tenant_phone,
-            contract_id=result.inserted_id,
-        )
+        if not claimed.matched_count:
+            await self._collection.delete_one(identity(document))
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        try:
+            token = await user_service.provision_tenant(
+                email=payload.tenant_email,
+                phone=payload.tenant_phone,
+                contract_id=result.inserted_id,
+                existing=candidate,
+                access=access,
+                building_id=building_id,
+            )
+        except AppError:
+            await self._collection.delete_one(identity(document))
+            await rooms.update_one(
+                {**identity(room), Field.STATUS: RoomStatus.OCCUPIED},
+                {"$set": {Field.STATUS: room[Field.STATUS]}},
+            )
+            raise
         if token:
             await _send_verification(payload.tenant_email, token)
 
         return await self._decorate(document)
 
-    async def update(self, contract_id: str, payload: ContractUpdate) -> ContractSchema:
+    async def update(
+        self, contract_id: str, payload: ContractUpdate, *, access: BuildingAccess | None = None
+    ) -> ContractSchema:
         existing = await self.get_document(contract_id)
+        building_id = existing.get(Field.BUILDING_ID)
+        if access:
+            access.require_write(building_id)
         changes = payload.model_dump(exclude_none=True)
 
+        if changes.get(Field.STATUS) == ContractStatus.TERMINATED and access and not access.admin:
+            await self._check_room(existing)
         new_email = changes.get("tenant_email")
         if new_email:
             changes["tenant_email"] = str(new_email).lower()
 
+        changing = bool(new_email and changes["tenant_email"] != existing["tenant_email"].lower())
+        candidate = (
+            await user_service.tenant_candidate(str(new_email), access) if changing else None
+        )
         if changes:
-            guard: dict[str, Any] = {Field.ID: existing[Field.ID]}
+            guard = {**identity(existing), "tenant_email": existing["tenant_email"]}
             if Field.OCCUPANTS in changes:
                 # The holder takes one place: never fewer places than people already
                 # listed. Checked in the same write that changes `occupants`, so a
@@ -191,32 +255,62 @@ class ContractService:
                 }
             updated = await self._collection.update_one(guard, {"$set": changes})
             if updated.matched_count == 0:
+                if Field.OCCUPANTS not in changes:
+                    raise ConflictError(ErrorMessage.RECORD_CHANGED)
                 raise BadRequestError(ErrorMessage.OCCUPANTS_BELOW_RESIDENTS)
 
-        # A changed address is unproven until the new owner clicks the link.
-        if new_email and str(new_email).lower() != str(existing["tenant_email"]).lower():
-            token = await user_service.provision_tenant(
-                email=str(new_email),
-                phone=str(changes.get("tenant_phone", existing["tenant_phone"])),
-                contract_id=existing[Field.ID],
-            ) or await user_service.reset_verification(str(new_email), existing[Field.ID])
-            await _send_verification(str(new_email), token)
-
+        if changing:
+            try:
+                token = await user_service.provision_tenant(
+                    email=str(new_email),
+                    phone=str(changes.get("tenant_phone", existing["tenant_phone"])),
+                    contract_id=existing[Field.ID],
+                    existing=candidate,
+                    access=access,
+                    building_id=building_id,
+                    reset=True,
+                )
+            except AppError:
+                # Only undo fields still holding our write, including newly introduced ones.
+                await self._collection.update_one(
+                    {**identity(existing), **changes},
+                    {
+                        "$set": {k: existing[k] for k in changes if k in existing},
+                        "$unset": {k: "" for k in changes if k not in existing},
+                    },
+                )
+                raise
+            await user_service.detach_tenant(existing["tenant_email"], str(existing[Field.ID]))
+            if token:
+                await _send_verification(str(new_email), token)
         if changes.get(Field.STATUS) == ContractStatus.TERMINATED:
             await room_service.set_status(
-                ObjectId(str(existing[Field.ROOM_ID])), RoomStatus.AVAILABLE
+                ObjectId(str(existing[Field.ROOM_ID])),
+                RoomStatus.AVAILABLE,
+                building_id=building_id,
             )
+        return await self.get(contract_id, access=access)
 
-        return await self.get(contract_id)
+    async def _check_room(self, contract: dict[str, Any]) -> None:
+        room = await room_service.get_document(contract[Field.ROOM_ID])
+        if room.get(Field.BUILDING_ID) != contract.get(Field.BUILDING_ID):
+            raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
 
-    async def delete(self, contract_id: str) -> None:
-        existing = await self.get_document(contract_id)
-        await household_service.delete_for_contract(str(existing[Field.ID]))
-        await move_out_service.delete_for_contract(str(existing[Field.ID]))
-        await self._collection.delete_one({Field.ID: existing[Field.ID]})
-        # The room must not stay marked occupied by a contract that no longer exists.
+    async def delete(self, contract_id: str, access: BuildingAccess) -> None:
+        existing = await self.authorize(contract_id, access, write=True)
+        if not access.admin:
+            await self._check_room(existing)
+        result = await self._collection.delete_one(identity(existing))
+        if not result.deleted_count:
+            raise NotFoundError(ErrorMessage.CONTRACT_NOT_FOUND)
+        key = str(existing[Field.ID])
+        await household_service.delete_for_contract(key)
+        await move_out_service.delete_for_contract(key, existing.get(Field.BUILDING_ID))
+        await user_service.detach_tenant(existing["tenant_email"], key)
         await room_service.set_status(
-            ObjectId(str(existing[Field.ROOM_ID])), RoomStatus.AVAILABLE
+            ObjectId(str(existing[Field.ROOM_ID])),
+            RoomStatus.AVAILABLE,
+            building_id=existing.get(Field.BUILDING_ID),
         )
 
 

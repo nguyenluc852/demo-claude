@@ -20,7 +20,10 @@ async def list_contracts(
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[ContractSchema]:
     contracts, total = await contract_service.list(
-        pagination.offset, pagination.size, status_filter, allowed_building_ids=access.readable_ids(building_id)
+        pagination.offset,
+        pagination.size,
+        status_filter,
+        allowed_building_ids=access.readable_ids(building_id),
     )
     return PageResponse(
         data=contracts,
@@ -30,13 +33,13 @@ async def list_contracts(
 
 @router.get(Route.CONTRACT_DETAIL, response_model=DataResponse[ContractSchema])
 async def get_contract(contract_id: str, access: AccessDep) -> DataResponse[ContractSchema]:
-    return DataResponse(data=await contract_service.get(contract_id))
+    return DataResponse(data=await contract_service.get(contract_id, access=access))
 
 
 @router.get(Route.CONTRACT_DOCUMENT)
 async def download_document(contract_id: str, access: AccessDep) -> Response:
     """The contract as a Word file, filled from the owner's template. Bytes, not JSON."""
-    contract, content = await contract_document_service.render(contract_id)
+    contract, content = await contract_document_service.render(contract_id, access=access)
     return Response(
         content=content,
         media_type=MediaType.DOCX,
@@ -56,19 +59,19 @@ async def download_document(contract_id: str, access: AccessDep) -> Response:
 async def create_contract(
     payload: ContractCreate, access: AccessDep
 ) -> DataResponse[ContractSchema]:
-    return DataResponse(data=await contract_service.create(payload))
+    return DataResponse(data=await contract_service.create(payload, access=access))
 
 
 @router.patch(Route.CONTRACT_DETAIL, response_model=DataResponse[ContractSchema])
 async def update_contract(
     contract_id: str, payload: ContractUpdate, access: AccessDep
 ) -> DataResponse[ContractSchema]:
-    return DataResponse(data=await contract_service.update(contract_id, payload))
+    return DataResponse(data=await contract_service.update(contract_id, payload, access=access))
 
 
 @router.delete(Route.CONTRACT_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_contract(contract_id: str, access: AccessDep) -> None:
-    await contract_service.delete(contract_id)
+    await contract_service.delete(contract_id, access=access)
 
 
 @router.post(
@@ -80,4 +83,4 @@ async def issue_final_invoice(
     contract_id: str, payload: FinalInvoiceInput, access: AccessDep
 ) -> DataResponse[InvoiceSchema]:
     """Bill the move-out period by the days stayed. Does not end the contract."""
-    return DataResponse(data=await final_invoice_service.issue(contract_id, payload))
+    return DataResponse(data=await final_invoice_service.issue(contract_id, payload, access=access))

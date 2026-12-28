@@ -6,8 +6,15 @@ from typing import Any
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
+from app.common.building_access import BuildingAccess
 from app.common.documents import canonical_id, serialize, to_object_id
-from app.common.exceptions import BadRequestError, ConflictError, NotFoundError, ValidationError
+from app.common.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
 from app.common.security import generate_verification_token, hash_password
 from app.core.constants import Collection, Field, UserRole
 from app.core.messages import ErrorMessage
@@ -67,42 +74,91 @@ class UserService:
         document[Field.ID] = result.inserted_id
         return UserSchema.model_validate(serialize(document))
 
-    async def provision_tenant(self, email: str, phone: str, contract_id: ObjectId) -> str | None:
-        """Create (or re-point) the tenant login that a new contract implies.
+    async def tenant_candidate(
+        self, email: str, access: BuildingAccess | None
+    ) -> dict[str, Any] | None:
+        existing = await self.get_by_email(email)
+        if existing is None:
+            return None
+        if existing.get(Field.ROLE) != UserRole.TENANT:
+            raise ConflictError(ErrorMessage.EMAIL_TAKEN)
+        previous = existing.get(Field.CONTRACT_ID)
+        if previous and access and not access.admin:
+            old = await get_collection(Collection.CONTRACTS).find_one(
+                {Field.ID: to_object_id(previous, ErrorMessage.CONTRACT_NOT_FOUND)}
+            )
+            if not old or access.grants.get(old.get(Field.BUILDING_ID, "")) != "edit":
+                raise ForbiddenError()
+        return existing
 
-        Username is the email and the default password is the phone number, per
-        the spec. Returns the verification token when a fresh email needs
-        confirming, or None when the account already exists and is verified.
-        """
+    async def provision_tenant(
+        self,
+        email: str,
+        phone: str,
+        contract_id: ObjectId,
+        *,
+        existing: dict[str, Any] | None,
+        access: BuildingAccess | None,
+        building_id: str | None,
+        reset: bool = False,
+    ) -> str | None:
+        """Bind only the tenant observed before signing. Never adopt a concurrent insert."""
+        if access:
+            access.require_write(building_id)
+            target = await get_collection(Collection.CONTRACTS).find_one(
+                {
+                    Field.ID: contract_id,
+                    Field.BUILDING_ID: building_id,
+                    "tenant_email": email.lower(),
+                },
+                {Field.ID: 1},
+            )
+            if target is None:
+                raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        candidate = await self.tenant_candidate(email, access)
+        if candidate != existing:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
         normalized = email.lower()
         token = generate_verification_token()
-        existing = await self._collection.find_one({Field.EMAIL: normalized})
-
+        update: dict[str, Any] = {Field.CONTRACT_ID: str(contract_id), "phone": phone}
+        verify = reset or not existing or not existing.get("email_verified")
+        if verify:
+            update.update({"email_verified": False, Field.VERIFICATION_TOKEN: token})
         if existing is not None:
-            # Re-use the account, but re-attach it to the contract being signed.
-            update: dict[str, Any] = {Field.CONTRACT_ID: str(contract_id), "phone": phone}
-            if not existing.get("email_verified"):
-                update[Field.VERIFICATION_TOKEN] = token
-                await self._collection.update_one({Field.ID: existing[Field.ID]}, {"$set": update})
-                return token
-            await self._collection.update_one({Field.ID: existing[Field.ID]}, {"$set": update})
-            return None
-
-        username = await self._unique_username(normalized)
-        await self._collection.insert_one(
-            {
-                Field.USERNAME: username,
+            guard = {
+                Field.ID: existing[Field.ID],
                 Field.EMAIL: normalized,
-                Field.PASSWORD_HASH: hash_password(phone),
                 Field.ROLE: UserRole.TENANT,
-                "email_verified": False,
-                Field.VERIFICATION_TOKEN: token,
-                "phone": phone,
-                Field.CONTRACT_ID: str(contract_id),
-                Field.CREATED_AT: datetime.now(UTC),
+                Field.CONTRACT_ID: existing.get(Field.CONTRACT_ID),
             }
-        )
+            result = await self._collection.update_one(guard, {"$set": update})
+            if not result.matched_count:
+                raise ConflictError(ErrorMessage.RECORD_CHANGED)
+            return token if verify else None
+        try:
+            await self._collection.insert_one(
+                {
+                    **update,
+                    Field.USERNAME: await self._unique_username(normalized),
+                    Field.EMAIL: normalized,
+                    Field.PASSWORD_HASH: hash_password(phone),
+                    Field.ROLE: UserRole.TENANT,
+                    Field.CREATED_AT: datetime.now(UTC),
+                }
+            )
+        except DuplicateKeyError as exc:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED) from exc
         return token
+
+    async def detach_tenant(self, email: str, contract_id: str) -> None:
+        await self._collection.update_one(
+            {
+                Field.EMAIL: email.lower(),
+                Field.ROLE: UserRole.TENANT,
+                Field.CONTRACT_ID: contract_id,
+            },
+            {"$set": {Field.CONTRACT_ID: None}},
+        )
 
     async def _unique_username(self, email: str) -> str:
         """Usernames are unique-indexed, so fall back to a suffix on collision."""
@@ -112,21 +168,6 @@ class UserService:
             candidate = f"{email}-{suffix}"
             suffix += 1
         return candidate
-
-    async def reset_verification(self, email: str, contract_id: ObjectId) -> str:
-        """Editing a contract's email invalidates the old confirmation."""
-        token = generate_verification_token()
-        await self._collection.update_one(
-            {Field.EMAIL: email.lower()},
-            {
-                "$set": {
-                    "email_verified": False,
-                    Field.VERIFICATION_TOKEN: token,
-                    Field.CONTRACT_ID: str(contract_id),
-                }
-            },
-        )
-        return token
 
     async def update(self, user_id: str, payload: UserUpdate) -> UserSchema:
         changes = payload.model_dump(exclude_none=True)
@@ -140,7 +181,7 @@ class UserService:
                 raise ValidationError()
             changes[Field.BUILDING_ACCESS] = []
         elif payload.building_access is not None:
-            ids = set()
+            ids: set[str] = set()
             for grant in changes[Field.BUILDING_ACCESS]:
                 key = canonical_id(grant[Field.BUILDING_ID])
                 if key in ids:

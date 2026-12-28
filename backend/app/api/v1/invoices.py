@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query, Response
 
-from app.common.deps import CronDep, AccessDep, PaginationDep
+from app.common.deps import AccessDep, CronDep, PaginationDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import Header, MediaType, QueryParam, Route, Tag
 from app.schemas.invoice import (
@@ -24,7 +24,11 @@ async def list_invoices(
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[InvoiceSchema]:
     invoices, total = await invoice_service.list(
-        pagination.offset, pagination.size, status_filter, period, allowed_building_ids=access.readable_ids(building_id)
+        pagination.offset,
+        pagination.size,
+        status_filter,
+        period,
+        allowed_building_ids=access.readable_ids(building_id),
     )
     return PageResponse(
         data=invoices,
@@ -34,7 +38,7 @@ async def list_invoices(
 
 @router.get(Route.INVOICE_DETAIL, response_model=DataResponse[InvoiceSchema])
 async def get_invoice(invoice_id: str, access: AccessDep) -> DataResponse[InvoiceSchema]:
-    return DataResponse(data=await invoice_service.get(invoice_id))
+    return DataResponse(data=await invoice_service.get(invoice_id, access=access))
 
 
 @router.post(Route.INVOICE_DISPATCH, response_model=DataResponse[InvoiceDispatchResult])
@@ -52,7 +56,7 @@ async def dispatch_invoices(_: CronDep) -> DataResponse[InvoiceDispatchResult]:
 @router.post(Route.INVOICE_SEND, response_model=DataResponse[InvoiceSchema])
 async def send_invoice(invoice_id: str, access: AccessDep) -> DataResponse[InvoiceSchema]:
     """Send or resend. A resend leaves an existing payment state untouched."""
-    return DataResponse(data=await invoice_service.send(invoice_id))
+    return DataResponse(data=await invoice_service.send(invoice_id, access=access))
 
 
 @router.patch(Route.INVOICE_PAYMENT, response_model=DataResponse[InvoiceSchema])
@@ -60,7 +64,7 @@ async def record_payment(
     invoice_id: str, payload: InvoicePayment, access: AccessDep
 ) -> DataResponse[InvoiceSchema]:
     return DataResponse(
-        data=await invoice_service.record_payment(invoice_id, payload.paid_amount)
+        data=await invoice_service.record_payment(invoice_id, payload.paid_amount, access=access)
     )
 
 
@@ -68,12 +72,14 @@ async def record_payment(
 async def update_status(
     invoice_id: str, payload: InvoiceStatusUpdate, access: AccessDep
 ) -> DataResponse[InvoiceSchema]:
-    return DataResponse(data=await invoice_service.set_status(invoice_id, payload.status))
+    return DataResponse(
+        data=await invoice_service.set_status(invoice_id, payload.status, access=access)
+    )
 
 
 @router.get(Route.INVOICE_PDF)
 async def download_pdf(invoice_id: str, access: AccessDep) -> Response:
-    invoice = await invoice_service.get(invoice_id)
+    invoice = await invoice_service.get(invoice_id, access=access)
     settlement = await invoice_service.settlement_for(invoice)
     return Response(
         content=render_invoice_pdf(invoice, settlement),

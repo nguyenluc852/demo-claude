@@ -30,6 +30,7 @@ async def list_services(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_service(payload: ServiceCreate, access: AccessDep) -> DataResponse[ServiceSchema]:
+    access.require_target(payload.building_id)
     return DataResponse(data=await service_setting_service.create(payload))
 
 
@@ -37,9 +38,11 @@ async def create_service(payload: ServiceCreate, access: AccessDep) -> DataRespo
 async def update_service(
     service_id: str, payload: ServiceUpdate, access: AccessDep
 ) -> DataResponse[ServiceSchema]:
-    return DataResponse(data=await service_setting_service.update(service_id, payload))
+    return DataResponse(
+        data=await service_setting_service.update(service_id, payload, access=access)
+    )
 
 
 @router.delete(Route.SERVICE_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_service(service_id: str, access: AccessDep) -> None:
-    await service_setting_service.delete(service_id)
+    await service_setting_service.delete(service_id, access=access)

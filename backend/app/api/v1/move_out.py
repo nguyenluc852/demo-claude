@@ -1,4 +1,4 @@
-"""Move-out notices. Tenants give their own; staff read and acknowledge them all."""
+"""Move-out notices. Tenants give their own; staff act within their buildings."""
 
 from fastapi import APIRouter, Query, status
 
@@ -51,7 +51,10 @@ async def list_notices(
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
 ) -> PageResponse[MoveOutNoticeSchema]:
     rows, total = await move_out_service.list(
-        pagination.offset, pagination.size, status=status_filter, allowed_building_ids=access.readable_ids(building_id)
+        pagination.offset,
+        pagination.size,
+        status=status_filter,
+        allowed_building_ids=access.readable_ids(building_id),
     )
     return PageResponse(
         data=rows, meta=PageMeta(page=pagination.page, size=pagination.size, total=total)
@@ -62,4 +65,6 @@ async def list_notices(
 async def set_notice_status(
     notice_id: str, payload: MoveOutStatusUpdate, access: AccessDep
 ) -> DataResponse[MoveOutNoticeSchema]:
-    return DataResponse(data=await move_out_service.set_status(notice_id, payload.status))
+    return DataResponse(
+        data=await move_out_service.set_status(notice_id, payload.status, access=access)
+    )

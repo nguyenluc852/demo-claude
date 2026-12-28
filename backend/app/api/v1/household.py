@@ -1,4 +1,4 @@
-"""People and bikes under a contract. Staff reach any contract; tenants reach their own."""
+"""People and bikes under a contract. Staff require a building grant; tenants reach their own."""
 
 from fastapi import APIRouter, status
 
@@ -25,6 +25,7 @@ staff_router = APIRouter(tags=[Tag.CONTRACTS])
 async def list_residents(
     contract_id: str, pagination: PaginationDep, access: AccessDep
 ) -> PageResponse[ResidentSchema]:
+    await contract_service.authorize(contract_id, access, write=False)
     rows, total = await household_service.list_residents(
         contract_id, pagination.offset, pagination.size
     )
@@ -41,13 +42,17 @@ async def list_residents(
 async def add_resident(
     contract_id: str, payload: ResidentInput, access: AccessDep
 ) -> DataResponse[ResidentSchema]:
-    return DataResponse(data=await household_service.add_resident(contract_id, payload))
+    parent = await contract_service.authorize(contract_id, access, write=True)
+    return DataResponse(
+        data=await household_service.add_resident(contract_id, payload, parent=parent)
+    )
 
 
 @staff_router.patch(Route.CONTRACT_RESIDENT_DETAIL, response_model=DataResponse[ResidentSchema])
 async def update_resident(
     contract_id: str, resident_id: str, payload: ResidentUpdate, access: AccessDep
 ) -> DataResponse[ResidentSchema]:
+    await contract_service.authorize(contract_id, access, write=True)
     return DataResponse(
         data=await household_service.update_resident(contract_id, resident_id, payload)
     )
@@ -55,13 +60,15 @@ async def update_resident(
 
 @staff_router.delete(Route.CONTRACT_RESIDENT_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_resident(contract_id: str, resident_id: str, access: AccessDep) -> None:
-    await household_service.delete_resident(contract_id, resident_id)
+    parent = await contract_service.authorize(contract_id, access, write=True)
+    await household_service.delete_resident(contract_id, resident_id, parent=parent)
 
 
 @staff_router.get(Route.CONTRACT_VEHICLES, response_model=PageResponse[VehicleSchema])
 async def list_vehicles(
     contract_id: str, pagination: PaginationDep, access: AccessDep
 ) -> PageResponse[VehicleSchema]:
+    await contract_service.authorize(contract_id, access, write=False)
     rows, total = await household_service.list_vehicles(
         contract_id, pagination.offset, pagination.size
     )
@@ -78,6 +85,7 @@ async def list_vehicles(
 async def add_vehicle(
     contract_id: str, payload: VehicleInput, access: AccessDep
 ) -> DataResponse[VehicleSchema]:
+    await contract_service.authorize(contract_id, access, write=True)
     return DataResponse(data=await household_service.add_vehicle(contract_id, payload))
 
 
@@ -85,6 +93,7 @@ async def add_vehicle(
 async def update_vehicle(
     contract_id: str, vehicle_id: str, payload: VehicleUpdate, access: AccessDep
 ) -> DataResponse[VehicleSchema]:
+    await contract_service.authorize(contract_id, access, write=True)
     return DataResponse(
         data=await household_service.update_vehicle(contract_id, vehicle_id, payload)
     )
@@ -92,6 +101,7 @@ async def update_vehicle(
 
 @staff_router.delete(Route.CONTRACT_VEHICLE_DETAIL, status_code=status.HTTP_204_NO_CONTENT)
 async def delete_vehicle(contract_id: str, vehicle_id: str, access: AccessDep) -> None:
+    await contract_service.authorize(contract_id, access, write=True)
     await household_service.delete_vehicle(contract_id, vehicle_id)
 
 
@@ -106,9 +116,7 @@ def _own_contract(user: TenantDep) -> str:
 
 
 @tenant_router.get(Route.TENANT_RESIDENTS, response_model=PageResponse[ResidentSchema])
-async def my_residents(
-    pagination: PaginationDep, user: TenantDep
-) -> PageResponse[ResidentSchema]:
+async def my_residents(pagination: PaginationDep, user: TenantDep) -> PageResponse[ResidentSchema]:
     rows, total = await household_service.list_residents(
         _own_contract(user), pagination.offset, pagination.size
     )
@@ -122,9 +130,7 @@ async def my_residents(
     response_model=DataResponse[ResidentSchema],
     status_code=status.HTTP_201_CREATED,
 )
-async def add_my_resident(
-    payload: ResidentInput, user: TenantDep
-) -> DataResponse[ResidentSchema]:
+async def add_my_resident(payload: ResidentInput, user: TenantDep) -> DataResponse[ResidentSchema]:
     contract_id = _own_contract(user)
     await contract_service.require_live(contract_id)
     return DataResponse(data=await household_service.add_resident(contract_id, payload))
@@ -149,9 +155,7 @@ async def delete_my_resident(resident_id: str, user: TenantDep) -> None:
 
 
 @tenant_router.get(Route.TENANT_VEHICLES, response_model=PageResponse[VehicleSchema])
-async def my_vehicles(
-    pagination: PaginationDep, user: TenantDep
-) -> PageResponse[VehicleSchema]:
+async def my_vehicles(pagination: PaginationDep, user: TenantDep) -> PageResponse[VehicleSchema]:
     rows, total = await household_service.list_vehicles(
         _own_contract(user), pagination.offset, pagination.size
     )
@@ -165,9 +169,7 @@ async def my_vehicles(
     response_model=DataResponse[VehicleSchema],
     status_code=status.HTTP_201_CREATED,
 )
-async def add_my_vehicle(
-    payload: VehicleInput, user: TenantDep
-) -> DataResponse[VehicleSchema]:
+async def add_my_vehicle(payload: VehicleInput, user: TenantDep) -> DataResponse[VehicleSchema]:
     contract_id = _own_contract(user)
     await contract_service.require_live(contract_id)
     return DataResponse(data=await household_service.add_vehicle(contract_id, payload))

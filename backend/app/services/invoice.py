@@ -14,8 +14,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 
-from app.common.building_access import BuildingIds, building_filter
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
@@ -77,13 +78,27 @@ class InvoiceService:
 
     async def _decorate(self, document: dict[str, Any]) -> InvoiceSchema:
         data = serialize(document)
-        room = await get_collection(Collection.ROOMS).find_one(
-            {Field.ID: ObjectId(str(data[Field.ROOM_ID]))}
+        room_id = data.get(Field.ROOM_ID)
+        room = (
+            await get_collection(Collection.ROOMS).find_one(
+                {Field.ID: ObjectId(str(room_id)), Field.BUILDING_ID: data.get(Field.BUILDING_ID)}
+            )
+            if room_id and ObjectId.is_valid(str(room_id))
+            else None
         )
         data[Field.ROOM_NUMBER] = room.get(Field.ROOM_NUMBER) if room else None
 
-        contract = await get_collection(Collection.CONTRACTS).find_one(
-            {Field.ID: ObjectId(str(data[Field.CONTRACT_ID]))}
+        contract_id = data.get(Field.CONTRACT_ID)
+        contract = (
+            await get_collection(Collection.CONTRACTS).find_one(
+                {
+                    Field.ID: ObjectId(str(contract_id)),
+                    Field.BUILDING_ID: data.get(Field.BUILDING_ID),
+                    Field.ROOM_ID: room_id,
+                }
+            )
+            if contract_id and ObjectId.is_valid(str(contract_id))
+            else None
         )
         data["tenant_name"] = contract.get("tenant_name") if contract else None
         data["tenant_email"] = contract.get("tenant_email") if contract else None
@@ -217,7 +232,17 @@ class InvoiceService:
             payload[Field.ID] = result.inserted_id
             return await self._decorate(payload)
 
-        await self._collection.update_one({Field.ID: existing[Field.ID]}, {"$set": payload})
+        result = await self._collection.update_one(
+            {
+                Field.ID: existing[Field.ID],
+                Field.BUILDING_ID: room[Field.BUILDING_ID],
+                Field.CONTRACT_ID: str(contract[Field.ID]),
+                Field.STATUS: InvoiceStatus.DRAFT,
+            },
+            {"$set": payload},
+        )
+        if not result.matched_count:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
         return await self._decorate({**existing, **payload})
 
     @staticmethod
@@ -256,7 +281,10 @@ class InvoiceService:
         period: str | None = None,
         contract_id: str | None = None,
         statuses: tuple[str, ...] | None = None,
-        building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> tuple[list[InvoiceSchema], int]:
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
+    ) -> tuple[list[InvoiceSchema], int]:
         query: dict[str, Any] = {}
         if status:
             query[Field.STATUS] = status
@@ -277,17 +305,39 @@ class InvoiceService:
         )
         return [await self._decorate(doc) async for doc in cursor], total
 
-    async def get(self, invoice_id: str) -> InvoiceSchema:
-        return await self._decorate(await self.get_document(invoice_id))
+    async def get(
+        self, invoice_id: str, *, access: BuildingAccess | None = None, write: bool = False
+    ) -> InvoiceSchema:
+        document = await self.get_document(invoice_id)
+        if access:
+            check = access.require_write if write else access.require_read
+            check(document.get(Field.BUILDING_ID))
+        return await self._decorate(document)
+
+    async def _apply(self, invoice: InvoiceSchema, changes: dict[str, Any]) -> InvoiceSchema:
+        updated = await self._collection.find_one_and_update(
+            {
+                Field.ID: ObjectId(invoice.id),
+                Field.BUILDING_ID: invoice.building_id,
+                Field.CONTRACT_ID: invoice.contract_id,
+            },
+            {"$set": changes},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        return await self._decorate(updated)
 
     async def _outstanding_documents(
-        self, contract_id: str, before_period: str | None = None
+        self, contract_id: str, before_period: str | None = None, building_id: str | None = None
     ) -> InvoiceDocuments:
         """Issued-but-unsettled invoices for a contract, newest period first."""
         query: dict[str, Any] = {
             Field.CONTRACT_ID: contract_id,
             Field.STATUS: {"$in": list(InvoiceStatus.OUTSTANDING)},
         }
+        if building_id is not None:
+            query[Field.BUILDING_ID] = building_id
         if before_period is not None:
             query[Field.PERIOD] = {"$lt": before_period}
         cursor = self._collection.find(query).sort(Field.PERIOD, -1)
@@ -304,7 +354,7 @@ class InvoiceService:
         being reported as arrears when staff resend an older invoice.
         """
         documents = await self._outstanding_documents(
-            invoice.contract_id, before_period=invoice.period
+            invoice.contract_id, before_period=invoice.period, building_id=invoice.building_id
         )
         previous_due = sum(_remaining(doc) for doc in documents)
         invoice_due = max(invoice.total - invoice.paid_amount, 0.0)
@@ -361,9 +411,9 @@ class InvoiceService:
             raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
         return document
 
-    async def send(self, invoice_id: str) -> InvoiceSchema:
+    async def send(self, invoice_id: str, *, access: BuildingAccess | None = None) -> InvoiceSchema:
         """Mail the invoice. A resend never rewrites an existing payment state."""
-        invoice = await self.get(invoice_id)
+        invoice = await self.get(invoice_id, access=access, write=True)
         if not invoice.tenant_email:
             raise BadRequestError(ErrorMessage.INVOICE_NO_EMAIL)
 
@@ -380,16 +430,17 @@ class InvoiceService:
         if invoice.status not in InvoiceStatus.PAYMENT_LOCKED:
             changes[Field.STATUS] = InvoiceStatus.UNPAID
 
-        await self._collection.update_one(
-            {Field.ID: to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)},
-            {"$set": changes},
-        )
-        return await self.get(invoice_id)
+        return await self._apply(invoice, changes)
 
     async def record_payment(
-        self, invoice_id: str, paid_amount: float, *, notify: bool = True
+        self,
+        invoice_id: str,
+        paid_amount: float,
+        *,
+        notify: bool = True,
+        access: BuildingAccess | None = None,
     ) -> InvoiceSchema:
-        invoice = await self.get(invoice_id)
+        invoice = await self.get(invoice_id, access=access, write=True)
         if paid_amount < 0:
             raise BadRequestError(ErrorMessage.PAYMENT_NEGATIVE)
         if paid_amount > invoice.total:
@@ -404,11 +455,7 @@ class InvoiceService:
             status = InvoiceStatus.SENT if invoice.sent_at else InvoiceStatus.DRAFT
 
         previous = to_vnd(invoice.paid_amount)
-        await self._collection.update_one(
-            {Field.ID: to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)},
-            {"$set": {Field.PAID_AMOUNT: amount, Field.STATUS: status}},
-        )
-        updated = await self.get(invoice_id)
+        updated = await self._apply(invoice, {Field.PAID_AMOUNT: amount, Field.STATUS: status})
         # Only money arriving is news. A repeated click with the same amount, or
         # staff correcting the figure down (to zero or otherwise), mails nothing.
         paid_now = status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID)
@@ -441,12 +488,11 @@ class InvoiceService:
         except EmailDeliveryError:
             logger.warning("Payment confirmation for invoice %s could not be mailed.", invoice.id)
 
-    async def set_status(self, invoice_id: str, status: str) -> InvoiceSchema:
-        await self._collection.update_one(
-            {Field.ID: to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)},
-            {"$set": {Field.STATUS: status}},
-        )
-        return await self.get(invoice_id)
+    async def set_status(
+        self, invoice_id: str, status: str, *, access: BuildingAccess | None = None
+    ) -> InvoiceSchema:
+        invoice = await self.get(invoice_id, access=access, write=True)
+        return await self._apply(invoice, {Field.STATUS: status})
 
     async def send_pending(self) -> InvoiceDispatchResult:
         """Dispatch every draft invoice. Driven by the monthly scheduler.
