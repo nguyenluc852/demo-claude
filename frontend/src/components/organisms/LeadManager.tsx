@@ -13,11 +13,12 @@ import { EmptyState, Notice } from '../molecules'
 export function LeadManager() {
   const dispatch = useAppDispatch()
   const { buildingId, canEdit, roomLabel } = useBuildingAccess()
-  const { entities, status, pendingIds, error } = useAppSelector((state) => state[SLICE.leads])
+  const { entities, status, pendingIds, error, revision } =
+    useAppSelector((state) => state[SLICE.leads])
 
   useEffect(() => {
     void dispatch(fetchLeads())
-  }, [dispatch, buildingId])
+  }, [dispatch, buildingId, revision])
 
   async function onDelete(lead: Lead) {
     if (window.confirm(STRINGS.lead.deleteConfirm)) {

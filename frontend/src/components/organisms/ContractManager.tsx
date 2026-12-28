@@ -8,12 +8,12 @@ import {
   clearNotice,
   createContract,
   deleteContract,
+  fetchContractRooms,
   fetchContracts,
   printContract,
   resendVerification,
   updateContract,
 } from '../../store/slices/contractsSlice'
-import { fetchRooms } from '../../store/slices/roomsSlice'
 import type { Contract, ContractInput } from '../../types/models'
 import { formatDate, formatMoney, toDateInput, todayInput } from '../../utils/format'
 import {
@@ -94,14 +94,15 @@ function toOptionalIso(date: string | null | undefined): string | null {
 export function ContractManager() {
   const dispatch = useAppDispatch()
   const { buildingId, canEdit, canCreate, roomLabel } = useBuildingAccess()
-  const { entities, status, submitting, resendingIds, printingIds, notice, error } =
+  const { entities, status, submitting, resendingIds, printingIds, notice, error,
+    availableRooms, roomsStatus, roomsError } =
     useAppSelector((state) => state[SLICE.contracts])
-  const rooms = useAppSelector((state) => state[SLICE.rooms].entities)
 
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Contract | null>(null)
   const [form, setForm] = useState<ContractInput>(EMPTY_FORM)
   const [statusValue, setStatusValue] = useState('')
+  const [roomsRevision, setRoomsRevision] = useState(0)
   /** Ticked means the contract is charged per electric vehicle; unticked sends 0. */
   const [usesEv, setUsesEv] = useState(false)
   /** The contract whose people and bikes are open in the second dialog. */
@@ -111,16 +112,23 @@ export function ContractManager() {
 
   useEffect(() => {
     void dispatch(fetchContracts())
-    void dispatch(fetchRooms(undefined))
   }, [dispatch, buildingId])
 
-  // A new contract may only target a room that is not already let.
-  const selectableRooms = rooms
+  useEffect(() => {
+    if (!canCreate) return
+    const request = dispatch(fetchContractRooms(buildingId))
+    return () => request.abort()
+  }, [dispatch, buildingId, canCreate, roomsRevision])
+
+  const selectableRooms = availableRooms
     .filter((room) =>
       canEdit(room.building_id) &&
-      (room.status === ROOM_STATUS.available || room.id === editing?.room_id),
+      (!buildingId || room.building_id === buildingId) &&
+      room.status === ROOM_STATUS.available,
     )
     .map((room) => [room.id, roomLabel(room)] as const)
+  const canSubmitRoom = roomsStatus === STATUS.succeeded &&
+    selectableRooms.some(([id]) => id === form.room_id)
 
   function openCreate() {
     setEditing(null)
@@ -144,6 +152,7 @@ export function ContractManager() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (!editing && !canSubmitRoom) return
     const payload = {
       ...form,
       tenant_birth_date: toOptionalIso(form.tenant_birth_date),
@@ -172,7 +181,8 @@ export function ContractManager() {
 
   async function onDelete(contract: Contract) {
     if (window.confirm(STRINGS.contract.deleteConfirm)) {
-      await dispatch(deleteContract(contract.id))
+      const result = await dispatch(deleteContract(contract.id))
+      if (deleteContract.fulfilled.match(result)) setRoomsRevision((current) => current + 1)
     }
   }
 
@@ -355,6 +365,7 @@ export function ContractManager() {
                 form="contract-form"
                 variant="primary"
                 loading={submitting}
+                disabled={!editing && !canSubmitRoom}
                 loadingLabel={STRINGS.common.saving}
               >
                 {STRINGS.common.save}
@@ -362,15 +373,24 @@ export function ContractManager() {
             </>
           }
         >
+          {!editing && roomsError && (
+            <>
+              <Notice message={roomsError} tone="danger" />
+              <Button onClick={() => setRoomsRevision((current) => current + 1)}>
+                {STRINGS.common.retry}
+              </Button>
+            </>
+          )}
+          {!editing && roomsStatus === STATUS.loading && <Spinner label={STRINGS.common.loading} />}
           <form id="contract-form" className="stack" onSubmit={onSubmit}>
             <div className="field-row">
               <SelectField
                 label={STRINGS.contract.roomLabel}
                 name="room_id"
                 value={form.room_id}
-                options={selectableRooms}
+                options={editing ? [[editing.room_id, roomLabel(editing)]] : selectableRooms}
                 placeholder={STRINGS.contract.selectRoom}
-                disabled={Boolean(editing)}
+                disabled={Boolean(editing) || roomsStatus !== STATUS.succeeded}
                 onChange={(value) => update('room_id', value)}
               />
               <FormField

@@ -442,6 +442,10 @@ export const STRINGS = {
   },
   user: {
     createManager: 'Tạo manager',
+    managerCreated: 'Đã tạo tài khoản manager.',
+    previousPage: 'Trang trước',
+    nextPage: 'Trang sau',
+    pageNumber: (page: number, count: number) => `Trang ${page} / ${count}`,
     access: 'Quyền theo tòa',
     none: 'Không có quyền',
     view: 'Chỉ xem',

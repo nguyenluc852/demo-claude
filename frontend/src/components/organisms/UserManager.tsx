@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { BUILDING_ACCESS, SLICE, STATUS, STRINGS, USER_ROLE } from '../../constants'
+import { BUILDING_ACCESS, PAGINATION, SLICE, STATUS, STRINGS, USER_ROLE } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { deleteUser, fetchUsers, updateUser } from '../../store/slices/usersSlice'
 import type { BuildingGrant, User } from '../../types/models'
@@ -60,7 +60,8 @@ function BuildingPermissions({ user, pending }: { user: User; pending: boolean }
 
 export function UserManager() {
   const dispatch = useAppDispatch()
-  const { entities, status, pendingIds, error } = useAppSelector((state) => state[SLICE.users])
+  const { entities, status, pendingIds, error, meta, requestedPage, submitting } =
+    useAppSelector((state) => state[SLICE.users])
   const currentUser = useAppSelector((state) => state[SLICE.auth].user)
 
   useEffect(() => {
@@ -69,9 +70,17 @@ export function UserManager() {
 
   if (currentUser?.role !== USER_ROLE.admin) return null
 
+  const page = meta?.page ?? PAGINATION.defaultPage
+  const pageCount = meta ? Math.max(PAGINATION.defaultPage, Math.ceil(meta.total / meta.size)) : page
+  const pagingDisabled = submitting || pendingIds.length > 0
+
   async function onDelete(user: User) {
     if (window.confirm(STRINGS.user.deleteConfirm)) {
-      await dispatch(deleteUser(user.id))
+      const result = await dispatch(deleteUser(user.id))
+      if (deleteUser.fulfilled.match(result)) {
+        const previous = entities.length === 1 && page > PAGINATION.defaultPage
+        void dispatch(fetchUsers(previous ? page - 1 : page))
+      }
     }
   }
 
@@ -81,9 +90,28 @@ export function UserManager() {
         <h2>{STRINGS.user.heading}</h2>
       </div>
 
-      <ManagerForm />
+      <ManagerForm onCreated={() => void dispatch(fetchUsers())} />
       {status === STATUS.failed && (
-        <Button onClick={() => void dispatch(fetchUsers())}>{STRINGS.user.reload}</Button>
+        <Button onClick={() => void dispatch(fetchUsers(requestedPage))}>{STRINGS.user.reload}</Button>
+      )}
+      {meta && (pageCount > PAGINATION.defaultPage || page > PAGINATION.defaultPage) && (
+        <div className="toolbar">
+          <Button
+            loading={status === STATUS.loading}
+            disabled={pagingDisabled || status !== STATUS.succeeded || page <= PAGINATION.defaultPage}
+            onClick={() => void dispatch(fetchUsers(page - 1))}
+          >
+            {STRINGS.user.previousPage}
+          </Button>
+          <span>{STRINGS.user.pageNumber(page, pageCount)}</span>
+          <Button
+            loading={status === STATUS.loading}
+            disabled={pagingDisabled || status !== STATUS.succeeded || page >= pageCount}
+            onClick={() => void dispatch(fetchUsers(page + 1))}
+          >
+            {STRINGS.user.nextPage}
+          </Button>
+        </div>
       )}
       {error ? <Notice message={error} tone="danger" /> : null}
       {status === STATUS.loading ? <Spinner label={STRINGS.common.loading} /> : null}

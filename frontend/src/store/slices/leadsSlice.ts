@@ -1,8 +1,9 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSlice, miniSerializeError } from '@reduxjs/toolkit'
 
 import { selectedBuildingId } from './buildingsSlice'
+import { ApiError } from '../../api/client'
 import { leadsApi } from '../../api/endpoints'
-import { SLICE, STATUS, STRINGS } from '../../constants'
+import { ACCESS_DENIED_STATUSES, SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
 import type { Lead } from '../../types/models'
 
@@ -11,6 +12,8 @@ interface LeadsState {
   status: RequestStatus
   pendingIds: string[]
   error: string | null
+  requestId: string | null
+  revision: number
 }
 
 const initialState: LeadsState = {
@@ -18,23 +21,44 @@ const initialState: LeadsState = {
   status: STATUS.idle,
   pendingIds: [],
   error: null,
+  requestId: null,
+  revision: 0,
 }
+
+const serializeLeadError = (error: unknown) => ({
+  ...miniSerializeError(error),
+  accessDenied: error instanceof ApiError && ACCESS_DENIED_STATUSES.includes(error.status),
+})
+const leadMutation = createAsyncThunk.withTypes<{
+  serializedErrorType: ReturnType<typeof serializeLeadError>
+}>()
 
 export const fetchLeads = createAsyncThunk(
   `${SLICE.leads}/fetch`,
   async (_: void, { getState }) => (await leadsApi.list(selectedBuildingId(getState))).data,
 )
 
-export const updateLeadStatus = createAsyncThunk(
+export const updateLeadStatus = leadMutation(
   `${SLICE.leads}/update`,
   async ({ id, status }: { id: string; status: string }) =>
     (await leadsApi.update(id, status)).data,
+  { serializeError: serializeLeadError },
 )
 
-export const deleteLead = createAsyncThunk(`${SLICE.leads}/delete`, async (id: string) => {
-  await leadsApi.remove(id)
-  return id
-})
+export const deleteLead = leadMutation(
+  `${SLICE.leads}/delete`,
+  async (id: string) => {
+    await leadsApi.remove(id)
+    return id
+  },
+  { serializeError: serializeLeadError },
+)
+
+function invalidateLeads(state: LeadsState) {
+  state.entities = []
+  state.requestId = null
+  state.revision++
+}
 
 const leadsSlice = createSlice({
   name: SLICE.leads,
@@ -46,15 +70,19 @@ const leadsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchLeads.pending, (state) => {
+      .addCase(fetchLeads.pending, (state, action) => {
+        state.requestId = action.meta.requestId
         state.status = STATUS.loading
+        state.entities = []
         state.error = null
       })
       .addCase(fetchLeads.fulfilled, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
         state.status = STATUS.succeeded
         state.entities = action.payload
       })
       .addCase(fetchLeads.rejected, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
         state.status = STATUS.failed
         state.error = action.error.message ?? STRINGS.errors.generic
       })
@@ -70,6 +98,7 @@ const leadsSlice = createSlice({
       .addCase(updateLeadStatus.rejected, (state, action) => {
         state.pendingIds = state.pendingIds.filter((id) => id !== action.meta.arg.id)
         state.error = action.error.message ?? STRINGS.errors.generic
+        if (action.error.accessDenied) invalidateLeads(state)
       })
       .addCase(deleteLead.pending, (state, action) => {
         state.pendingIds.push(action.meta.arg)
@@ -81,6 +110,7 @@ const leadsSlice = createSlice({
       .addCase(deleteLead.rejected, (state, action) => {
         state.pendingIds = state.pendingIds.filter((id) => id !== action.meta.arg)
         state.error = action.error.message ?? STRINGS.errors.generic
+        if (action.error.accessDenied) invalidateLeads(state)
       })
   },
 })

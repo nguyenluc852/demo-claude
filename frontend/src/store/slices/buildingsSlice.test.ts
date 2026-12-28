@@ -172,11 +172,14 @@ describe('session boundaries', () => {
 
   it('drops cached private records and ignores late responses from a former session', () => {
     const store = staffStore()
-    store.dispatch(fetchUsers.fulfilled([admin], 'initial'))
+    const users = { data: [admin], meta: { page: 1, size: 20, total: 1 } }
+    store.dispatch(fetchUsers.pending('initial', undefined))
+    store.dispatch(fetchUsers.fulfilled(users, 'initial', undefined))
+    expect(store.getState().users.entities).toEqual([admin])
     store.dispatch(fetchUsers.pending('late', undefined))
     store.dispatch(logout())
     store.dispatch(fetchMe.fulfilled(manager, '', undefined))
-    store.dispatch(fetchUsers.fulfilled([admin], 'late'))
+    store.dispatch(fetchUsers.fulfilled(users, 'late', undefined))
     expect(store.getState().users.entities).toEqual([])
     expect(store.getState().users.status).toBe(STATUS.idle)
   })

@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { SLICE, STATUS, STRINGS } from '../../constants'
+import { SLICE, STRINGS, USER_ROLE } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { createManager, fetchUsers } from '../../store/slices/usersSlice'
+import { createManager } from '../../store/slices/usersSlice'
 import { Button } from '../atoms'
-import { FormField } from '../molecules'
+import { FormField, Notice } from '../molecules'
 
-export function ManagerForm() {
+export function ManagerForm({ onCreated }: { onCreated?: () => void }) {
   const dispatch = useAppDispatch()
-  const { submitting, status } = useAppSelector((state) => state[SLICE.users])
+  const { submitting, creationError } = useAppSelector((state) => state[SLICE.users])
+  const role = useAppSelector((state) => state[SLICE.auth].user?.role)
   const [form, setForm] = useState({ username: '', email: '', password: '' })
+  const [created, setCreated] = useState(false)
+
+  if (role !== USER_ROLE.admin) return null
 
   function update(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -18,16 +22,20 @@ export function ManagerForm() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (submitting || status !== STATUS.succeeded) return
+    if (submitting) return
+    setCreated(false)
     const result = await dispatch(createManager(form))
     if (createManager.fulfilled.match(result)) {
       setForm({ username: '', email: '', password: '' })
-      void dispatch(fetchUsers())
+      setCreated(true)
+      onCreated?.()
     }
   }
 
   return (
     <form className="stack" onSubmit={onSubmit}>
+      {creationError && <Notice message={creationError} tone="danger" />}
+      {created && <Notice message={STRINGS.user.managerCreated} tone="success" />}
       <FormField
         label={STRINGS.auth.usernameLabel}
         name="username"
@@ -62,7 +70,6 @@ export function ManagerForm() {
       <Button
         type="submit"
         variant="primary"
-        disabled={status !== STATUS.succeeded}
         loading={submitting}
         loadingLabel={STRINGS.common.saving}
       >

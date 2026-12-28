@@ -1,4 +1,5 @@
 import { HealthBanner, RevenueChart, RoomBoard, SummaryCards } from '../components/organisms'
+import { ManagerForm } from '../components/organisms/ManagerForm'
 import { PageTemplate } from '../components/templates'
 import { STRINGS } from '../constants'
 
@@ -11,6 +12,7 @@ export function DashboardPage() {
     >
       <div className="stack">
         <SummaryCards />
+        <ManagerForm />
         <RoomBoard />
         <RevenueChart />
       </div>

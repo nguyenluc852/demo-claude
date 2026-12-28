@@ -72,7 +72,9 @@ export const authApi = {
 export const usersApi = {
   createManager: (payload: ManagerCreate) =>
     apiClient.post<DataResponse<User>>(API_ROUTES.users, payload),
-  list: () => apiClient.get<PageResponse<User>>(API_ROUTES.users),
+  list: (page?: number) => apiClient.get<PageResponse<User>>(
+    withQuery(API_ROUTES.users, { [QUERY_PARAM.page]: page }),
+  ),
   update: (id: string, payload: UserUpdate) =>
     apiClient.patch<DataResponse<User>>(API_ROUTES.userDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.userDetail(id)),
@@ -88,12 +90,13 @@ export const buildingsApi = {
 }
 
 export const roomsApi = {
-  list: (search?: string, status?: string, buildingId?: string) =>
+  list: (search?: string, status?: string, buildingId?: string, page?: number) =>
     apiClient.get<PageResponse<Room>>(
       withQuery(API_ROUTES.rooms, {
         [QUERY_PARAM.search]: search,
         [QUERY_PARAM.status]: status,
         [QUERY_PARAM.buildingId]: buildingId,
+        [QUERY_PARAM.page]: page,
       }),
     ),
   grid: (buildingId?: string) =>

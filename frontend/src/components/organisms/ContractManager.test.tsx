@@ -10,10 +10,13 @@ import {
   DOWNLOAD_FILENAME,
   EV_MAX,
   PAYMENT_CYCLE,
+  PAGINATION,
+  QUERY_PARAM,
   ROOM_STATUS,
   ROOM_TYPE,
   STRINGS,
 } from '../../constants'
+import { fetchBuildings } from '../../store/slices/buildingsSlice'
 import { admin, renderWithStore, staffStore } from '../../test/utils'
 import type { Contract, Room } from '../../types/models'
 import { toDateInput, todayInput } from '../../utils/format'
@@ -566,4 +569,45 @@ it('lets viewers download and inspect a contract without mutation actions', asyn
     STRINGS.contract.addAction, STRINGS.contract.resendVerificationAction, STRINGS.finalInvoice.action,
     STRINGS.common.delete, STRINGS.common.edit,
   ]) expect(screen.queryByRole('button', { name })).toBeNull()
+})
+
+it('offers editable rooms beyond a full first page of view-only rooms', async () => {
+  const viewRoom = { ...room, building_id: 'building-1', status: ROOM_STATUS.available }
+  const editRoom = { ...viewRoom, id: 'edit-room', building_id: 'building-2' }
+  const firstPage = Array.from({ length: PAGINATION.defaultSize }, (_, index) => ({
+    ...viewRoom, id: `view-${index}`,
+  }))
+  const requests: URLSearchParams[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const path = new URL(url, window.location.origin)
+    if (path.pathname.endsWith(API_ROUTES.contracts)) {
+      return Response.json({ data: [], meta: { page: 1, size: PAGINATION.defaultSize, total: 0 } })
+    }
+    requests.push(path.searchParams)
+    const page = Number(path.searchParams.get(QUERY_PARAM.page) ?? PAGINATION.defaultPage)
+    return Response.json({
+      data: page === 1 ? firstPage : [editRoom],
+      meta: { page, size: PAGINATION.defaultSize, total: firstPage.length + 1 },
+    })
+  }))
+  const store = staffStore({
+    ...admin, role: USER_ROLE.manager, building_access: [
+      { building_id: viewRoom.building_id, access: BUILDING_ACCESS.view },
+      { building_id: editRoom.building_id, access: BUILDING_ACCESS.edit },
+    ],
+  })
+  store.dispatch(fetchBuildings.fulfilled([viewRoom, editRoom].map(({ building_id: id }) =>
+    ({ id, name: id, address: null, created_at: room.created_at })), ''))
+  renderWithStore(<ContractManager />, store)
+  await userEvent.click(screen.getByRole('button', { name: STRINGS.contract.addAction }))
+  const rooms = screen.getByLabelText(STRINGS.contract.roomLabel)
+  const option = await within(rooms).findByRole('option', {
+    name: `${editRoom.room_number} · ${editRoom.building_id}`,
+  })
+  expect(option).toHaveValue(editRoom.id)
+  expect(within(rooms).queryByRole('option', {
+    name: `${viewRoom.room_number} · ${viewRoom.building_id}`,
+  })).toBeNull()
+  expect(requests.map((query) => query.get(QUERY_PARAM.page))).toEqual(['1', '2'])
+  expect(requests.every((query) => !query.has(QUERY_PARAM.buildingId))).toBe(true)
 })
