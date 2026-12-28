@@ -176,6 +176,8 @@ class Field:
     TENANT_NAME: Final = "tenant_name"
     TENANT_PHONE: Final = "tenant_phone"
     TENANT_EMAIL: Final = "tenant_email"
+    TENANT_BINDING_PENDING: Final = "tenant_binding_pending"
+    LEAD_WRITE_PENDING: Final = "lead_write_pending"
 
 
 class UserRole:

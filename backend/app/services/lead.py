@@ -1,5 +1,7 @@
 """Enquiries submitted from the public homepage contact form."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +15,7 @@ from app.core.constants import Collection, Field, LeadStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.lead import LeadCreate, LeadSchema, LeadUpdate
+from app.services.room import room_service
 
 
 class LeadService:
@@ -99,32 +102,37 @@ class LeadService:
         total = page["counts"][0]["total"] if page["counts"] else 0
         return [LeadSchema.model_validate(serialize(doc)) for doc in page["rows"]], total
 
-    async def _guard(self, lead_id: str, access: BuildingAccess) -> dict[str, Any]:
+    @asynccontextmanager
+    async def _guard(
+        self, lead_id: str, access: BuildingAccess
+    ) -> AsyncIterator[dict[str, Any]]:
         document = await self._collection.find_one(
             {Field.ID: to_object_id(lead_id, ErrorMessage.LEAD_NOT_FOUND)}
         )
         if document is None:
             raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
-        lead = await self._decorate(document)
-        access.require_write(lead.building_id)
-        return {Field.ID: document[Field.ID], Field.ROOM_ID: document.get(Field.ROOM_ID)}
+        room_id = document.get(Field.ROOM_ID)
+        guard = {Field.ID: document[Field.ID], Field.ROOM_ID: room_id}
+        if access.admin:
+            yield guard
+        else:
+            async with room_service.hold_building(str(room_id or ""), access):
+                yield guard
 
     async def update(self, lead_id: str, payload: LeadUpdate, access: BuildingAccess) -> LeadSchema:
-        document = await self._collection.find_one_and_update(
-            await self._guard(lead_id, access),
-            {"$set": payload.model_dump()},
-            return_document=ReturnDocument.AFTER,
-        )
-        if document is None:
-            raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
-        lead = await self._decorate(document)
-        access.require_write(lead.building_id)
-        return lead
+        async with self._guard(lead_id, access) as guard:
+            document = await self._collection.find_one_and_update(
+                guard, {"$set": payload.model_dump()}, return_document=ReturnDocument.AFTER
+            )
+            if document is None:
+                raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
+            return await self._decorate(document)
 
     async def delete(self, lead_id: str, access: BuildingAccess) -> None:
-        result = await self._collection.delete_one(await self._guard(lead_id, access))
-        if result.deleted_count == 0:
-            raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
+        async with self._guard(lead_id, access) as guard:
+            result = await self._collection.delete_one(guard)
+            if result.deleted_count == 0:
+                raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
 
 
 lead_service = LeadService()

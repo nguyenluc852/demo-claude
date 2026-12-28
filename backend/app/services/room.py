@@ -6,6 +6,8 @@ they are written, so a room that has ever had a contract keeps its building.
 """
 
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -177,6 +179,31 @@ class RoomService:
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
         return document
 
+    @asynccontextmanager
+    async def hold_building(self, room_id: str, access: BuildingAccess) -> AsyncIterator[None]:
+        """Keep the authorized building stable while a linked lead is written."""
+        object_id = to_object_id(room_id, ErrorMessage.BUILDING_NOT_FOUND)
+        editable = tuple(key for key, grant in access.grants.items() if grant == "edit")
+        collection = self._collection
+        claim = await collection.update_one(
+            {
+                Field.ID: object_id,
+                **building_filter(editable),
+                Field.LEAD_WRITE_PENDING: {"$exists": False},
+            },
+            {"$set": {Field.LEAD_WRITE_PENDING: True}},
+        )
+        if not claim.matched_count:
+            room = await collection.find_one({Field.ID: object_id}, {Field.BUILDING_ID: 1})
+            access.require_write(room.get(Field.BUILDING_ID) if room else None)
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        try:
+            yield
+        finally:
+            await collection.update_one(
+                {Field.ID: object_id}, {"$unset": {Field.LEAD_WRITE_PENDING: ""}}
+            )
+
     async def _number_taken(
         self, building_id: str, room_number: str, exclude: ObjectId | None = None
     ) -> bool:
@@ -212,7 +239,8 @@ class RoomService:
             )
 
         building_id = str(changes.get(Field.BUILDING_ID, existing.get(Field.BUILDING_ID)))
-        if building_id != str(existing.get(Field.BUILDING_ID)):
+        moving = building_id != str(existing.get(Field.BUILDING_ID))
+        if moving:
             if not access.admin:
                 raise ForbiddenError()
             await building_service.get(building_id)
@@ -230,8 +258,13 @@ class RoomService:
             raise ConflictError(ErrorMessage.ROOM_NUMBER_TAKEN)
 
         if changes:
-            result = await self._collection.update_one(identity(existing), {"$set": changes})
+            guard = identity(existing)
+            if moving:
+                guard[Field.LEAD_WRITE_PENDING] = {"$exists": False}
+            result = await self._collection.update_one(guard, {"$set": changes})
             if result.matched_count == 0:
+                if moving and await self._collection.find_one(identity(existing)):
+                    raise ConflictError(ErrorMessage.RECORD_CHANGED)
                 raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
         return await self.get(room_id, access=access)
 
@@ -248,8 +281,11 @@ class RoomService:
         if occupied is not None:
             raise ConflictError(ErrorMessage.ROOM_HAS_ACTIVE_CONTRACT)
 
-        result = await self._collection.delete_one(identity(existing))
+        guard = {**identity(existing), Field.LEAD_WRITE_PENDING: {"$exists": False}}
+        result = await self._collection.delete_one(guard)
         if result.deleted_count == 0:
+            if await self._collection.find_one(identity(existing)):
+                raise ConflictError(ErrorMessage.RECORD_CHANGED)
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
 
     async def set_status(

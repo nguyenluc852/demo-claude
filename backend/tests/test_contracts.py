@@ -1,6 +1,8 @@
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
 from app.common.exceptions import EmailDeliveryError
 from app.core.constants import (
@@ -15,6 +17,7 @@ from app.core.constants import (
 )
 from app.core.messages import EmailTemplate, ErrorCode
 from app.services import auth as auth_service_module
+from app.services.user import user_service
 from tests.conftest import API
 from tests.factories import LONG_TERM_END, create_building, create_contract, create_room
 
@@ -111,6 +114,42 @@ def test_changing_the_email_resets_verification(
     assert account[Field.VERIFICATION_TOKEN]
 
 
+def test_overlapping_email_changes_leave_only_the_current_tenant_bound(
+    client: TestClient, auth: dict[str, str], mongo_database: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"])
+    detail = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract['id'])}"
+    sent = _recording_mailer(monkeypatch)
+    provision = user_service.provision_tenant
+    competing_responses: list[int] = []
+
+    async def provision_with_competitor(email: str, *args: Any, **kwargs: Any) -> str | None:
+        if email == "second@example.com":
+            async with AsyncClient(
+                transport=ASGITransport(app=client.app), base_url="http://testserver"
+            ) as other:
+                competing = await other.patch(
+                    detail, headers=auth, json={Field.TENANT_EMAIL: "third@example.com"}
+                )
+                competing_responses.append(competing.status_code)
+        return await provision(email, *args, **kwargs)
+
+    monkeypatch.setattr(user_service, "provision_tenant", provision_with_competitor)
+    first = client.patch(detail, headers=auth, json={Field.TENANT_EMAIL: "second@example.com"})
+    bound = {Field.CONTRACT_ID: contract["id"]}
+    users = mongo_database[Collection.USERS]
+    assert [row[Field.EMAIL] for row in users.find(bound)] == ["second@example.com"]
+    assert first.status_code == 200
+    assert competing_responses == [409]
+    assert [email for email, _, _ in sent] == ["second@example.com"]
+
+    retry = client.patch(detail, headers=auth, json={Field.TENANT_EMAIL: "third@example.com"})
+    assert retry.status_code == 200
+    assert [row[Field.EMAIL] for row in users.find(bound)] == ["third@example.com"]
+
+
 def test_terminating_frees_the_room(client: TestClient, auth: dict[str, str]) -> None:
     room = create_room(client, auth)
     contract = create_contract(client, auth, room["id"])
@@ -130,6 +169,38 @@ def test_deleting_frees_the_room(client: TestClient, auth: dict[str, str]) -> No
     )
     assert response.status_code == 204
     assert _room_status(client, auth, room["id"]) == RoomStatus.AVAILABLE
+
+
+@pytest.mark.parametrize("room_deleted", [True, False])
+def test_deleting_a_terminated_contract_cleans_up_without_releasing_the_room(
+    client: TestClient, auth: dict[str, str], mongo_database: Any, room_deleted: bool
+) -> None:
+    room = create_room(client, auth)
+    contract = create_contract(client, auth, room["id"])
+    contract_id = contract["id"]
+    detail = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=contract_id)}"
+    room_url = f"{API}{Route.ROOM_DETAIL.format(room_id=room['id'])}"
+    residents = f"{API}{Route.CONTRACT_RESIDENTS.format(contract_id=contract_id)}"
+    resident = client.post(
+        residents, headers=auth, json={"full_name": "Resident", "id_card": "123456"}
+    )
+    assert resident.status_code == 201
+    ended = client.patch(detail, headers=auth, json={Field.STATUS: ContractStatus.TERMINATED})
+    assert ended.status_code == 200
+    if room_deleted:
+        assert client.delete(room_url, headers=auth).status_code == 204
+    else:
+        create_contract(client, auth, room["id"], tenant_email="next@example.com")
+
+    assert client.delete(detail, headers=auth).status_code == 204
+    assert client.get(detail, headers=auth).status_code == 404
+    linked = {Field.CONTRACT_ID: contract_id}
+    assert mongo_database[Collection.RESIDENTS].count_documents(linked) == 0
+    assert mongo_database[Collection.USERS].count_documents(linked) == 0
+    if room_deleted:
+        assert client.get(room_url, headers=auth).status_code == 404
+    else:
+        assert _room_status(client, auth, room["id"]) == RoomStatus.OCCUPIED
 
 
 # --- Signing must survive a mail provider that refuses the message -----------

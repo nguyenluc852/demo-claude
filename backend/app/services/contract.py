@@ -241,29 +241,39 @@ class ContractService:
         candidate = (
             await user_service.tenant_candidate(str(new_email), access) if changing else None
         )
+        previous = None
         if changes:
-            guard = {**identity(existing), "tenant_email": existing["tenant_email"]}
+            guard: dict[str, Any] = {
+                **identity(existing),
+                Field.TENANT_EMAIL: existing[Field.TENANT_EMAIL],
+                Field.TENANT_BINDING_PENDING: {"$exists": False},
+            }
+            write_guard = dict(guard)
             if Field.OCCUPANTS in changes:
                 # The holder takes one place: never fewer places than people already
                 # listed. Checked in the same write that changes `occupants`, so a
                 # resident added a moment earlier cannot slip past it.
-                guard["$expr"] = {
+                write_guard["$expr"] = {
                     "$lte": [
                         {"$ifNull": [f"${Field.RESIDENT_COUNT}", 0]},
                         changes[Field.OCCUPANTS] - 1,
                     ]
                 }
-            updated = await self._collection.update_one(guard, {"$set": changes})
-            if updated.matched_count == 0:
-                if Field.OCCUPANTS not in changes:
+            # Claim the binding in the same write that publishes the new email.
+            # Another patch or delete must wait until provisioning and detach finish.
+            write = {**changes, Field.TENANT_BINDING_PENDING: True} if changing else changes
+            previous = await self._collection.find_one_and_update(write_guard, {"$set": write})
+            if previous is None:
+                if Field.OCCUPANTS not in changes or not await self._collection.find_one(guard):
                     raise ConflictError(ErrorMessage.RECORD_CHANGED)
                 raise BadRequestError(ErrorMessage.OCCUPANTS_BELOW_RESIDENTS)
 
-        if changing:
+        if changing and previous is not None:
+            pending = {**identity(existing), Field.TENANT_BINDING_PENDING: True}
             try:
                 token = await user_service.provision_tenant(
                     email=str(new_email),
-                    phone=str(changes.get("tenant_phone", existing["tenant_phone"])),
+                    phone=str(changes.get(Field.TENANT_PHONE, previous[Field.TENANT_PHONE])),
                     contract_id=existing[Field.ID],
                     existing=candidate,
                     access=access,
@@ -271,16 +281,24 @@ class ContractService:
                     reset=True,
                 )
             except AppError:
-                # Only undo fields still holding our write, including newly introduced ones.
+                # Restore the pre-write fields and release the claim together.
                 await self._collection.update_one(
-                    {**identity(existing), **changes},
+                    pending,
                     {
-                        "$set": {k: existing[k] for k in changes if k in existing},
-                        "$unset": {k: "" for k in changes if k not in existing},
+                        "$set": {k: previous[k] for k in changes if k in previous},
+                        "$unset": {
+                            Field.TENANT_BINDING_PENDING: "",
+                            **{k: "" for k in changes if k not in previous},
+                        },
                     },
                 )
                 raise
-            await user_service.detach_tenant(existing["tenant_email"], str(existing[Field.ID]))
+            await user_service.detach_tenant(
+                previous[Field.TENANT_EMAIL], str(previous[Field.ID])
+            )
+            await self._collection.update_one(
+                pending, {"$unset": {Field.TENANT_BINDING_PENDING: ""}}
+            )
             if token:
                 await _send_verification(str(new_email), token)
         if changes.get(Field.STATUS) == ContractStatus.TERMINATED:
@@ -300,18 +318,27 @@ class ContractService:
         existing = await self.authorize(contract_id, access, write=True)
         if not access.admin:
             await self._check_room(existing)
-        result = await self._collection.delete_one(identity(existing))
+        guard = {
+            **identity(existing),
+            Field.STATUS: existing[Field.STATUS],
+            Field.TENANT_EMAIL: existing[Field.TENANT_EMAIL],
+            Field.TENANT_BINDING_PENDING: {"$exists": False},
+        }
+        result = await self._collection.delete_one(guard)
         if not result.deleted_count:
-            raise NotFoundError(ErrorMessage.CONTRACT_NOT_FOUND)
+            await self.authorize(contract_id, access, write=True)
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
         key = str(existing[Field.ID])
         await household_service.delete_for_contract(key)
         await move_out_service.delete_for_contract(key, existing.get(Field.BUILDING_ID))
         await user_service.detach_tenant(existing["tenant_email"], key)
-        await room_service.set_status(
-            ObjectId(str(existing[Field.ROOM_ID])),
-            RoomStatus.AVAILABLE,
-            building_id=existing.get(Field.BUILDING_ID),
-        )
+        # Termination already released the room. It may be gone or re-let.
+        if existing[Field.STATUS] != ContractStatus.TERMINATED:
+            await room_service.set_status(
+                ObjectId(str(existing[Field.ROOM_ID])),
+                RoomStatus.AVAILABLE,
+                building_id=existing.get(Field.BUILDING_ID),
+            )
 
 
 contract_service = ContractService()

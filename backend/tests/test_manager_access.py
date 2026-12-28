@@ -4,11 +4,14 @@ from unittest.mock import AsyncMock
 import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from motor.motor_asyncio import AsyncIOMotorCollection
 
 from app.common.periods import current_period
 from app.core.constants import (
     AuthScheme,
     Collection,
+    Field,
     Header,
     InvoiceStatus,
     LeadStatus,
@@ -398,12 +401,63 @@ def test_lead_follows_current_room(client: TestClient, auth: Headers, mongo_data
     move = f"{API}{Route.ROOM_DETAIL.format(room_id=room['id'])}"
     assert client.patch(move, headers=auth, json={"building_id": there}).status_code == 200
     assert client.get(f"{API}{Route.LEADS}", headers=headers).json()["meta"]["total"] == 0
+    before = mongo_database[Collection.LEADS].find_one({Field.ID: ObjectId(lead["id"])})
+    denied = client.patch(detail, headers=headers, json={Field.STATUS: LeadStatus.CLOSED})
+    assert denied.status_code == 404
     assert client.delete(detail, headers=headers).status_code == 404
+    assert mongo_database[Collection.LEADS].find_one({Field.ID: ObjectId(lead["id"])}) == before
     assert client.delete(move, headers=auth).status_code == 204
     assign(client, auth, url, [{"key": there}])
     assert client.delete(detail, headers=headers).status_code == 404
     assert mongo_database[Collection.LEADS].count_documents({}) == 1
     assert client.delete(detail, headers=auth).status_code == 204
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_room_move_cannot_cross_an_in_flight_lead_write(
+    client: TestClient, auth: Headers, mongo_database: Any, monkeypatch: pytest.MonkeyPatch,
+    method: str,
+) -> None:
+    url, headers = manager(client, auth)
+    here, there = [create_building(client, auth, name)["id"] for name in ("Here", "There")]
+    assign(client, auth, url, [{"key": here}])
+    room = create_room(client, auth, building_id=here)
+    room_url = f"{API}{Route.ROOM_DETAIL.format(room_id=room['id'])}"
+    form = {"name": "Visitor", "phone": "0912345678", Field.ROOM_ID: room["id"]}
+    assert client.post(f"{API}{Route.PUBLIC_LEADS}", json=form).status_code == 201
+    leads = mongo_database[Collection.LEADS]
+    before = leads.find_one({Field.ROOM_ID: room["id"]})
+    detail = f"{API}{Route.LEAD_DETAIL.format(lead_id=before[Field.ID])}"
+    move_codes: list[int] = []
+    operation = "find_one_and_update" if method == "PATCH" else "delete_one"
+    real_write = getattr(AsyncIOMotorCollection, operation)
+
+    async def write_with_room_move(
+        collection: AsyncIOMotorCollection[dict[str, Any]], *args: Any, **kwargs: Any
+    ) -> Any:
+        if collection.name == Collection.LEADS:
+            async with AsyncClient(
+                transport=ASGITransport(app=client.app), base_url="http://testserver"
+            ) as other:
+                move = await other.patch(room_url, headers=auth, json={Field.BUILDING_ID: there})
+                move_codes.append(move.status_code)
+        return await real_write(collection, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AsyncIOMotorCollection, operation, write_with_room_move)
+        payload = {Field.STATUS: LeadStatus.CONTACTED} if method == "PATCH" else None
+        response = client.request(method, detail, headers=headers, json=payload)
+
+    assert move_codes == [409]
+    after = leads.find_one({Field.ID: before[Field.ID]})
+    if method == "PATCH":
+        assert response.status_code == 200
+        assert response.json()["data"][Field.BUILDING_ID] == here
+        assert after == {**before, Field.STATUS: LeadStatus.CONTACTED}
+    else:
+        assert response.status_code == 204
+        assert after is None
+    assert client.patch(room_url, headers=auth, json={Field.BUILDING_ID: there}).status_code == 200
 
 
 def test_editor_can_sign_and_bill(
