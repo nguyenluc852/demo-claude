@@ -216,13 +216,16 @@ def test_admin_password_script_revokes_old_jwts_and_redacts_password(
     async def already_connected() -> None:
         pass
 
+    async def reject_invalid_password() -> None:
+        with pytest.raises(SystemExit, match="UTF-8 bytes"):
+            await set_admin_password()
+
     with monkeypatch.context() as script:
         script.setattr(mongo, "connect", already_connected)
         script.setattr(mongo, "close", already_connected)
         script.setattr(settings, "seed_admin_password", "ấ" * 25)
         assert client.portal is not None
-        with pytest.raises(SystemExit, match="UTF-8 bytes"):
-            client.portal.call(set_admin_password)
+        client.portal.call(reject_invalid_password)
         assert users.find_one(query) == original
         script.setattr(settings, "seed_admin_password", NEW_PASSWORD)
         client.portal.call(set_admin_password)
