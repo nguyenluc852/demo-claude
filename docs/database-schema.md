@@ -73,6 +73,7 @@ erDiagram
         string email UK
         string password_hash
         string role "admin|manager|tenant"
+        object[] building_access "manager, một quyền cho mỗi tòa"
         bool email_verified
         string verification_token
         string phone
@@ -202,3 +203,18 @@ erDiagram
 - **Một phòng, một kỳ, một hóa đơn:** khách cũ trả phòng giữa tháng và khách mới vào cùng tháng dùng chung khóa `(room_id, period)`, nên kỳ đó thuộc đúng một hợp đồng (xem rule `domain-invariants`).
 - **Ghi chú về index:** `contracts` có index trên `email`, nhưng document hợp đồng lưu địa chỉ ở trường `tenant_email`, nên index này hiện không phục vụ truy vấn nào. Chưa sửa, chỉ ghi nhận.
 - **Các trường cố định trong schema Pydantic:** năm trường mới của hợp đồng (`tenant_birth_date`, `tenant_occupation`, `tenant_address`, `tenant_id_card_date`, `tenant_id_card_place`) là tùy chọn; hợp đồng cũ không có chúng. `uses_laundry` cũng vậy: hợp đồng cũ không có trường này đọc ra `false`.
+
+## Quyền theo tòa của manager
+
+Trong `users`, mỗi phần tử của `building_access` chứa `building_id` (chuỗi ObjectId của tòa) và `access` (`view` hoặc `edit`). Chỉ admin được gán quyền. Mỗi ID tòa xuất hiện tối đa một lần. Ví dụ một manager được sửa dữ liệu Tòa 1 và chỉ xem Tòa 2 có thể có danh sách sau.
+
+```json
+[
+  {"building_id": "65a000000000000000000001", "access": "edit"},
+  {"building_id": "65a000000000000000000002", "access": "view"}
+]
+```
+
+Manager mới và manager cũ thiếu trường này đều bắt đầu với danh sách rỗng. Khi cập nhật tài khoản, bỏ qua trường để giữ danh sách hoặc gửi toàn bộ danh sách mới. Gửi `[]` để thu hồi mọi quyền theo tòa. Chuyển khỏi vai trò manager sẽ xóa danh sách. Admin quản trị toàn hệ thống. Khách thuê truy cập qua hợp đồng.
+
+Truy vấn tổng hợp phải lọc theo các tòa được phép trước khi tính tổng và phân trang. Cư dân và xe theo hợp đồng cha. Liên hệ theo phòng hiện tại. Liên hệ thiếu phòng hợp lệ chỉ dành cho admin.

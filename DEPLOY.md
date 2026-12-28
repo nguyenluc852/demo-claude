@@ -191,3 +191,11 @@ shell của bạn và trong dashboard Render.
 2. Lưới phòng có phòng, dải toà nhà hiện đúng số phòng.
 3. Gửi form giữ chỗ → hiện thông báo thành công.
 4. Đăng nhập được vào `/admin`, F5 giữa chừng không bị đá về màn hình đăng nhập.
+
+## Phát hành quyền manager theo tòa
+
+1. Trước khi khởi động bản mới, sao lưu database và diễn tập trên bản sao. Đối chiếu các tài khoản admin hiện hữu với người vận hành vì phiên bản cũ cho phép tự đăng ký admin. Xác nhận đăng nhập được với ít nhất một admin hợp lệ. Với hệ thống mới, xem mục seed ở trên để tạo admin đầu tiên và lưu ý seed có tạo dữ liệu mẫu.
+2. Chuẩn bị danh sách email manager, ID tòa, mức quyền xem hoặc sửa. Manager cũ thiếu danh sách quyền sẽ không thấy dữ liệu theo tòa cho đến khi được cấp quyền.
+3. Trên bản sao, đối chiếu `building_id` của phòng, hợp đồng, chỉ số, hóa đơn và thông báo trả phòng. Lần theo `contract_id` và `room_id` để kiểm tra tòa lịch sử. Tách riêng bản ghi thiếu quan hệ hoặc có tòa mâu thuẫn, ghi lại collection và ID để admin đối soát trước phát hành. Kiểm tra cả bước khởi tạo tòa mặc định khi khởi động. Chỉ điền tòa khi xác minh được nguồn.
+4. Phát hành backend và frontend cùng đợt. Xác nhận đường dẫn đăng ký cũ không còn form và API đăng ký đã gỡ. Tại Quản lý người dùng, admin tạo manager bằng tên đăng nhập, email và mật khẩu. Gán từng tòa và lưu mức quyền. Với tài khoản đã có, chỉnh quyền trực tiếp trên dòng tài khoản. Khách thuê tiếp tục nhận tài khoản qua hợp đồng.
+5. Kiểm tra manager chưa được gán tòa, một tòa tự chọn, đúng hai tòa hiển thị gộp, từ ba tòa có bộ chọn. Kiểm tra một manager có hai mức quyền khác nhau, kể cả tải tài liệu, gửi hóa đơn và thanh toán. Thu hồi quyền và dùng phiên cũ để xác nhận request kế tiếp bị giới hạn. Kiểm tra lại quyền của admin và cổng khách thuê.
