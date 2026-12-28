@@ -6,12 +6,12 @@ from urllib.parse import urlencode
 from app.common.building_access import BuildingAccess
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import BadRequestError, ConflictError, NotFoundError, UnauthorizedError
-from app.common.security import create_access_token, verify_password
+from app.common.security import create_access_token, hash_password, verify_password
 from app.core.config import settings
-from app.core.constants import Collection, Field, QueryParam, UserRole
+from app.core.constants import AuthScheme, Collection, Field, QueryParam, UserRole
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
-from app.schemas.auth import LoginRequest, TokenResponse
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse
 from app.schemas.user import UserSchema
 from app.services.email import render_verification_email, send_email
 from app.services.user import user_service
@@ -24,14 +24,16 @@ def build_verification_url(token: str) -> str:
     return f"{settings.public_base_url}{_VERIFY_PATH}?{query}"
 
 
-async def send_verification_email(email: str, token: str) -> None:
+async def send_verification_email(
+    email: str, token: str, *, sensitive: bool = False
+) -> None:
     from app.core.messages import EmailTemplate
 
-    await send_email(
-        email,
-        EmailTemplate.VERIFY_SUBJECT,
-        render_verification_email(build_verification_url(token)),
-    )
+    body = render_verification_email(build_verification_url(token))
+    if sensitive:
+        await send_email(email, EmailTemplate.VERIFY_SUBJECT, body, sensitive=True)
+    else:
+        await send_email(email, EmailTemplate.VERIFY_SUBJECT, body)
 
 
 class AuthService:
@@ -52,6 +54,33 @@ class AuthService:
             raise UnauthorizedError(ErrorMessage.EMAIL_NOT_VERIFIED)
 
         return self._token_for(UserSchema.model_validate(serialize(document)))
+
+    async def change_password(self, user: UserSchema, payload: ChangePasswordRequest) -> None:
+        user_id = to_object_id(user.id, ErrorMessage.USER_NOT_FOUND)
+        document = await self._collection.find_one({Field.ID: user_id})
+        if document is None or (
+            document.get(Field.AUTH_VERSION, AuthScheme.INITIAL_VERSION) != user.auth_version
+        ):
+            raise UnauthorizedError(ErrorMessage.INVALID_TOKEN)
+        old_hash = str(document.get(Field.PASSWORD_HASH, ""))
+        if not verify_password(payload.current_password, old_hash):
+            raise BadRequestError(ErrorMessage.CURRENT_PASSWORD_INCORRECT)
+        if verify_password(payload.new_password, old_hash):
+            raise BadRequestError(ErrorMessage.PASSWORD_UNCHANGED)
+
+        result = await self._collection.update_one(
+            {
+                Field.ID: user_id,
+                Field.PASSWORD_HASH: old_hash,
+                Field.AUTH_VERSION: document.get(Field.AUTH_VERSION),
+            },
+            {
+                "$set": {Field.PASSWORD_HASH: hash_password(payload.new_password)},
+                "$inc": {Field.AUTH_VERSION: 1},
+            },
+        )
+        if not result.matched_count:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
 
     async def verify_email(self, token: str) -> None:
         result = await self._collection.update_one(
@@ -103,10 +132,8 @@ class AuthService:
         await send_verification_email(str(document[Field.EMAIL]), token)
 
     def _token_for(self, user: UserSchema) -> TokenResponse:
-        from app.core.constants import AuthScheme
-
         return TokenResponse(
-            access_token=create_access_token(user.id, user.role),
+            access_token=create_access_token(user.id, user.role, user.auth_version),
             token_type=AuthScheme.BEARER,
             user=user,
         )

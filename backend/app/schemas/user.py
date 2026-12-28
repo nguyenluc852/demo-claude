@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.common.validators import one_of
-from app.core.constants import Limits, UserRole
+from app.core.constants import AuthScheme, Limits, UserRole
 
 
 class UserBase(BaseModel):
@@ -23,6 +23,7 @@ class UserSchema(UserBase):
     building_access: list[BuildingGrant] = Field(default_factory=list)
     id: str
     role: str
+    auth_version: int = Field(default=AuthScheme.INITIAL_VERSION, exclude=True)
     email_verified: bool = False
     phone: str | None = None
     contract_id: str | None = None

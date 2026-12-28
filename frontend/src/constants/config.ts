@@ -65,6 +65,18 @@ export const CONTRACT_STATUS = {
   overdue: 'overdue',
 } as const
 
+export const CONTRACT_INTAKE_STATUS = {
+  invited: 'invited',
+  submitted: 'submitted',
+  needsRevision: 'needs_revision',
+  approving: 'approving',
+  approved: 'approved',
+  cancelled: 'cancelled',
+} as const
+
+export const PASSWORD_MIN = 6
+export const PASSWORD_MAX_BYTES = 72
+
 export const PAYMENT_CYCLE = {
   monthly: 'monthly',
   quarterly: 'quarterly',
@@ -142,6 +154,7 @@ export const ROUTE_PATH = {
   home: '/',
   login: '/login',
   verifyEmail: '/verify-email',
+  contractIntake: '/contract-intake',
   admin: '/admin',
   adminRooms: '/admin/rooms',
   adminContracts: '/admin/contracts',

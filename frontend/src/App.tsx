@@ -4,6 +4,7 @@ import { AdminShell, RequireRole } from './components/organisms'
 import { ROUTE_PATH, USER_ROLE } from './constants'
 import {
   BuildingsPage,
+  ContractIntakePage,
   ContractsPage,
   DashboardPage,
   HomePage,
@@ -40,6 +41,7 @@ export default function App() {
       <Routes>
         <Route path={ROUTE_PATH.home} element={<HomePage />} />
         <Route path={ROUTE_PATH.login} element={<LoginPage />} />
+        <Route path={ROUTE_PATH.contractIntake} element={<ContractIntakePage />} />
         <Route path={ROUTE_PATH.verifyEmail} element={<VerifyEmailPage />} />
 
         <Route path={ROUTE_PATH.admin} element={adminRoute(<DashboardPage />)} />

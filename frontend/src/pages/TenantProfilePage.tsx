@@ -1,4 +1,4 @@
-import { SiteHeader, TenantNav, TenantProfile } from '../components/organisms'
+import { ChangePasswordDialog, SiteHeader, TenantNav, TenantProfile } from '../components/organisms'
 import { PageTemplate, SiteLayout } from '../components/templates'
 import { STRINGS } from '../constants'
 
@@ -14,7 +14,10 @@ export function TenantProfilePage() {
     >
       <div className="site-wrap site-section">
         <PageTemplate title={STRINGS.tenant.profilePageHeading} status={<TenantNav />}>
-          <TenantProfile />
+          <div className="stack">
+            <div className="toolbar"><ChangePasswordDialog /></div>
+            <TenantProfile />
+          </div>
         </PageTemplate>
       </div>
     </SiteLayout>

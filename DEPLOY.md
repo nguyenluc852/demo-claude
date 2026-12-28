@@ -201,3 +201,19 @@ shell của bạn và trong dashboard Render.
 5. Kiểm tra manager chưa được gán tòa, một tòa tự chọn, đúng hai tòa hiển thị gộp, từ ba tòa có bộ chọn. Kiểm tra một manager có hai mức quyền khác nhau, kể cả tải tài liệu, gửi hóa đơn và thanh toán. Thu hồi quyền và dùng phiên cũ để xác nhận request kế tiếp bị giới hạn. Kiểm tra lại quyền của admin và cổng khách thuê.
 
 Khi khởi động, hệ thống đối chiếu tòa của hợp đồng, chỉ số, hóa đơn và thông báo trả phòng với phòng và hợp đồng liên quan. Nếu phát hiện xung đột, hệ thống lưu ID cũ vào `unverified_building_id`, đặt `building_id` thành `null` và loại dòng đó khỏi phạm vi manager. Kiểm tra cảnh báo `Unresolved building` theo collection và ID. Sau khi đối chiếu hồ sơ gốc, người vận hành cần khôi phục `building_id` chính xác, xóa dấu `unverified_building_id` tương ứng và kiểm tra lại quyền.
+
+## Phát hành đổi mật khẩu và hồ sơ hợp đồng
+
+Trước khi triển khai, kiểm tra dữ liệu hiện hữu có nhiều hợp đồng ở trạng thái `active`, `expiring` hoặc `overdue` cho cùng một phòng hay không. Backend tạo index `live_contract_room` khi khởi động. Nếu truy vấn sau trả kết quả, đối chiếu hợp đồng từng phòng trước khi triển khai để index có thể được tạo.
+
+```javascript
+db.contracts.aggregate([
+  { $match: { status: { $in: ["active", "expiring", "overdue"] } } },
+  { $group: { _id: "$room_id", contracts: { $push: "$_id" }, count: { $sum: 1 } } },
+  { $match: { count: { $gt: 1 } } }
+])
+```
+
+Backend tự tạo index cho collection `contract_intakes`. Tài khoản hiện có vẫn đăng nhập được với phiên bản xác thực mặc định, và mỗi lần đổi mật khẩu sẽ thu hồi các phiên cũ của tài khoản đó.
+
+Nếu hồ sơ ở trạng thái `approving` sau khi máy chủ gặp gián đoạn, mở lại hồ sơ và thử duyệt lại. Hệ thống kiểm tra hợp đồng theo ID đã dành trước. Nếu các bản ghi vẫn chưa nhất quán, đối chiếu hồ sơ, hợp đồng, phòng và liên kết tài khoản với ID đó trước khi thao tác tiếp.
