@@ -2,8 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { API_ROUTES, INVOICE_STATUS, STRINGS } from '../../constants'
-import { renderWithStore } from '../../test/utils'
+import { API_ROUTES, BUILDING_ACCESS, USER_ROLE, INVOICE_STATUS, STRINGS } from '../../constants'
+import { admin, renderWithStore, staffStore } from '../../test/utils'
 import type { Invoice } from '../../types/models'
 import { InvoiceManager } from './InvoiceManager'
 
@@ -49,7 +49,7 @@ describe('InvoiceManager prorated invoices', () => {
         ),
       ),
     )
-    renderWithStore(<InvoiceManager />)
+    renderWithStore(<InvoiceManager />, staffStore())
 
     expect(await screen.findByText(STRINGS.invoice.daysStayedOf(15, 30))).toBeInTheDocument()
     expect(screen.getAllByText(/\d+\/\d+ /)).toHaveLength(1)
@@ -88,7 +88,7 @@ function stubPdfApi(options: { fail?: boolean } = {}) {
 }
 
 async function openPdfModal() {
-  renderWithStore(<InvoiceManager />)
+  renderWithStore(<InvoiceManager />, staffStore())
   await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
   return screen.getByRole('button', { name: STRINGS.invoice.pdfAction })
 }
@@ -163,7 +163,7 @@ describe('InvoiceManager mark as paid', () => {
   }
 
   async function openDetail() {
-    renderWithStore(<InvoiceManager />)
+    renderWithStore(<InvoiceManager />, staffStore())
     await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
     return screen.getByRole('button', { name: STRINGS.invoice.markPaidAction })
   }
@@ -193,4 +193,17 @@ describe('InvoiceManager mark as paid', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(STRINGS.errors.generic)
     expect(within(dialog).getByRole('button', { name: STRINGS.invoice.markPaidAction })).toBeEnabled()
   })
+})
+
+it('keeps details and PDF available to viewers without email or payment actions', async () => {
+  stubPdfApi()
+  const store = staffStore({
+    ...admin, role: USER_ROLE.manager,
+    building_access: [{ building_id: regular.building_id, access: BUILDING_ACCESS.view }],
+  })
+  renderWithStore(<InvoiceManager />, store)
+  await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
+  expect(screen.getByRole('button', { name: STRINGS.invoice.pdfAction })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: STRINGS.invoice.sendAction })).toBeNull()
+  expect(screen.queryByLabelText(STRINGS.invoice.paymentLabel)).toBeNull()
 })

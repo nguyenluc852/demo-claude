@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { ROOM_STATUS, ROOM_TYPE, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { createRoom, deleteRoom, fetchRooms, updateRoom } from '../../store/slices/roomsSlice'
 import type { Room, RoomInput } from '../../types/models'
@@ -65,14 +66,10 @@ function toForm(room: Room): RoomInput {
 
 export function RoomManager() {
   const dispatch = useAppDispatch()
+  const { admin, buildingId, buildingName, editable, canEdit, canCreate } = useBuildingAccess()
   const { entities, status, submitting, error } = useAppSelector((state) => state[SLICE.rooms])
 
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const { entities: buildings, selectedId: buildingId } = useAppSelector(
-    (state) => state[SLICE.buildings],
-  )
-  const buildingOptions = buildings.map((b) => [b.id, b.name] as const)
-  const buildingName = (id: string) => buildings.find((b) => b.id === id)?.name ?? STRINGS.common.unknown
+  const buildingOptions = editable.map((b) => [b.id, b.name] as const)
   /* Under a single building the column would repeat one value on every row. */
   const showBuilding = buildingId === null
 
@@ -89,7 +86,7 @@ export function RoomManager() {
   function openCreate() {
     setEditing(null)
     // Pre-pick the building being viewed, or the only one there is.
-    const preset = buildingId ?? (buildings.length === 1 ? buildings[0].id : '')
+    const preset = buildingId ?? (editable.length === 1 ? editable[0].id : '')
     setForm({ ...EMPTY_FORM, building_id: preset })
     setImageUrl('')
     setOpen(true)
@@ -117,8 +114,9 @@ export function RoomManager() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    const { building_id: _buildingId, ...fields } = form
     const result = editing
-      ? await dispatch(updateRoom({ id: editing.id, payload: form }))
+      ? await dispatch(updateRoom({ id: editing.id, payload: admin ? form : fields }))
       : await dispatch(createRoom(form))
 
     const succeeded = editing
@@ -146,9 +144,11 @@ export function RoomManager() {
             aria-label={STRINGS.common.search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <Button variant="accent" onClick={openCreate}>
-            {STRINGS.room.addAction}
-          </Button>
+          {canCreate && (
+            <Button variant="accent" onClick={openCreate}>
+              {STRINGS.room.addAction}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -176,7 +176,7 @@ export function RoomManager() {
               {entities.map((room) => (
                 <tr key={room.id}>
                   {showBuilding ? (
-                    <td data-label={STRINGS.buildings.columnLabel}>{buildingName(room.building_id)}</td>
+                    <td data-label={STRINGS.buildings.columnLabel}>{buildingName(room.building_id) ?? STRINGS.common.unknown}</td>
                   ) : null}
                   <td data-label={STRINGS.room.numberLabel}>
                     <strong className="num">{room.room_number}</strong>
@@ -199,17 +199,21 @@ export function RoomManager() {
                   </td>
                   <td>
                     <div className="row-actions">
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(room)}>
-                        {STRINGS.common.edit}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={submitting}
-                        onClick={() => void onDelete(room)}
-                      >
-                        {STRINGS.common.delete}
-                      </Button>
+                      {canEdit(room.building_id) && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(room)}>
+                            {STRINGS.common.edit}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={submitting}
+                            onClick={() => void onDelete(room)}
+                          >
+                            {STRINGS.common.delete}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -247,6 +251,7 @@ export function RoomManager() {
                 label={STRINGS.buildings.columnLabel}
                 name="building_id"
                 value={form.building_id}
+                disabled={!!editing && !admin}
                 options={buildingOptions}
                 placeholder={STRINGS.buildings.selectPlaceholder}
                 required

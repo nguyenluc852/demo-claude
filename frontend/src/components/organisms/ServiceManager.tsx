@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { SERVICE_CATEGORY, SERVICE_UNIT, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   createService,
@@ -32,16 +33,11 @@ const EMPTY_FORM: ServiceInput = {
 
 export function ServiceManager() {
   const dispatch = useAppDispatch()
+  const { buildingId, buildingName, editable, canEdit, canCreate } = useBuildingAccess()
   const { entities, status, submitting, error } = useAppSelector(
     (state) => state[SLICE.services],
   )
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const { entities: buildings, selectedId: buildingId } = useAppSelector(
-    (state) => state[SLICE.buildings],
-  )
-  const buildingName = (id: string) => buildings.find((b) => b.id === id)?.name ?? STRINGS.common.unknown
   const showBuilding = buildingId === null
-  const [needBuilding, setNeedBuilding] = useState(false)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<ServicePrice | null>(null)
   const [form, setForm] = useState<ServiceInput>(EMPTY_FORM)
@@ -51,14 +47,9 @@ export function ServiceManager() {
   }, [dispatch, buildingId])
 
   function openCreate() {
-    // A price belongs to one building, so "all buildings" cannot receive one.
-    if (buildingId === null) {
-      setNeedBuilding(true)
-      return
-    }
-    setNeedBuilding(false)
+    const target = buildingId ?? (editable.length === 1 ? editable[0].id : '')
     setEditing(null)
-    setForm({ ...EMPTY_FORM, building_id: buildingId })
+    setForm({ ...EMPTY_FORM, building_id: target })
     setOpen(true)
   }
 
@@ -106,16 +97,15 @@ export function ServiceManager() {
     <section className="card">
       <div className="section-head">
         <h2>{STRINGS.service.heading}</h2>
-        <Button variant="accent" onClick={openCreate}>
-          {STRINGS.service.addAction}
-        </Button>
+        {canCreate && (
+          <Button variant="accent" onClick={openCreate}>
+            {STRINGS.service.addAction}
+          </Button>
+        )}
       </div>
 
       <p data-tone="muted">{STRINGS.service.subtitle}</p>
 
-      {needBuilding && buildingId === null ? (
-        <Notice message={STRINGS.buildings.pickFirst} />
-      ) : null}
       {error && !open ? <Notice message={error} tone="danger" /> : null}
       {status === STATUS.loading ? <Spinner label={STRINGS.common.loading} /> : null}
 
@@ -141,7 +131,7 @@ export function ServiceManager() {
                 <tr key={service.id}>
                   {showBuilding ? (
                     <td data-label={STRINGS.buildings.columnLabel}>
-                      {buildingName(service.building_id)}
+                      {buildingName(service.building_id) ?? STRINGS.common.unknown}
                     </td>
                   ) : null}
                   <td data-label={STRINGS.service.codeLabel}>
@@ -167,19 +157,23 @@ export function ServiceManager() {
                   </td>
                   <td>
                     <div className="row-actions">
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(service)}>
-                        {STRINGS.common.edit}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        // A price in use is what the next invoice bills: pause it before deleting.
-                        disabled={submitting || service.active}
-                        title={service.active ? STRINGS.service.deleteBlockedHint : undefined}
-                        onClick={() => void onDelete(service)}
-                      >
-                        {STRINGS.common.delete}
-                      </Button>
+                      {canEdit(service.building_id) && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(service)}>
+                            {STRINGS.common.edit}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            // A price in use is what the next invoice bills: pause it before deleting.
+                            disabled={submitting || service.active}
+                            title={service.active ? STRINGS.service.deleteBlockedHint : undefined}
+                            onClick={() => void onDelete(service)}
+                          >
+                            {STRINGS.common.delete}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -212,6 +206,17 @@ export function ServiceManager() {
           }
         >
           <form id="service-form" className="stack" onSubmit={onSubmit}>
+            {!editing && !buildingId && (
+              <SelectField
+                label={STRINGS.buildings.columnLabel}
+                name="building_id"
+                value={form.building_id}
+                options={editable.map((b) => [b.id, b.name] as const)}
+                placeholder={STRINGS.buildings.selectPlaceholder}
+                required
+                onChange={(value) => update('building_id', value)}
+              />
+            )}
             <div className="field-row">
               <FormField
                 label={STRINGS.service.codeLabel}

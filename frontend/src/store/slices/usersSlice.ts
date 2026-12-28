@@ -3,9 +3,10 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { usersApi } from '../../api/endpoints'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
-import type { User, UserUpdate } from '../../types/models'
+import type { ManagerCreate, User, UserUpdate } from '../../types/models'
 
 interface UsersState {
+  submitting: boolean
   entities: User[]
   status: RequestStatus
   pendingIds: string[]
@@ -13,11 +14,17 @@ interface UsersState {
 }
 
 const initialState: UsersState = {
+  submitting: false,
   entities: [],
   status: STATUS.idle,
   pendingIds: [],
   error: null,
 }
+
+export const createManager = createAsyncThunk(
+  `${SLICE.users}/createManager`,
+  async (payload: ManagerCreate) => (await usersApi.createManager(payload)).data,
+)
 
 export const fetchUsers = createAsyncThunk(
   `${SLICE.users}/fetch`,
@@ -45,6 +52,17 @@ const usersSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(createManager.pending, (state) => {
+        state.submitting = true
+        state.error = null
+      })
+      .addCase(createManager.fulfilled, (state) => {
+        state.submitting = false
+      })
+      .addCase(createManager.rejected, (state, action) => {
+        state.submitting = false
+        state.error = action.error.message ?? STRINGS.errors.generic
+      })
       .addCase(fetchUsers.pending, (state) => {
         state.status = STATUS.loading
         state.error = null
@@ -58,6 +76,7 @@ const usersSlice = createSlice({
         state.error = action.error.message ?? STRINGS.errors.generic
       })
       .addCase(updateUser.pending, (state, action) => {
+        state.error = null
         state.pendingIds.push(action.meta.arg.id)
       })
       .addCase(updateUser.fulfilled, (state, action) => {

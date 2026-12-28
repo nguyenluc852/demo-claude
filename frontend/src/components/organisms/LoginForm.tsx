@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 import { ROUTE_PATH, SLICE, STRINGS, USER_ROLE } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
@@ -62,10 +62,6 @@ export function LoginForm() {
       >
         {STRINGS.auth.loginAction}
       </Button>
-
-      <p className="auth-alt">
-        <Link to={ROUTE_PATH.register}>{STRINGS.auth.toRegister}</Link>
-      </p>
     </form>
   )
 }

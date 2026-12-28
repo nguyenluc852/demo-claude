@@ -1,17 +1,15 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
 
-import { ROUTE_PATH, SLICE, STRINGS } from '../../constants'
+import { SLICE, STATUS, STRINGS } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { register } from '../../store/slices/authSlice'
+import { createManager, fetchUsers } from '../../store/slices/usersSlice'
 import { Button } from '../atoms'
-import { FormField, Notice } from '../molecules'
+import { FormField } from '../molecules'
 
-export function RegisterForm() {
+export function ManagerForm() {
   const dispatch = useAppDispatch()
-  const navigate = useNavigate()
-  const { submitting, error } = useAppSelector((state) => state[SLICE.auth])
+  const { submitting, status } = useAppSelector((state) => state[SLICE.users])
   const [form, setForm] = useState({ username: '', email: '', password: '' })
 
   function update(field: keyof typeof form, value: string) {
@@ -20,19 +18,16 @@ export function RegisterForm() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    const result = await dispatch(register(form))
-    if (register.fulfilled.match(result)) {
-      navigate(ROUTE_PATH.admin)
+    if (submitting || status !== STATUS.succeeded) return
+    const result = await dispatch(createManager(form))
+    if (createManager.fulfilled.match(result)) {
+      setForm({ username: '', email: '', password: '' })
+      void dispatch(fetchUsers())
     }
   }
 
   return (
-    <form className="auth-card" onSubmit={onSubmit}>
-      <div>
-        <h1>{STRINGS.auth.registerHeading}</h1>
-        <p data-tone="muted">{STRINGS.auth.registerBody}</p>
-      </div>
-
+    <form className="stack" onSubmit={onSubmit}>
       <FormField
         label={STRINGS.auth.usernameLabel}
         name="username"
@@ -56,6 +51,7 @@ export function RegisterForm() {
         label={STRINGS.auth.passwordLabel}
         name="password"
         type="password"
+        autoComplete="new-password"
         value={form.password}
         placeholder={STRINGS.auth.passwordPlaceholder}
         required
@@ -63,20 +59,15 @@ export function RegisterForm() {
         onChange={(event) => update('password', event.target.value)}
       />
 
-      {error ? <Notice message={error} tone="danger" /> : null}
-
       <Button
         type="submit"
         variant="primary"
+        disabled={status !== STATUS.succeeded}
         loading={submitting}
-        loadingLabel={STRINGS.auth.registering}
+        loadingLabel={STRINGS.common.saving}
       >
-        {STRINGS.auth.registerAction}
+        {STRINGS.user.createManager}
       </Button>
-
-      <p className="auth-alt">
-        <Link to={ROUTE_PATH.login}>{STRINGS.auth.toLogin}</Link>
-      </p>
     </form>
   )
 }

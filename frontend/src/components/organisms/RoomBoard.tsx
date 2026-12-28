@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { fetchRoomGrid } from '../../store/slices/roomsSlice'
 import type { RoomGridItem } from '../../types/models'
@@ -18,9 +19,8 @@ const LEGEND = [
 
 export function RoomBoard() {
   const dispatch = useAppDispatch()
+  const { buildingId, roomLabel } = useBuildingAccess()
   const { grid, gridStatus } = useAppSelector((state) => state[SLICE.rooms])
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
   const [selected, setSelected] = useState<RoomGridItem | null>(null)
 
   useEffect(() => {
@@ -49,14 +49,14 @@ export function RoomBoard() {
       ) : (
         <div className="room-board">
           {grid.map((room) => (
-            <RoomTile key={room.id} room={room} onSelect={setSelected} />
+            <RoomTile label={roomLabel(room)} key={room.id} room={room} onSelect={setSelected} />
           ))}
         </div>
       )}
 
       {selected ? (
         <Modal
-          title={`${STRINGS.room.numberLabel} ${selected.room_number}`}
+          title={`${STRINGS.room.numberLabel} ${roomLabel(selected)}`}
           onClose={() => setSelected(null)}
         >
           <div className="field-row">

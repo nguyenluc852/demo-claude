@@ -5,6 +5,8 @@ import { Button, Input } from '../atoms'
 import { StatusBadge } from './StatusBadge'
 
 interface MeterGridRowProps {
+  readOnly?: boolean
+  roomLabel?: string
   row: MeterRow
   electric: string
   water: string
@@ -30,6 +32,8 @@ function usage(current: string, previous: number): string {
  */
 export function MeterGridRow({
   row,
+  readOnly = false,
+  roomLabel = row.room_number,
   electric,
   water,
   saving,
@@ -41,7 +45,7 @@ export function MeterGridRow({
   return (
     <tr>
       <td data-label={STRINGS.meter.columnRoom}>
-        <strong className="num">{row.room_number}</strong>
+        <strong className="num">{roomLabel}</strong>
       </td>
       <td data-label={STRINGS.meter.columnTenant}>
         {row.tenant_name ?? STRINGS.common.unknown}
@@ -56,8 +60,8 @@ export function MeterGridRow({
             type="number"
             min={row.electric_old}
             value={electric}
-            disabled={saving}
-            aria-label={`${STRINGS.meter.columnElectric} ${row.room_number}`}
+            disabled={readOnly || saving}
+            aria-label={`${STRINGS.meter.columnElectric} ${roomLabel}`}
             onChange={(event) => onElectricChange(event.target.value)}
           />
           <span className="meter-old">{usage(electric, row.electric_old)}</span>
@@ -73,8 +77,8 @@ export function MeterGridRow({
             type="number"
             min={row.water_old}
             value={water}
-            disabled={saving}
-            aria-label={`${STRINGS.meter.columnWater} ${row.room_number}`}
+            disabled={readOnly || saving}
+            aria-label={`${STRINGS.meter.columnWater} ${roomLabel}`}
             onChange={(event) => onWaterChange(event.target.value)}
           />
           <span className="meter-old">{usage(water, row.water_old)}</span>
@@ -92,6 +96,7 @@ export function MeterGridRow({
           <Button
             size="sm"
             variant="primary"
+            disabled={readOnly}
             loading={saving}
             loadingLabel={STRINGS.common.saving}
             onClick={onSave}

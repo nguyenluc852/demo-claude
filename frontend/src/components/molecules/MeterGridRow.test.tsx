@@ -7,6 +7,7 @@ import type { MeterRow } from '../../types/models'
 import { MeterGridRow } from './MeterGridRow'
 
 const row: MeterRow = {
+  building_id: 'b1',
   room_id: 'room-1',
   room_number: '101',
   floor: 1,
@@ -76,4 +77,13 @@ describe('MeterGridRow', () => {
 
     expect(screen.getByText(STRINGS.meter.invoiceCreated)).toBeInTheDocument()
   })
+})
+
+it('labels both readings by building and disables edits for a viewer', () => {
+  const roomLabel = `${row.room_number} · A`
+  renderRow({ roomLabel, readOnly: true })
+  for (const label of [STRINGS.meter.columnElectric, STRINGS.meter.columnWater]) {
+    expect(screen.getByLabelText(`${label} ${roomLabel}`)).toBeDisabled()
+  }
+  expect(screen.getByRole('button', { name: STRINGS.meter.saveAction })).toBeDisabled()
 })

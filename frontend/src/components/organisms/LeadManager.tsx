@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { deleteLead, fetchLeads, updateLeadStatus } from '../../store/slices/leadsSlice'
 import type { Lead } from '../../types/models'
@@ -11,11 +12,12 @@ import { EmptyState, Notice } from '../molecules'
 
 export function LeadManager() {
   const dispatch = useAppDispatch()
+  const { buildingId, canEdit, roomLabel } = useBuildingAccess()
   const { entities, status, pendingIds, error } = useAppSelector((state) => state[SLICE.leads])
 
   useEffect(() => {
     void dispatch(fetchLeads())
-  }, [dispatch])
+  }, [dispatch, buildingId])
 
   async function onDelete(lead: Lead) {
     if (window.confirm(STRINGS.lead.deleteConfirm)) {
@@ -62,7 +64,7 @@ export function LeadManager() {
                     <td className="num" data-label={STRINGS.lead.phoneLabel}>{lead.phone}</td>
                     <td data-label={STRINGS.lead.emailLabel}>{lead.email ?? STRINGS.common.unknown}</td>
                     <td className="num" data-label={STRINGS.lead.roomLabel}>
-                      {lead.room_number ?? STRINGS.common.unknown}
+                      {roomLabel(lead)}
                     </td>
                     <td className="num" data-label={STRINGS.lead.visitLabel}>
                       {lead.visit_date
@@ -73,7 +75,7 @@ export function LeadManager() {
                     <td data-label={STRINGS.lead.statusLabel}>
                       <Select
                         value={lead.status}
-                        disabled={pending}
+                        disabled={pending || !canEdit(lead.building_id)}
                         aria-label={`${STRINGS.lead.statusLabel} ${lead.name}`}
                         onChange={(event) =>
                           void dispatch(
@@ -93,7 +95,7 @@ export function LeadManager() {
                         <Button
                           size="sm"
                           variant="danger"
-                          disabled={pending}
+                          disabled={pending || !canEdit(lead.building_id)}
                           onClick={() => void onDelete(lead)}
                         >
                           {STRINGS.common.delete}
