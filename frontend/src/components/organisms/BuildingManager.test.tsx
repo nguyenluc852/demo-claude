@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { API_ROUTES, STRINGS, USER_ROLE } from '../../constants'
+import { API_ROUTES, BUILDING_ACCESS, STRINGS, USER_ROLE } from '../../constants'
+import { fetchBuildings } from '../../store/slices/buildingsSlice'
 import { fetchMe } from '../../store/slices/authSlice'
 import { makeStore, renderWithStore } from '../../test/utils'
 import type { Building, User } from '../../types/models'
@@ -23,6 +24,9 @@ function makeUser(role: string): User {
     username: 'operator',
     email: 'operator@example.com',
     role,
+    building_access: role === USER_ROLE.manager
+      ? [{ building_id: EXISTING.id, access: BUILDING_ACCESS.view }]
+      : [],
     email_verified: true,
     phone: null,
     contract_id: null,
@@ -59,6 +63,7 @@ function stubApi(release?: Promise<void>) {
 async function renderAs(role: string) {
   const store = makeStore()
   store.dispatch(fetchMe.fulfilled(makeUser(role), '', undefined))
+  await store.dispatch(fetchBuildings())
   renderWithStore(<BuildingManager />, store)
   await screen.findByText(EXISTING.name)
 }

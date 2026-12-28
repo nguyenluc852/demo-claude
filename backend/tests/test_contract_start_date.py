@@ -157,8 +157,13 @@ def _backdated_payload(room_id: str) -> ContractCreate:
 
 
 def _insert_room(mongo_database: Any) -> str:
+    building = mongo_database[Collection.BUILDINGS].insert_one({Field.NAME: "Tòa A"})
     result = mongo_database[Collection.ROOMS].insert_one(
-        {Field.ROOM_NUMBER: "101", Field.STATUS: RoomStatus.AVAILABLE}
+        {
+            Field.BUILDING_ID: str(building.inserted_id),
+            Field.ROOM_NUMBER: "101",
+            Field.STATUS: RoomStatus.AVAILABLE,
+        }
     )
     return str(result.inserted_id)
 

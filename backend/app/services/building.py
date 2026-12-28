@@ -1,22 +1,14 @@
-"""Buildings: the scope every room, price, contract, reading, and invoice sits in.
+"""Building catalogue and startup reconciliation of historical building links."""
 
-`ensure_default` is the start-up migration. A database from before buildings
-existed has no building at all, so it creates one and adopts every record that
-lacks a `building_id` into it. It only ever fills the field where it is missing,
-so running it again changes nothing and never moves a record already placed.
-
-Rooms are read straight from their collection rather than through
-`room_service`: the room service validates against this one, and importing it
-back would be circular.
-"""
-
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import serialize, to_object_id
+from app.common.building_access import BuildingIds
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import Business, Collection, Field
 from app.core.messages import ErrorMessage
@@ -28,14 +20,74 @@ from app.services.service_setting import service_setting_service
 # body, so the return type is spelled out here, as services/room.py does.
 Buildings = list[BuildingSchema]
 
-# Every collection whose documents carry a copy of their building.
-_SCOPED_COLLECTIONS = (
-    Collection.ROOMS,
-    Collection.SERVICES,
-    Collection.CONTRACTS,
-    Collection.METER_READINGS,
-    Collection.INVOICES,
-)
+logger = logging.getLogger(__name__)
+
+
+async def reconcile_history() -> None:
+    """Resolve parents before children. Keep contradictory snapshots for manual review."""
+    valid = {
+        str(b[Field.ID]) async for b in get_collection(Collection.BUILDINGS).find({}, {Field.ID: 1})
+    }
+    rooms: dict[str, str] = {}
+    for name in (Collection.ROOMS, Collection.SERVICES):
+        async for row in get_collection(name).find({}, {Field.BUILDING_ID: 1}):
+            key = row.get(Field.BUILDING_ID)
+            if not isinstance(key, str) or key not in valid:
+                logger.warning("Unresolved building: %s %s", name, row[Field.ID])
+            elif name == Collection.ROOMS:
+                rooms[str(row[Field.ID])] = key
+
+    contracts: dict[str, tuple[str, str | None]] = {}
+    fields = {
+        Field.ROOM_ID: 1,
+        Field.CONTRACT_ID: 1,
+        Field.BUILDING_ID: 1,
+        Field.UNVERIFIED_BUILDING_ID: 1,
+    }
+    for name in (
+        Collection.CONTRACTS,
+        Collection.METER_READINGS,
+        Collection.INVOICES,
+        Collection.MOVE_OUT_NOTICES,
+    ):
+        collection = get_collection(name)
+        async for row in collection.find({}, fields):
+            room_id = canonical_id(str(row.get(Field.ROOM_ID) or ""))
+            contract_id = canonical_id(str(row.get(Field.CONTRACT_ID) or ""))
+            stored = row.get(Field.BUILDING_ID)
+            current = canonical_id(str(stored)) if stored else None
+            source = rooms.get(room_id)
+            inconsistent = False
+            if name != Collection.CONTRACTS and contract_id in contracts:
+                parent_room, parent_key = contracts[contract_id]
+                inconsistent = bool(
+                    (room_id and room_id != parent_room)
+                    or not parent_key
+                    or (source and source != parent_key)
+                )
+                source = parent_key
+            if current and (current not in valid or (source and current != source)):
+                inconsistent = True
+            resolved = current or source
+            if inconsistent or (not current and Field.UNVERIFIED_BUILDING_ID in row):
+                resolved = None
+            guard = {
+                Field.ID: row[Field.ID],
+                Field.BUILDING_ID: stored,
+                Field.ROOM_ID: row.get(Field.ROOM_ID),
+                Field.CONTRACT_ID: row.get(Field.CONTRACT_ID),
+            }
+            if resolved != stored:
+                changes: dict[str, Any] = {Field.BUILDING_ID: resolved}
+                if not resolved:
+                    changes[Field.UNVERIFIED_BUILDING_ID] = stored
+                result = await collection.update_one(guard, {"$set": changes})
+                if not result.matched_count:
+                    resolved = None
+            if not resolved:
+                logger.warning("Unresolved building: %s %s", name, row[Field.ID])
+            if name == Collection.CONTRACTS:
+                contracts[str(row[Field.ID])] = (room_id, resolved)
 
 
 class BuildingService:
@@ -43,8 +95,17 @@ class BuildingService:
     def _collection(self) -> Any:
         return get_collection(Collection.BUILDINGS)
 
-    async def list(self, limit: int) -> Buildings:
-        cursor = self._collection.find({}).sort(Field.ID, 1).limit(limit)
+    async def list(self, limit: int, *, allowed_building_ids: BuildingIds = None) -> Buildings:
+        query = (
+            {}
+            if allowed_building_ids is None
+            else {
+                Field.ID: {
+                    "$in": [ObjectId(i) for i in allowed_building_ids if ObjectId.is_valid(i)]
+                }
+            }
+        )
+        cursor = self._collection.find(query).sort(Field.ID, 1).limit(limit)
         return [BuildingSchema.model_validate(serialize(doc)) async for doc in cursor]
 
     async def names(self) -> dict[str, str]:
@@ -109,18 +170,14 @@ class BuildingService:
         # No room left means no invoice can still be priced from this list, and
         # issued invoices carry their own copy of every price.
         await service_setting_service.delete_for_building(building_id)
+        await get_collection(Collection.USERS).update_many(
+            {f"{Field.BUILDING_ACCESS}.{Field.BUILDING_ID}": building_id},
+            {"$pull": {Field.BUILDING_ACCESS: {Field.BUILDING_ID: building_id}}},
+        )
 
     async def ensure_default(self) -> str:
-        """Return the default building's id, creating it and adopting orphans.
-
-        The default is the oldest building, so the answer is stable however many
-        buildings exist. Adoption runs on every start, not only on the first, so
-        a record written without a building by an older code path still lands
-        somewhere the scoped lists can show it.
-        """
-        oldest: dict[str, Any] | None = await self._collection.find_one(
-            {}, sort=[(Field.ID, 1)]
-        )
+        """Only a pre-building database can adopt unassigned rooms and prices."""
+        oldest: dict[str, Any] | None = await self._collection.find_one({}, sort=[(Field.ID, 1)])
         if oldest is None:
             # Inserted without seeding prices: a database from before buildings
             # still has its price list, unscoped, and adopting it below would
@@ -128,14 +185,13 @@ class BuildingService:
             # lifespan fills in any missing defaults after adoption.
             created = await self._insert(BuildingCreate(name=Business.DEFAULT_BUILDING_NAME))
             default_id = created.id
+            for name in (Collection.ROOMS, Collection.SERVICES):
+                await get_collection(name).update_many(
+                    {Field.BUILDING_ID: None}, {"$set": {Field.BUILDING_ID: default_id}}
+                )
         else:
             default_id = str(oldest[Field.ID])
-
-        for name in _SCOPED_COLLECTIONS:
-            await get_collection(name).update_many(
-                {Field.BUILDING_ID: {"$exists": False}},
-                {"$set": {Field.BUILDING_ID: default_id}},
-            )
+        await reconcile_history()
         return default_id
 
 

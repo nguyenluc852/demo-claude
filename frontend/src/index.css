@@ -307,6 +307,10 @@ select:disabled {
   cursor: not-allowed;
 }
 
+.user-role-select {
+  min-inline-size: 10rem;
+}
+
 /* Which building every screen shows: a tinted panel at the top of the rail, so
    the choice reads as context for the whole page rather than one more field. */
 .building-switcher {
@@ -1999,6 +2003,11 @@ tbody tr:hover {
    went away. A cell with no label is a controls cell and spans the card. */
 
 @media (max-width: 860px) {
+  .user-role-select {
+    min-inline-size: 0;
+    inline-size: min(100%, 14rem);
+  }
+
   .table-cards {
     overflow-x: visible;
   }

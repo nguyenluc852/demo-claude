@@ -1,5 +1,11 @@
 # Thiết kế phân quyền manager theo tòa nhà
 
+## Cập nhật quy tắc gán tòa
+
+Khi lưu quyền, admin tích chọn các tòa phụ trách. Manager có quyền xem và thực hiện các nghiệp vụ trong từng tòa đã chọn. API chấp nhận danh sách tòa có quyền `edit` và từ chối ID trùng. Bỏ chọn tất cả sẽ thu hồi quyền theo tòa.
+
+Quyền chỉ xem đã lưu theo thiết kế ban đầu tiếp tục có hiệu lực cho đến khi admin lưu lại danh sách. Giao diện thông báo rằng thao tác lưu sẽ cấp quyền vận hành cho các tòa đang được chọn. Quy tắc này thay thế lựa chọn mức quyền cho mỗi tòa trong thiết kế ban đầu.
+
 ## Quyền
 
 | Vai trò | Phạm vi |
@@ -19,6 +25,10 @@ Lưu `building_access: [{building_id, access}]` trong document user. ID tòa là
 API danh sách và dashboard tính phạm vi từ user đã xác thực rồi mới lọc, đếm, phân trang và tổng hợp. Khi không có tham số tòa, manager lấy hợp tất cả tòa được gán. Chỉ định tòa ngoài phạm vi trả `403`. Khi truy cập bản ghi theo ID, bản ghi ngoài phạm vi trả `404`. Bản ghi trong phạm vi với quyền chỉ xem mà gọi thao tác ghi trả `403`. Phạm vi trống cho danh sách trống và chỉ số bằng 0.
 
 Phòng, hợp đồng, thông báo trả phòng, điện nước, hóa đơn, cư dân, xe và bảng giá phải dùng tòa của bản ghi hoặc của bản ghi cha. Liên hệ có phòng đi theo tòa hiện tại của phòng. Liên hệ không có phòng hợp lệ chỉ hiển thị cho admin. Hợp đồng và hóa đơn cũ thiếu tòa chỉ mở cho manager khi xác định được tòa từ quan hệ đáng tin cậy sau khi đối soát dữ liệu. API công khai, API khách thuê và tác vụ tự động gửi hóa đơn tiếp tục dùng quyền riêng hiện có.
+
+## Tài khoản khách thuê
+
+Manager xem tài khoản khách thuê liên kết với hợp đồng ở các tòa được gán. Backend lọc trước khi phân trang và chỉ tính số tài khoản trong phạm vi được phép. Manager có quyền vận hành tại tòa được cập nhật trạng thái xác nhận email và xóa tài khoản khách thuê. Việc xóa tài khoản giữ lại hợp đồng. Quyền chỉ xem chỉ mở danh sách. Admin quản lý vai trò và quyền theo tòa.
 
 ## Tạo tài khoản manager
 

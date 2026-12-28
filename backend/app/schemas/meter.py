@@ -28,6 +28,7 @@ class MeterReadingSave(BaseModel):
 class MeterRow(BaseModel):
     """A single line of the high-density meter grid."""
 
+    building_id: str | None = None
     room_id: str
     room_number: str
     floor: int

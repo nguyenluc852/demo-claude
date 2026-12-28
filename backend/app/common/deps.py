@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Header, Query
 
+from app.common.building_access import BuildingAccess
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import ForbiddenError, UnauthorizedError
 from app.common.schemas import PaginationParams
@@ -80,8 +81,15 @@ async def require_staff(user: CurrentUserDep) -> UserSchema:
 StaffDep = Annotated[UserSchema, Depends(require_staff)]
 
 
+def building_access(user: StaffDep) -> BuildingAccess:
+    return BuildingAccess(user)
+
+
+AccessDep = Annotated[BuildingAccess, Depends(building_access)]
+
+
 async def require_admin(user: CurrentUserDep) -> UserSchema:
-    """Reserved for account administration, which a manager must not reach."""
+    """Require an administrator for system-wide settings and staff administration."""
     if user.role != UserRole.ADMIN:
         raise ForbiddenError()
     return user
@@ -112,9 +120,7 @@ async def require_cron_secret(
     """
     if not settings.cron_secret:
         raise ForbiddenError(ErrorMessage.INVALID_CRON_SECRET)
-    if cron_secret is None or not secrets.compare_digest(
-        cron_secret, settings.cron_secret
-    ):
+    if cron_secret is None or not secrets.compare_digest(cron_secret, settings.cron_secret):
         raise ForbiddenError(ErrorMessage.INVALID_CRON_SECRET)
 
 

@@ -1,5 +1,8 @@
 import {
+  ACCESS_DENIED_EVENT,
+  ACCESS_DENIED_STATUSES,
   API_PREFIX,
+  API_ROUTES,
   AUTH_SCHEME,
   CONTENT_TYPE_JSON,
   HTTP_HEADER,
@@ -68,7 +71,8 @@ function authHeaders(): Record<string, string> {
 
 async function send(path: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(`${BASE_URL}${API_PREFIX}${path}`, {
+    const token = authToken
+    const response = await fetch(`${BASE_URL}${API_PREFIX}${path}`, {
       ...init,
       headers: {
         [HTTP_HEADER.contentType]: CONTENT_TYPE_JSON,
@@ -76,6 +80,14 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
         ...init?.headers,
       },
     })
+    if (
+      token && token === authToken &&
+      path !== API_ROUTES.authMe && path !== API_ROUTES.buildings &&
+      ACCESS_DENIED_STATUSES.includes(response.status)
+    ) {
+      window.dispatchEvent(new Event(ACCESS_DENIED_EVENT))
+    }
+    return response
   } catch {
     throw new ApiError(STRINGS.errors.network, 0, '')
   }

@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
-import { authApi, contractsApi } from '../../api/endpoints'
-import { DOWNLOAD_FILENAME, SLICE, STATUS, STRINGS } from '../../constants'
+import { authApi, contractsApi, roomsApi } from '../../api/endpoints'
+import { DOWNLOAD_FILENAME, PAGINATION, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
 import { saveBlob } from '../../utils/download'
 import { selectedBuildingId } from './buildingsSlice'
@@ -11,6 +11,7 @@ import type {
   ContractUpdate,
   FinalInvoiceInput,
   Invoice,
+  Room,
 } from '../../types/models'
 
 interface ContractsState {
@@ -27,6 +28,10 @@ interface ContractsState {
   finalSubmitting: boolean
   finalInvoice: Invoice | null
   finalError: string | null
+  availableRooms: Room[]
+  roomsStatus: RequestStatus
+  roomsRequestId: string | null
+  roomsError: string | null
 }
 
 const initialState: ContractsState = {
@@ -40,12 +45,31 @@ const initialState: ContractsState = {
   finalSubmitting: false,
   finalInvoice: null,
   finalError: null,
+  availableRooms: [],
+  roomsStatus: STATUS.idle,
+  roomsRequestId: null,
+  roomsError: null,
 }
 
 export const fetchContracts = createAsyncThunk(
   `${SLICE.contracts}/fetch`,
   async (_: void, { getState }) =>
     (await contractsApi.list(undefined, selectedBuildingId(getState))).data,
+)
+
+export const fetchContractRooms = createAsyncThunk(
+  `${SLICE.contracts}/rooms`,
+  async (buildingId: string | null, { signal }) => {
+    const rooms = new Map<string, Room>()
+    let page: number = PAGINATION.defaultPage
+    while (!signal.aborted) {
+      const { data, meta } = await roomsApi.list(undefined, ROOM_STATUS.available, buildingId ?? undefined, page)
+      for (const room of data) rooms.set(room.id, room)
+      if (meta.page * meta.size >= meta.total || data.length === 0) break
+      page++
+    }
+    return [...rooms.values()]
+  },
 )
 
 export const createContract = createAsyncThunk(
@@ -134,9 +158,26 @@ const contractsSlice = createSlice({
         state.status = STATUS.failed
         state.error = action.error.message ?? STRINGS.errors.generic
       })
+      .addCase(fetchContractRooms.pending, (state, action) => {
+        state.roomsRequestId = action.meta.requestId
+        state.roomsStatus = STATUS.loading
+        state.availableRooms = []
+        state.roomsError = null
+      })
+      .addCase(fetchContractRooms.fulfilled, (state, action) => {
+        if (state.roomsRequestId !== action.meta.requestId) return
+        state.roomsStatus = STATUS.succeeded
+        state.availableRooms = action.payload
+      })
+      .addCase(fetchContractRooms.rejected, (state, action) => {
+        if (state.roomsRequestId !== action.meta.requestId) return
+        state.roomsStatus = STATUS.failed
+        state.roomsError = action.error.message ?? STRINGS.errors.generic
+      })
       .addCase(createContract.fulfilled, (state, action) => {
         state.submitting = false
         state.entities.unshift(action.payload)
+        state.availableRooms = state.availableRooms.filter((room) => room.id !== action.payload.room_id)
       })
       .addCase(updateContract.fulfilled, (state, action) => {
         state.submitting = false

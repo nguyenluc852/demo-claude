@@ -14,6 +14,7 @@ from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import NotFoundError
 from app.core.constants import Business, Collection, ContractStatus, Field, Limits, NoticeStatus
@@ -119,8 +120,10 @@ class MoveOutService:
         """Idempotent: with no notice left, withdrawing has nothing more to do."""
         await self._collection.delete_one({Field.CONTRACT_ID: canonical_id(contract_id)})
 
-    async def delete_for_contract(self, contract_id: str) -> None:
-        await self._collection.delete_many({Field.CONTRACT_ID: canonical_id(contract_id)})
+    async def delete_for_contract(self, contract_id: str, building_id: str | None) -> None:
+        await self._collection.delete_many(
+            {Field.CONTRACT_ID: canonical_id(contract_id), Field.BUILDING_ID: building_id}
+        )
 
     async def list(
         self,
@@ -128,10 +131,11 @@ class MoveOutService:
         limit: int,
         building_id: str | None = None,
         status: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
     ) -> tuple[NoticeList, int]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         if status:
             query[Field.STATUS] = status
 
@@ -145,9 +149,17 @@ class MoveOutService:
         )
         return [self._decorate(doc) async for doc in cursor], total
 
-    async def set_status(self, notice_id: str, status: str) -> MoveOutNoticeSchema:
+    async def set_status(
+        self, notice_id: str, status: str, access: BuildingAccess
+    ) -> MoveOutNoticeSchema:
+        existing = await self._collection.find_one(
+            {Field.ID: to_object_id(notice_id, ErrorMessage.MOVE_OUT_NOTICE_NOT_FOUND)}
+        )
+        if existing is None:
+            raise NotFoundError(ErrorMessage.MOVE_OUT_NOTICE_NOT_FOUND)
+        access.require_write(existing.get(Field.BUILDING_ID))
         document = await self._collection.find_one_and_update(
-            {Field.ID: to_object_id(notice_id, ErrorMessage.MOVE_OUT_NOTICE_NOT_FOUND)},
+            identity(existing),
             {"$set": {Field.STATUS: status}},
             return_document=ReturnDocument.AFTER,
         )

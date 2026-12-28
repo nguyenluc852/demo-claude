@@ -13,6 +13,7 @@ one, and importing it back would be circular.
 from datetime import UTC, datetime
 from typing import Any
 
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import (
@@ -100,9 +101,7 @@ DEFAULT_SERVICES: tuple[dict[str, Any], ...] = (
 )
 
 
-def service_applies(
-    code: str, unit: str, *, electric_vehicles: int, uses_laundry: bool
-) -> bool:
+def service_applies(code: str, unit: str, *, electric_vehicles: int, uses_laundry: bool) -> bool:
     """Whether a price-list row concerns one contract at all.
 
     The single rule invoices, the tenant's price list and the printed contract
@@ -147,11 +146,15 @@ class ServiceSettingService:
                 )
 
     async def list(
-        self, offset: int, limit: int, building_id: str | None = None
+        self,
+        offset: int,
+        limit: int,
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
     ) -> tuple[list[ServiceSchema], int]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)
@@ -177,9 +180,7 @@ class ServiceSettingService:
         than the alphabet, so electricity and water lead, then by name.
         """
         names = await self._building_names()
-        cursor = (
-            self._collection.find({Field.ACTIVE: True}).sort(Field.NAME, 1).limit(limit)
-        )
+        cursor = self._collection.find({Field.ACTIVE: True}).sort(Field.NAME, 1).limit(limit)
         services = [
             PublicServiceSchema.model_validate(
                 {**doc, "building_name": names.get(str(doc.get(Field.BUILDING_ID)), "")}
@@ -209,9 +210,7 @@ class ServiceSettingService:
                 uses_laundry=uses_laundry,
             )
         ]
-        return sorted(
-            services, key=lambda s: (ServiceCategory.ALL.index(s.category), s.name)
-        )
+        return sorted(services, key=lambda s: (ServiceCategory.ALL.index(s.category), s.name))
 
     async def get(self, service_id: str) -> ServiceSchema:
         document = await self._collection.find_one(
@@ -237,18 +236,27 @@ class ServiceSettingService:
         document[Field.ID] = result.inserted_id
         return ServiceSchema.model_validate(serialize(document))
 
-    async def update(self, service_id: str, payload: ServiceUpdate) -> ServiceSchema:
+    async def update(
+        self, service_id: str, payload: ServiceUpdate, access: BuildingAccess
+    ) -> ServiceSchema:
+        existing = await self.get(service_id)
+        access.require_write(existing.building_id)
         changes = payload.model_dump(exclude_none=True)
         if changes:
             result = await self._collection.update_one(
-                {Field.ID: to_object_id(service_id, ErrorMessage.SERVICE_NOT_FOUND)},
+                {
+                    Field.ID: to_object_id(service_id, ErrorMessage.SERVICE_NOT_FOUND),
+                    Field.BUILDING_ID: existing.building_id,
+                },
                 {"$set": changes},
             )
             if result.matched_count == 0:
                 raise NotFoundError(ErrorMessage.SERVICE_NOT_FOUND)
-        return await self.get(service_id)
+        updated = await self.get(service_id)
+        access.require_write(updated.building_id)
+        return updated
 
-    async def delete(self, service_id: str) -> None:
+    async def delete(self, service_id: str, access: BuildingAccess) -> None:
         """Delete one price row, but only once it is paused.
 
         An active row is what the next invoice will bill, so deleting it by
@@ -259,9 +267,10 @@ class ServiceSettingService:
         document = await self._collection.find_one({Field.ID: object_id})
         if document is None:
             raise NotFoundError(ErrorMessage.SERVICE_NOT_FOUND)
+        access.require_write(document.get(Field.BUILDING_ID))
         if document.get(Field.ACTIVE):
             raise ConflictError(ErrorMessage.SERVICE_ACTIVE_CANNOT_DELETE)
-        result = await self._collection.delete_one({Field.ID: object_id})
+        result = await self._collection.delete_one(identity(document))
         if result.deleted_count == 0:
             raise NotFoundError(ErrorMessage.SERVICE_NOT_FOUND)
 

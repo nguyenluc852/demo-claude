@@ -25,7 +25,7 @@ import type {
   MeterSave,
   PublicRoom,
   PublicService,
-  RegisterRequest,
+  ManagerCreate,
   RevenueSeries,
   Room,
   RoomGridItem,
@@ -60,8 +60,6 @@ export const healthApi = {
 export const authApi = {
   login: (payload: LoginRequest) =>
     apiClient.post<DataResponse<TokenPayload>>(API_ROUTES.authLogin, payload),
-  register: (payload: RegisterRequest) =>
-    apiClient.post<DataResponse<TokenPayload>>(API_ROUTES.authRegister, payload),
   me: () => apiClient.get<DataResponse<User>>(API_ROUTES.authMe),
   verify: (token: string) =>
     apiClient.post<DataResponse<ApiMessage>>(
@@ -72,7 +70,11 @@ export const authApi = {
 }
 
 export const usersApi = {
-  list: () => apiClient.get<PageResponse<User>>(API_ROUTES.users),
+  createManager: (payload: ManagerCreate) =>
+    apiClient.post<DataResponse<User>>(API_ROUTES.users, payload),
+  list: (page?: number) => apiClient.get<PageResponse<User>>(
+    withQuery(API_ROUTES.users, { [QUERY_PARAM.page]: page }),
+  ),
   update: (id: string, payload: UserUpdate) =>
     apiClient.patch<DataResponse<User>>(API_ROUTES.userDetail(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.userDetail(id)),
@@ -88,12 +90,13 @@ export const buildingsApi = {
 }
 
 export const roomsApi = {
-  list: (search?: string, status?: string, buildingId?: string) =>
+  list: (search?: string, status?: string, buildingId?: string, page?: number) =>
     apiClient.get<PageResponse<Room>>(
       withQuery(API_ROUTES.rooms, {
         [QUERY_PARAM.search]: search,
         [QUERY_PARAM.status]: status,
         [QUERY_PARAM.buildingId]: buildingId,
+        [QUERY_PARAM.page]: page,
       }),
     ),
   grid: (buildingId?: string) =>
@@ -239,7 +242,10 @@ export const moveOutApi = {
 }
 
 export const leadsApi = {
-  list: () => apiClient.get<PageResponse<Lead>>(API_ROUTES.leads),
+  list: (buildingId?: string) =>
+    apiClient.get<PageResponse<Lead>>(
+      withQuery(API_ROUTES.leads, { [QUERY_PARAM.buildingId]: buildingId }),
+    ),
   update: (id: string, status: string) =>
     apiClient.patch<DataResponse<Lead>>(API_ROUTES.leadDetail(id), { status }),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.leadDetail(id)),

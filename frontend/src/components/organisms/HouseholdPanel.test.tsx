@@ -67,9 +67,10 @@ function stubApi(
 
 const HOLDER_NAME = 'Vu Minh Duc'
 
-function renderPanel(scope: HouseholdScope, status: string, occupants: number) {
+function renderPanel(scope: HouseholdScope, status: string, occupants: number, canEdit = true) {
   return renderWithStore(
     <HouseholdPanel
+      canEdit={canEdit}
       scope={scope}
       contractStatus={status}
       occupants={occupants}
@@ -122,6 +123,14 @@ describe('HouseholdPanel', () => {
     expect(addResidentButton()).toBeNull()
     expect(screen.queryByRole('button', { name: STRINGS.common.delete })).toBeNull()
     expect(screen.getByText(STRINGS.household.readOnly)).toBeInTheDocument()
+  })
+
+  it('uses the contract permission for staff even when the contract is active', async () => {
+    stubApi([resident('1', 'Tran B')])
+    renderPanel(staff, CONTRACT_STATUS.active, 3, false)
+    await screen.findByRole('cell', { name: 'Tran B' })
+    expect(addResidentButton()).toBeNull()
+    expect(screen.queryByRole('button', { name: STRINGS.common.delete })).toBeNull()
   })
 
   it('still lets staff work on an ended contract', async () => {

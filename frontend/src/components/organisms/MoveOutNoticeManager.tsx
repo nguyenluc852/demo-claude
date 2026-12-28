@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { NOTICE_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { fetchMoveOutNotices, markNoticeSeen } from '../../store/slices/moveOutNoticesSlice'
 import { formatDate } from '../../utils/format'
@@ -11,12 +12,10 @@ import { EmptyState, Notice, StatusBadge } from '../molecules'
 /** Staff view of the notices tenants have given, newest work first. */
 export function MoveOutNoticeManager() {
   const dispatch = useAppDispatch()
+  const { buildingId, canEdit, buildingName } = useBuildingAccess()
   const { entities, status, pendingIds, error } = useAppSelector(
     (state) => state[SLICE.moveOutNotices],
   )
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
-  const buildings = useAppSelector((state) => state[SLICE.buildings].entities)
 
   useEffect(() => {
     void dispatch(fetchMoveOutNotices())
@@ -57,7 +56,7 @@ export function MoveOutNoticeManager() {
                 return (
                   <tr key={notice.id}>
                     <td data-label={STRINGS.moveOut.buildingColumn}>
-                      {buildings.find((b) => b.id === notice.building_id)?.name ??
+                      {buildingName(notice.building_id) ??
                         STRINGS.common.unknown}
                     </td>
                     <td data-label={STRINGS.moveOut.roomLabel}>
@@ -89,7 +88,7 @@ export function MoveOutNoticeManager() {
                     </td>
                     <td>
                       <div className="row-actions">
-                        {notice.status === NOTICE_STATUS.seen ? null : (
+                        {!canEdit(notice.building_id) || notice.status === NOTICE_STATUS.seen ? null : (
                           <Button
                             size="sm"
                             variant="secondary"
