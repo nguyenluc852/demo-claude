@@ -7,9 +7,6 @@ from app.core.constants import Limits, ServiceCategory, ServiceUnit
 
 
 class ServiceBase(BaseModel):
-    # A price belongs to one building and stays there: the update schema has no
-    # such field, so a row cannot be moved to another building's list.
-    building_id: str
     code: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     name: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     unit_price: float = Field(ge=0, le=Limits.MONEY_MAX)
@@ -29,7 +26,7 @@ class ServiceBase(BaseModel):
 
 
 class ServiceCreate(ServiceBase):
-    pass
+    building_id: str
 
 
 class ServiceUpdate(BaseModel):
@@ -51,6 +48,7 @@ class ServiceUpdate(BaseModel):
 
 
 class ServiceSchema(ServiceBase):
+    building_id: str | None = None
     id: str
     created_at: datetime
 

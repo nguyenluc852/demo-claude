@@ -7,7 +7,6 @@ from app.core.constants import Limits, RoomStatus, RoomType
 
 
 class RoomBase(BaseModel):
-    building_id: str = Field(min_length=1)
     room_number: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.ROOM_NUMBER_MAX)
     floor: int = Field(ge=Limits.FLOOR_MIN, le=Limits.FLOOR_MAX)
     room_type: str
@@ -24,6 +23,7 @@ class RoomBase(BaseModel):
 
 
 class RoomCreate(RoomBase):
+    building_id: str = Field(min_length=1)
     status: str = RoomStatus.AVAILABLE
 
     @field_validator("status")
@@ -58,6 +58,7 @@ class RoomUpdate(BaseModel):
 
 
 class RoomSchema(RoomBase):
+    building_id: str | None = None
     id: str
     status: str
     created_at: datetime

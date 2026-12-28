@@ -18,6 +18,8 @@ class ErrorCode:
 
 
 class ErrorMessage:
+    INVALID_GRANTS: Final = "Quyền theo tòa nhà không hợp lệ"
+    RECORD_CHANGED: Final = "Dữ liệu đã thay đổi, vui lòng tải lại"
     ITEM_NOT_FOUND: Final = "Item not found"
     ITEM_NAME_TAKEN: Final = "An item with this name already exists"
     VALIDATION_FAILED: Final = "Request validation failed"

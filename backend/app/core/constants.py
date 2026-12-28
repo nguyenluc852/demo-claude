@@ -18,7 +18,6 @@ class Route:
     ITEM_DETAIL: Final = "/items/{item_id}"
 
     # Auth
-    AUTH_REGISTER: Final = "/auth/register"
     AUTH_LOGIN: Final = "/auth/login"
     AUTH_ME: Final = "/auth/me"
     AUTH_VERIFY: Final = "/auth/verify"
@@ -130,6 +129,8 @@ class Collection:
 class Field:
     """Document field names used in queries, sorts, and index definitions."""
 
+    BUILDING_ACCESS: Final = "building_access"
+    UNVERIFIED_BUILDING_ID: Final = "unverified_building_id"
     ID: Final = "_id"
     EMAIL: Final = "email"
     USERNAME: Final = "username"
@@ -392,7 +393,7 @@ class Header:
     API_KEY: Final = "api-key"
     CRON_SECRET: Final = "X-Cron-Secret"
     CONTENT_DISPOSITION: Final = "Content-Disposition"
-    ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"' 
+    ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"'
 
 
 class AuthScheme:

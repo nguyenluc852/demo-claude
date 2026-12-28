@@ -21,7 +21,6 @@ from app.core.constants import (
     ServiceCategory,
     ServiceCode,
     ServiceUnit,
-    UserRole,
 )
 from app.core.messages import ErrorMessage
 from app.services.building import building_service
@@ -38,19 +37,13 @@ LEGACY_ELECTRICITY_PRICE = 3_900.0
 
 
 def _manager_headers(client: TestClient, auth: dict[str, str]) -> dict[str, str]:
-    """Registration always makes an admin, so demote the second account."""
     registered = client.post(
-        f"{API}{Route.AUTH_REGISTER}",
+        f"{API}{Route.USERS}",
+        headers=auth,
         json={"username": "manager", "email": MANAGER_EMAIL, "password": MANAGER_PASSWORD},
     )
     assert registered.status_code == 201, registered.text
-    user_id = registered.json()["data"]["user"]["id"]
-    demoted = client.patch(
-        f"{API}{Route.USER_DETAIL.format(user_id=user_id)}",
-        json={"role": UserRole.MANAGER},
-        headers=auth,
-    )
-    assert demoted.status_code == 200, demoted.text
+    assert registered.json()["data"]["id"]
     login = client.post(
         f"{API}{Route.AUTH_LOGIN}",
         json={"email": MANAGER_EMAIL, "password": MANAGER_PASSWORD},
@@ -65,15 +58,11 @@ def _ensure_default(client: TestClient) -> str:
     return result
 
 
-def test_staff_can_list_but_not_create_buildings(
-    client: TestClient, auth: dict[str, str]
-) -> None:
+def test_staff_can_list_but_not_create_buildings(client: TestClient, auth: dict[str, str]) -> None:
     manager = _manager_headers(client, auth)
 
     assert client.get(f"{API}{Route.BUILDINGS}", headers=manager).status_code == 200
-    refused = client.post(
-        f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=manager
-    )
+    refused = client.post(f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=manager)
     assert refused.status_code == 403
 
     created = client.post(
@@ -83,7 +72,7 @@ def test_staff_can_list_but_not_create_buildings(
     )
     assert created.status_code == 201, created.text
     listed = client.get(f"{API}{Route.BUILDINGS}", headers=manager).json()
-    assert created.json()["data"]["id"] in [row["id"] for row in listed["data"]]
+    assert listed["data"] == []
     assert listed["meta"]["total"] == len(listed["data"])
 
 
@@ -91,9 +80,9 @@ def test_manager_cannot_rename_or_delete_a_building(
     client: TestClient, auth: dict[str, str]
 ) -> None:
     manager = _manager_headers(client, auth)
-    building = client.post(
-        f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=auth
-    ).json()["data"]
+    building = client.post(f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=auth).json()[
+        "data"
+    ]
     detail = f"{API}{Route.BUILDING_DETAIL.format(building_id=building['id'])}"
 
     assert client.put(detail, json={"name": "X"}, headers=manager).status_code == 403
@@ -108,9 +97,7 @@ def test_buildings_need_a_token(client: TestClient) -> None:
     assert client.get(f"{API}{Route.BUILDINGS}").status_code == 401
 
 
-def test_unknown_building_reads_as_not_found(
-    client: TestClient, auth: dict[str, str]
-) -> None:
+def test_unknown_building_reads_as_not_found(client: TestClient, auth: dict[str, str]) -> None:
     response = client.put(
         f"{API}{Route.BUILDING_DETAIL.format(building_id=str(ObjectId()))}",
         json={"name": "X"},
@@ -123,9 +110,9 @@ def test_unknown_building_reads_as_not_found(
 def test_cannot_delete_a_building_that_still_has_rooms(
     client: TestClient, auth: dict[str, str], mongo_database: Any
 ) -> None:
-    building = client.post(
-        f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=auth
-    ).json()["data"]
+    building = client.post(f"{API}{Route.BUILDINGS}", json={"name": "Toa B"}, headers=auth).json()[
+        "data"
+    ]
     mongo_database[Collection.ROOMS].insert_one(
         {Field.ROOM_NUMBER: "901", Field.BUILDING_ID: building["id"]}
     )
@@ -136,17 +123,16 @@ def test_cannot_delete_a_building_that_still_has_rooms(
     assert response.json()["error"]["message"] == ErrorMessage.BUILDING_HAS_ROOMS
 
     mongo_database[Collection.ROOMS].delete_many({Field.BUILDING_ID: building["id"]})
-    assert mongo_database[Collection.SERVICES].count_documents(
-        {Field.BUILDING_ID: building["id"]}
-    )
+    assert mongo_database[Collection.SERVICES].count_documents({Field.BUILDING_ID: building["id"]})
     assert client.delete(detail, headers=auth).status_code == 204
     # Its price list goes with it rather than lingering as rows no screen shows.
-    assert mongo_database[Collection.SERVICES].count_documents(
-        {Field.BUILDING_ID: building["id"]}
-    ) == 0
+    assert (
+        mongo_database[Collection.SERVICES].count_documents({Field.BUILDING_ID: building["id"]})
+        == 0
+    )
 
 
-def test_ensure_default_creates_one_building_and_adopts_old_records(
+def test_first_building_adopts_rooms_and_prices_only(
     client: TestClient, mongo_database: Any
 ) -> None:
     mongo_database[Collection.BUILDINGS].delete_many({})
@@ -167,7 +153,10 @@ def test_ensure_default_creates_one_building_and_adopts_old_records(
     assert str(buildings[0][Field.ID]) == default_id
     for name, inserted in ids.items():
         adopted = mongo_database[name].find_one({Field.ID: inserted})
-        assert adopted[Field.BUILDING_ID] == default_id, name
+        if name in (Collection.ROOMS, Collection.SERVICES):
+            assert adopted[Field.BUILDING_ID] == default_id, name
+        else:
+            assert adopted.get(Field.BUILDING_ID) is None
 
 
 def test_migration_keeps_the_old_price_list_instead_of_colliding_with_defaults(
@@ -201,17 +190,22 @@ def test_migration_keeps_the_old_price_list_instead_of_colliding_with_defaults(
     assert len(electricity) == 1
     assert electricity[0]["unit_price"] == LEGACY_ELECTRICITY_PRICE
     # The rest of the standard list is filled in around the kept row.
-    assert mongo_database[Collection.SERVICES].count_documents(
-        {Field.BUILDING_ID: default_id, Field.CODE: ServiceCode.WATER}
-    ) == 1
+    assert (
+        mongo_database[Collection.SERVICES].count_documents(
+            {Field.BUILDING_ID: default_id, Field.CODE: ServiceCode.WATER}
+        )
+        == 1
+    )
 
 
 def test_ensure_default_is_idempotent(client: TestClient, mongo_database: Any) -> None:
     first = _ensure_default(client)
     elsewhere = str(ObjectId())
-    placed = mongo_database[Collection.ROOMS].insert_one(
-        {Field.ROOM_NUMBER: "pytest-placed", Field.BUILDING_ID: elsewhere}
-    ).inserted_id
+    placed = (
+        mongo_database[Collection.ROOMS]
+        .insert_one({Field.ROOM_NUMBER: "pytest-placed", Field.BUILDING_ID: elsewhere})
+        .inserted_id
+    )
 
     second = _ensure_default(client)
 

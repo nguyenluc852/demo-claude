@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.common.validators import one_of
 from app.core.constants import Limits, UserRole
@@ -11,9 +12,15 @@ class UserBase(BaseModel):
     email: EmailStr
 
 
+class BuildingGrant(BaseModel):
+    building_id: str = Field(pattern=r"^[a-fA-F0-9]{24}$")
+    access: Literal["view", "edit"]
+
+
 class UserSchema(UserBase):
     """Public shape of a user — never carries the password hash."""
 
+    building_access: list[BuildingGrant] = Field(default_factory=list)
     id: str
     role: str
     email_verified: bool = False
@@ -26,7 +33,12 @@ class UserCreate(UserBase):
     password: str = Field(min_length=Limits.PASSWORD_MIN, max_length=Limits.PASSWORD_MAX)
 
 
+class ManagerCreate(UserCreate):
+    model_config = ConfigDict(extra="forbid")
+
+
 class UserUpdate(BaseModel):
+    building_access: list[BuildingGrant] | None = None
     role: str | None = None
     email_verified: bool | None = None
 
