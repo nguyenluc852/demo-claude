@@ -21,7 +21,6 @@ from app.core.constants import (
     ServiceCategory,
     ServiceCode,
     ServiceUnit,
-    UserRole,
 )
 from app.core.messages import ErrorMessage
 from app.services.building import building_service
@@ -38,19 +37,12 @@ LEGACY_ELECTRICITY_PRICE = 3_900.0
 
 
 def _manager_headers(client: TestClient, auth: dict[str, str]) -> dict[str, str]:
-    """Registration always makes an admin, so demote the second account."""
     registered = client.post(
-        f"{API}{Route.AUTH_REGISTER}",
+        f"{API}{Route.USERS}", headers=auth,
         json={"username": "manager", "email": MANAGER_EMAIL, "password": MANAGER_PASSWORD},
     )
     assert registered.status_code == 201, registered.text
-    user_id = registered.json()["data"]["user"]["id"]
-    demoted = client.patch(
-        f"{API}{Route.USER_DETAIL.format(user_id=user_id)}",
-        json={"role": UserRole.MANAGER},
-        headers=auth,
-    )
-    assert demoted.status_code == 200, demoted.text
+    assert registered.json()["data"]["id"]
     login = client.post(
         f"{API}{Route.AUTH_LOGIN}",
         json={"email": MANAGER_EMAIL, "password": MANAGER_PASSWORD},
@@ -83,7 +75,7 @@ def test_staff_can_list_but_not_create_buildings(
     )
     assert created.status_code == 201, created.text
     listed = client.get(f"{API}{Route.BUILDINGS}", headers=manager).json()
-    assert created.json()["data"]["id"] in [row["id"] for row in listed["data"]]
+    assert listed["data"] == []
     assert listed["meta"]["total"] == len(listed["data"])
 
 

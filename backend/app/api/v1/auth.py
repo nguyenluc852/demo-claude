@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query
 
 from app.common.deps import CurrentUserDep
 from app.common.schemas import DataResponse
@@ -10,19 +10,10 @@ from app.schemas.auth import (
     ResendVerificationRequest,
     TokenResponse,
 )
-from app.schemas.user import UserCreate, UserSchema
+from app.schemas.user import UserSchema
 from app.services.auth import auth_service
 
 router = APIRouter(tags=[Tag.AUTH])
-
-
-@router.post(
-    Route.AUTH_REGISTER,
-    response_model=DataResponse[TokenResponse],
-    status_code=status.HTTP_201_CREATED,
-)
-async def register(payload: UserCreate) -> DataResponse[TokenResponse]:
-    return DataResponse(data=await auth_service.register(payload))
 
 
 @router.post(Route.AUTH_LOGIN, response_model=DataResponse[TokenResponse])

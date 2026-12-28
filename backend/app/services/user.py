@@ -4,9 +4,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
-from app.common.documents import serialize, to_object_id
-from app.common.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.common.documents import canonical_id, serialize, to_object_id
+from app.common.exceptions import BadRequestError, ConflictError, NotFoundError, ValidationError
 from app.common.security import generate_verification_token, hash_password
 from app.core.constants import Collection, Field, UserRole
 from app.core.messages import ErrorMessage
@@ -44,26 +45,29 @@ class UserService:
         if await self._collection.find_one({Field.USERNAME: username}):
             raise ConflictError(ErrorMessage.USERNAME_TAKEN)
 
-    async def create_staff(self, payload: UserCreate, role: str = UserRole.ADMIN) -> UserSchema:
-        """Self-service registration. Staff accounts skip email verification."""
+    async def create_staff(self, payload: UserCreate, role: str) -> UserSchema:
+        """Staff accounts skip email verification."""
         await self._assert_unique(payload.email, payload.username)
         document: dict[str, Any] = {
             Field.USERNAME: payload.username,
             Field.EMAIL: payload.email.lower(),
             Field.PASSWORD_HASH: hash_password(payload.password),
             Field.ROLE: role,
+            Field.BUILDING_ACCESS: [],
             "email_verified": True,
             "phone": None,
             Field.CONTRACT_ID: None,
             Field.CREATED_AT: datetime.now(UTC),
         }
-        result = await self._collection.insert_one(document)
+        try:
+            result = await self._collection.insert_one(document)
+        except DuplicateKeyError as exc:
+            await self._assert_unique(payload.email, payload.username)
+            raise ConflictError(ErrorMessage.RECORD_CHANGED) from exc
         document[Field.ID] = result.inserted_id
         return UserSchema.model_validate(serialize(document))
 
-    async def provision_tenant(
-        self, email: str, phone: str, contract_id: ObjectId
-    ) -> str | None:
+    async def provision_tenant(self, email: str, phone: str, contract_id: ObjectId) -> str | None:
         """Create (or re-point) the tenant login that a new contract implies.
 
         Username is the email and the default password is the phone number, per
@@ -129,9 +133,28 @@ class UserService:
         if not changes:
             return await self.get(user_id)
         object_id = to_object_id(user_id, ErrorMessage.USER_NOT_FOUND)
-        result = await self._collection.update_one({Field.ID: object_id}, {"$set": changes})
+        current = await self.get(user_id)
+        role = payload.role or current.role
+        if role != UserRole.MANAGER:
+            if payload.building_access:
+                raise ValidationError()
+            changes[Field.BUILDING_ACCESS] = []
+        elif payload.building_access is not None:
+            ids = set()
+            for grant in changes[Field.BUILDING_ACCESS]:
+                key = canonical_id(grant[Field.BUILDING_ID])
+                if key in ids:
+                    raise ValidationError()
+                ids.add(key)
+                grant[Field.BUILDING_ID] = key
+            query = {Field.ID: {"$in": [ObjectId(key) for key in ids]}}
+            if await get_collection(Collection.BUILDINGS).count_documents(query) != len(ids):
+                raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+        result = await self._collection.update_one(
+            {Field.ID: object_id, Field.ROLE: current.role}, {"$set": changes}
+        )
         if result.matched_count == 0:
-            raise NotFoundError(ErrorMessage.USER_NOT_FOUND)
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
         return await self.get(user_id)
 
     async def delete(self, user_id: str, actor_id: str) -> None:

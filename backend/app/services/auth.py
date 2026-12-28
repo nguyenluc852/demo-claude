@@ -1,4 +1,4 @@
-"""Login, self-service registration, and email verification."""
+"""Login, and email verification."""
 
 from typing import Any
 from urllib.parse import urlencode
@@ -11,7 +11,7 @@ from app.core.constants import Collection, Field, QueryParam, UserRole
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.auth import LoginRequest, TokenResponse
-from app.schemas.user import UserCreate, UserSchema
+from app.schemas.user import UserSchema
 from app.services.email import render_verification_email, send_email
 from app.services.user import user_service
 
@@ -37,11 +37,6 @@ class AuthService:
     @property
     def _collection(self) -> Any:
         return get_collection(Collection.USERS)
-
-    async def register(self, payload: UserCreate) -> TokenResponse:
-        """Public registration creates an admin, per the spec's registration page."""
-        user = await user_service.create_staff(payload, role=UserRole.ADMIN)
-        return self._token_for(user)
 
     async def login(self, payload: LoginRequest) -> TokenResponse:
         document = await user_service.get_by_email(payload.email)

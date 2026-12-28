@@ -18,7 +18,6 @@ class Route:
     ITEM_DETAIL: Final = "/items/{item_id}"
 
     # Auth
-    AUTH_REGISTER: Final = "/auth/register"
     AUTH_LOGIN: Final = "/auth/login"
     AUTH_ME: Final = "/auth/me"
     AUTH_VERIFY: Final = "/auth/verify"
@@ -128,6 +127,7 @@ class Collection:
 
 
 class Field:
+    BUILDING_ACCESS: Final = "building_access"
     """Document field names used in queries, sorts, and index definitions."""
 
     ID: Final = "_id"
