@@ -135,12 +135,12 @@ export const REVENUE_RANGE = {
 export const STORAGE_KEY = {
   token: 'motel.token',
   building: 'motel.building',
+  buildingOwner: 'motel.building.owner',
 } as const
 
 export const ROUTE_PATH = {
   home: '/',
   login: '/login',
-  register: '/register',
   verifyEmail: '/verify-email',
   admin: '/admin',
   adminRooms: '/admin/rooms',
@@ -204,3 +204,8 @@ export const COUNT_UP_MS = 900 as const
 
 /** Stagger between cards in a revealing grid. */
 export const STAGGER_MS = 70 as const
+
+export const BUILDING_ACCESS = { view: 'view', edit: 'edit' } as const
+export const MANAGER_SWITCHER_MIN = 3
+export const ACCESS_DENIED_EVENT = 'cms-access-denied'
+export const ACCESS_DENIED_STATUSES = [403, 404]

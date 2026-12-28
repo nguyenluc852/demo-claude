@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { API_ROUTES, NOTICE_STATUS, QUERY_PARAM, SLICE, STRINGS } from '../../constants'
+import { API_ROUTES, BUILDING_ACCESS, USER_ROLE, NOTICE_STATUS, QUERY_PARAM, SLICE, STRINGS } from '../../constants'
 import { fetchBuildings, selectBuilding } from '../../store/slices/buildingsSlice'
-import { makeStore, renderWithStore, stubMemoryStorage } from '../../test/utils'
+import { admin, staffStore, renderWithStore, stubMemoryStorage } from '../../test/utils'
 import type { MoveOutNotice } from '../../types/models'
 import { MoveOutNoticeManager } from './MoveOutNoticeManager'
 
@@ -62,7 +62,7 @@ function rowOf(name: string) {
 describe('MoveOutNoticeManager', () => {
   it('gives every data cell a data-label that matches its column header', async () => {
     stub([first])
-    renderWithStore(<MoveOutNoticeManager />)
+    renderWithStore(<MoveOutNoticeManager />, staffStore())
     await screen.findByText(first.tenant_name)
 
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
@@ -77,7 +77,7 @@ describe('MoveOutNoticeManager', () => {
 
   it('names the building of each notice, or falls back when it is unknown', async () => {
     stub([first, { ...second, building_id: 'gone' }])
-    const store = makeStore()
+    const store = staffStore()
     store.dispatch(
       fetchBuildings.fulfilled(
         [{ id: 'b1', name: 'Toa A', address: null, created_at: '2026-01-01T00:00:00' }],
@@ -97,7 +97,7 @@ describe('MoveOutNoticeManager', () => {
 
   it('flags only the short-notice row', async () => {
     stub([first, second])
-    renderWithStore(<MoveOutNoticeManager />)
+    renderWithStore(<MoveOutNoticeManager />, staffStore())
     await screen.findByText(first.tenant_name)
 
     expect(rowOf(first.tenant_name).getByText(STRINGS.moveOut.shortNotice)).toBeInTheDocument()
@@ -110,7 +110,7 @@ describe('MoveOutNoticeManager', () => {
       release = resolve
     })
     const { patches } = stub([first, second], hold)
-    renderWithStore(<MoveOutNoticeManager />)
+    renderWithStore(<MoveOutNoticeManager />, staffStore())
     await screen.findByText(first.tenant_name)
 
     await userEvent.click(rowOf(first.tenant_name).getByRole('button', { name: STRINGS.moveOut.markSeen }))
@@ -131,7 +131,7 @@ describe('MoveOutNoticeManager', () => {
 
   it('shows the empty state when there are no notices', async () => {
     stub([])
-    renderWithStore(<MoveOutNoticeManager />)
+    renderWithStore(<MoveOutNoticeManager />, staffStore())
 
     expect(await screen.findByText(STRINGS.moveOut.empty)).toBeInTheDocument()
   })
@@ -139,7 +139,7 @@ describe('MoveOutNoticeManager', () => {
   it('reloads with the building filter when another building is picked', async () => {
     stubMemoryStorage()
     const { urls } = stub([first])
-    const store = makeStore()
+    const store = staffStore()
     renderWithStore(<MoveOutNoticeManager />, store)
     await screen.findByText(first.tenant_name)
     expect(urls.at(-1)).toBe(API_ROUTES.moveOutNotices.replace(/^/, '/api/v1'))
@@ -151,4 +151,18 @@ describe('MoveOutNoticeManager', () => {
     )
     expect(store.getState()[SLICE.buildings].selectedId).toBe('b2')
   })
+})
+
+it('allows marking only notices from an editable building', async () => {
+  stub([first, { ...second, building_id: 'b2' }])
+  const store = staffStore({
+    ...admin, role: USER_ROLE.manager, building_access: [
+      { building_id: first.building_id, access: BUILDING_ACCESS.view },
+      { building_id: 'b2', access: BUILDING_ACCESS.edit },
+    ],
+  })
+  renderWithStore(<MoveOutNoticeManager />, store)
+  await screen.findByText(first.tenant_name)
+  expect(rowOf(first.tenant_name).queryByRole('button')).toBeNull()
+  expect(rowOf(second.tenant_name).getByRole('button')).toBeEnabled()
 })

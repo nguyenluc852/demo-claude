@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   API_ROUTES,
+  BUILDING_ACCESS,
+  USER_ROLE,
   CONTRACT_STATUS,
   DOWNLOAD_FILENAME,
   EV_MAX,
@@ -12,7 +14,7 @@ import {
   ROOM_TYPE,
   STRINGS,
 } from '../../constants'
-import { renderWithStore } from '../../test/utils'
+import { admin, renderWithStore, staffStore } from '../../test/utils'
 import type { Contract, Room } from '../../types/models'
 import { toDateInput, todayInput } from '../../utils/format'
 import { ContractManager } from './ContractManager'
@@ -120,7 +122,7 @@ function stubApi(contracts: Contract[], resend?: Promise<void>) {
 
 async function renderManager(contracts: Contract[], resend?: Promise<void>) {
   const calls = stubApi(contracts, resend)
-  renderWithStore(<ContractManager />)
+  renderWithStore(<ContractManager />, staffStore())
   await screen.findByText(contracts[0]!.tenant_email)
   return calls
 }
@@ -215,7 +217,7 @@ function stubEditApi(contract: Contract) {
 
 async function openEdit(contract: Contract) {
   const patches = stubEditApi(contract)
-  renderWithStore(<ContractManager />)
+  renderWithStore(<ContractManager />, staffStore())
   await screen.findByText(contract.tenant_email)
   await userEvent.click(row(contract).getByRole('button', { name: STRINGS.common.edit }))
   return patches
@@ -399,7 +401,7 @@ describe('ContractManager print contract', () => {
       status: CONTRACT_STATUS.terminated,
     }
     stubDocumentApi([unverified, ended])
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await screen.findByText(ended.tenant_email)
 
     expect(printButton(ended)).toBeInTheDocument()
@@ -408,7 +410,7 @@ describe('ContractManager print contract', () => {
   it('downloads the document of that contract and names the file after its room', async () => {
     const api = stubDocumentApi([unverified, verified])
     const download = stubDownload()
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await screen.findByText(unverified.tenant_email)
 
     await userEvent.click(printButton(verified))
@@ -427,7 +429,7 @@ describe('ContractManager print contract', () => {
   it('locks only that row while the file is coming and ignores a second click', async () => {
     const api = stubDocumentApi([unverified, alsoUnverified])
     const download = stubDownload()
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await screen.findByText(unverified.tenant_email)
 
     await userEvent.click(printButton(unverified))
@@ -448,7 +450,7 @@ describe('ContractManager print contract', () => {
   it('shows the error when the document cannot be built', async () => {
     const api = stubDocumentApi([unverified], { fail: true })
     const download = stubDownload()
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await screen.findByText(unverified.tenant_email)
 
     await userEvent.click(printButton(unverified))
@@ -505,7 +507,7 @@ describe('ContractManager shared laundry', () => {
         )
       }),
     )
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await userEvent.click(await screen.findByRole('button', { name: STRINGS.contract.addAction }))
     expect(screen.getByLabelText(STRINGS.contract.usesLaundryLabel)).not.toBeChecked()
 
@@ -531,7 +533,7 @@ describe('ContractManager start date', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     stubApi([verified])
-    renderWithStore(<ContractManager />)
+    renderWithStore(<ContractManager />, staffStore())
     await userEvent.click(await screen.findByRole('button', { name: STRINGS.contract.addAction }))
 
     const start = screen.getByLabelText(STRINGS.contract.startLabel)
@@ -548,4 +550,20 @@ describe('ContractManager start date', () => {
     expect(start).not.toHaveAttribute('min')
     expect(start).toHaveValue(toDateInput(unverified.start_date))
   })
+})
+
+it('lets viewers download and inspect a contract without mutation actions', async () => {
+  stubApi([unverified])
+  const store = staffStore({
+    ...admin, role: USER_ROLE.manager,
+    building_access: [{ building_id: unverified.building_id, access: BUILDING_ACCESS.view }],
+  })
+  renderWithStore(<ContractManager />, store)
+  await screen.findByText(unverified.tenant_email)
+  expect(row(unverified).getByRole('button', { name: STRINGS.contract.printAction })).toBeEnabled()
+  expect(row(unverified).getByRole('button', { name: STRINGS.household.manage })).toBeEnabled()
+  for (const name of [
+    STRINGS.contract.addAction, STRINGS.contract.resendVerificationAction, STRINGS.finalInvoice.action,
+    STRINGS.common.delete, STRINGS.common.edit,
+  ]) expect(screen.queryByRole('button', { name })).toBeNull()
 })

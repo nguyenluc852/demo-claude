@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { SLICE, STATUS, STRINGS, USER_ROLE } from '../../constants'
@@ -6,7 +6,6 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   createBuilding,
   deleteBuilding,
-  fetchBuildings,
   updateBuilding,
 } from '../../store/slices/buildingsSlice'
 import type { Building, BuildingInput } from '../../types/models'
@@ -28,9 +27,6 @@ export function BuildingManager() {
   const [editing, setEditing] = useState<Building | null>(null)
   const [form, setForm] = useState<BuildingInput>(EMPTY_FORM)
 
-  useEffect(() => {
-    void dispatch(fetchBuildings())
-  }, [dispatch])
 
   function openCreate() {
     setEditing(null)

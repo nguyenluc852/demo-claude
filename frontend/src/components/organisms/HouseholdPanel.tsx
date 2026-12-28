@@ -17,6 +17,7 @@ import { Button } from '../atoms'
 import { EmptyState, FormField, Notice, SelectField } from '../molecules'
 
 interface HouseholdPanelProps {
+  canEdit?: boolean
   scope: HouseholdScope
   contractStatus: string
   /** From the contract; the holder takes one of these places. */
@@ -33,7 +34,9 @@ const EMPTY_VEHICLE = { plate: '', owner: '' }
  * decides which endpoints it talks to, and a tenant whose contract has ended
  * sees the same data without the controls.
  */
-export function HouseholdPanel({ scope, contractStatus, occupants, holderName }: HouseholdPanelProps) {
+export function HouseholdPanel({
+  scope, contractStatus, occupants, holderName, canEdit,
+}: HouseholdPanelProps) {
   const dispatch = useAppDispatch()
   const { residents, vehicles, submitting, pendingIds, error } = useAppSelector(
     (state) => state[SLICE.household],
@@ -51,7 +54,7 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, scopeKey])
 
-  const readOnly = scope.kind === 'tenant' && contractStatus === CONTRACT_STATUS.terminated
+  const readOnly = scope.kind === 'tenant' ? contractStatus === CONTRACT_STATUS.terminated : !canEdit
   const slots = Math.max(occupants - 1 - residents.length, 0)
   const full = slots === 0
   // One bike per person: whoever already has one drops out of the select, except
@@ -108,7 +111,9 @@ export function HouseholdPanel({ scope, contractStatus, occupants, holderName }:
 
   return (
     <div className="stack">
-      {readOnly ? <Notice message={STRINGS.household.readOnly} /> : null}
+      {readOnly && (
+        <Notice message={scope.kind === 'tenant' ? STRINGS.household.readOnly : STRINGS.user.view} />
+      )}
       {error ? <Notice message={error} tone="danger" /> : null}
 
       <section className="card">

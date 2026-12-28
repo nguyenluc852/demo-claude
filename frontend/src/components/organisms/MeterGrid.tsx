@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { METER_FILTER, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   fetchMeterGrid,
@@ -28,14 +29,12 @@ function draftOf(electric: number | null, water: number | null): Draft {
 
 export function MeterGrid() {
   const dispatch = useAppDispatch()
+  const { buildingId, canEdit, roomLabel } = useBuildingAccess()
   const { rows, status, savingRoomIds, savedRoomIds, period, filter, search, error } =
     useAppSelector((state) => state[SLICE.meters])
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const activePeriod = period || currentPeriod()
-
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
 
   useEffect(() => {
     if (!period) {
@@ -135,6 +134,8 @@ export function MeterGrid() {
             <tbody>
               {rows.map((row) => (
                 <MeterGridRow
+                  readOnly={!canEdit(row.building_id)}
+                  roomLabel={roomLabel(row)}
                   key={row.room_id}
                   row={row}
                   electric={drafts[row.room_id]?.electric ?? ''}

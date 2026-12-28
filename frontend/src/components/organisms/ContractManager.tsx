@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { CONTRACT_STATUS, EV_MAX, PAYMENT_CYCLE, ROOM_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   clearNotice,
@@ -92,6 +93,7 @@ function toOptionalIso(date: string | null | undefined): string | null {
 
 export function ContractManager() {
   const dispatch = useAppDispatch()
+  const { buildingId, canEdit, canCreate, roomLabel } = useBuildingAccess()
   const { entities, status, submitting, resendingIds, printingIds, notice, error } =
     useAppSelector((state) => state[SLICE.contracts])
   const rooms = useAppSelector((state) => state[SLICE.rooms].entities)
@@ -99,10 +101,6 @@ export function ContractManager() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Contract | null>(null)
   const [form, setForm] = useState<ContractInput>(EMPTY_FORM)
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const { entities: buildings, selectedId: buildingId } = useAppSelector(
-    (state) => state[SLICE.buildings],
-  )
   const [statusValue, setStatusValue] = useState('')
   /** Ticked means the contract is charged per electric vehicle; unticked sends 0. */
   const [usesEv, setUsesEv] = useState(false)
@@ -118,15 +116,11 @@ export function ContractManager() {
 
   // A new contract may only target a room that is not already let.
   const selectableRooms = rooms
-    .filter((room) => room.status === ROOM_STATUS.available || room.id === editing?.room_id)
-    .map((room) => {
-      // Room numbers repeat across buildings, so name the building when several are in view.
-      const building = buildings.find((b) => b.id === room.building_id)
-      return [
-        room.id,
-        buildingId === null && building ? `${room.room_number} · ${building.name}` : room.room_number,
-      ] as const
-    })
+    .filter((room) =>
+      canEdit(room.building_id) &&
+      (room.status === ROOM_STATUS.available || room.id === editing?.room_id),
+    )
+    .map((room) => [room.id, roomLabel(room)] as const)
 
   function openCreate() {
     setEditing(null)
@@ -186,9 +180,11 @@ export function ContractManager() {
     <section className="card">
       <div className="section-head">
         <h2>{STRINGS.contract.heading}</h2>
-        <Button variant="accent" onClick={openCreate}>
-          {STRINGS.contract.addAction}
-        </Button>
+        {canCreate && (
+          <Button variant="accent" onClick={openCreate}>
+            {STRINGS.contract.addAction}
+          </Button>
+        )}
       </div>
 
       {error && !open ? <Notice message={error} tone="danger" /> : null}
@@ -223,7 +219,7 @@ export function ContractManager() {
               {entities.map((contract) => (
                 <tr key={contract.id}>
                   <td data-label={STRINGS.contract.roomLabel}>
-                    <strong className="num">{contract.room_number}</strong>
+                    <strong className="num">{roomLabel(contract)}</strong>
                   </td>
                   <td data-label={STRINGS.contract.tenantNameLabel}>{contract.tenant_name}</td>
                   <td className="num" data-label={STRINGS.contract.phoneLabel}>
@@ -242,7 +238,7 @@ export function ContractManager() {
                       />
                       {/* Signing no longer fails when the provider refuses the
                           link, so this is how it gets sent again. */}
-                      {contract.email_verified ? null : (
+                      {contract.email_verified || !canEdit(contract.building_id) ? null : (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -279,7 +275,7 @@ export function ContractManager() {
                       <Button size="sm" variant="ghost" onClick={() => setHouseholdFor(contract)}>
                         {STRINGS.household.manage}
                       </Button>
-                      {contract.status === CONTRACT_STATUS.terminated ? null : (
+                      {!canEdit(contract.building_id) || contract.status === CONTRACT_STATUS.terminated ? null : (
                         <Button size="sm" variant="ghost" onClick={() => setFinalFor(contract)}>
                           {STRINGS.finalInvoice.action}
                         </Button>
@@ -298,17 +294,21 @@ export function ContractManager() {
                       >
                         {STRINGS.contract.printAction}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
-                        {STRINGS.common.edit}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={submitting}
-                        onClick={() => void onDelete(contract)}
-                      >
-                        {STRINGS.common.delete}
-                      </Button>
+                      {canEdit(contract.building_id) && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(contract)}>
+                            {STRINGS.common.edit}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={submitting}
+                            onClick={() => void onDelete(contract)}
+                          >
+                            {STRINGS.common.delete}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -320,7 +320,7 @@ export function ContractManager() {
 
       {householdFor ? (
         <Modal
-          title={`${STRINGS.household.heading} · ${householdFor.room_number ?? ''}`}
+          title={`${STRINGS.household.heading} · ${roomLabel(householdFor)}`}
           onClose={() => setHouseholdFor(null)}
           footer={
             <Button variant="secondary" onClick={() => setHouseholdFor(null)}>
@@ -329,6 +329,7 @@ export function ContractManager() {
           }
         >
           <HouseholdPanel
+            canEdit={canEdit(householdFor.building_id)}
             scope={{ kind: 'staff', contractId: householdFor.id }}
             contractStatus={householdFor.status}
             occupants={householdFor.occupants}

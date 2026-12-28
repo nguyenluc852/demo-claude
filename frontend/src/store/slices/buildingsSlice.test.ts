@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { QUERY_PARAM, STATUS, STORAGE_KEY } from '../../constants'
-import { makeStore, stubMemoryStorage } from '../../test/utils'
+import { USER_ROLE, BUILDING_ACCESS, QUERY_PARAM, STATUS, STORAGE_KEY } from '../../constants'
+import { admin, staffStore, makeStore, stubMemoryStorage } from '../../test/utils'
 import type { Building } from '../../types/models'
 import reducer, {
   fetchBuildings,
@@ -9,6 +9,8 @@ import reducer, {
   selectBuilding,
   selectedBuildingId,
 } from './buildingsSlice'
+import { fetchMe, logout } from './authSlice'
+import { fetchUsers } from './usersSlice'
 import { fetchRooms } from './roomsSlice'
 
 const BUILDINGS: Building[] = [
@@ -135,5 +137,47 @@ describe('data thunks scope themselves to the selected building', () => {
     await store.dispatch(fetchRooms(undefined))
 
     expect(lastUrl(fetchMock)).not.toContain(QUERY_PARAM.buildingId)
+  })
+})
+
+describe('session boundaries', () => {
+  const all = [...BUILDINGS, { ...BUILDINGS[0], id: 'b3' }, { ...BUILDINGS[0], id: 'b4' }]
+  const manager = {
+    ...admin,
+    role: USER_ROLE.manager,
+    building_access: all.map(({ id }) => ({ building_id: id, access: BUILDING_ACCESS.view })),
+  }
+
+  it('keeps a valid choice only for its owner and drops revoked grants', () => {
+    const store = staffStore(manager)
+    store.dispatch(fetchBuildings.fulfilled(all, ''))
+    store.dispatch(selectBuilding('b1'))
+    store.dispatch(fetchMe.fulfilled(manager, '', undefined))
+    store.dispatch(fetchBuildings.fulfilled(all, ''))
+    expect(store.getState().buildings.selectedId).toBe('b1')
+
+    const other = { ...manager, id: 'other' }
+    store.dispatch(fetchMe.fulfilled(other, '', undefined))
+    store.dispatch(fetchBuildings.fulfilled(all, ''))
+    expect(store.getState().buildings.selectedId).toBeNull()
+
+    store.dispatch(selectBuilding('b1'))
+    store.dispatch(fetchMe.fulfilled({
+      ...other, building_access: other.building_access.slice(1),
+    }, '', undefined))
+    store.dispatch(fetchBuildings.fulfilled(all, ''))
+    expect(store.getState().buildings.selectedId).toBeNull()
+    expect(store.getState().buildings.entities).toEqual(all.slice(1))
+  })
+
+  it('drops cached private records and ignores late responses from a former session', () => {
+    const store = staffStore()
+    store.dispatch(fetchUsers.fulfilled([admin], 'initial'))
+    store.dispatch(fetchUsers.pending('late', undefined))
+    store.dispatch(logout())
+    store.dispatch(fetchMe.fulfilled(manager, '', undefined))
+    store.dispatch(fetchUsers.fulfilled([admin], 'late'))
+    expect(store.getState().users.entities).toEqual([])
+    expect(store.getState().users.status).toBe(STATUS.idle)
   })
 })

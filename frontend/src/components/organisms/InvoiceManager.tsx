@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { invoicesApi } from '../../api/endpoints'
 import { INVOICE_STATUS, SLICE, STATUS, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import {
   clearNotice,
@@ -34,11 +35,9 @@ function errorText(error: unknown): string {
 
 export function InvoiceManager() {
   const dispatch = useAppDispatch()
+  const { buildingId, canEdit, roomLabel } = useBuildingAccess()
   const { entities, status, pendingIds, statusFilter, periodFilter, notice, error } =
     useAppSelector((state) => state[SLICE.invoices])
-
-  /* Switching building reloads this list: the dependency below is what makes it. */
-  const buildingId = useAppSelector((state) => state[SLICE.buildings].selectedId)
 
   const [selected, setSelected] = useState<Invoice | null>(null)
   const [paidAmount, setPaidAmount] = useState('')
@@ -152,7 +151,7 @@ export function InvoiceManager() {
               {entities.map((invoice) => (
                 <tr key={invoice.id}>
                   <td data-label={STRINGS.invoice.columnRoom}>
-                    <strong className="num">{invoice.room_number}</strong>
+                    <strong className="num">{roomLabel(invoice)}</strong>
                   </td>
                   <td data-label={STRINGS.invoice.columnTenant}>{invoice.tenant_name}</td>
                   <td className="num" data-label={STRINGS.invoice.columnPeriod}>
@@ -186,17 +185,19 @@ export function InvoiceManager() {
                       <Button size="sm" variant="ghost" onClick={() => openDetail(invoice)}>
                         {STRINGS.invoice.detailHeading}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={isPending(invoice.id)}
-                        loadingLabel={STRINGS.invoice.sending}
-                        onClick={() => void dispatch(sendInvoice(invoice.id))}
-                      >
-                        {invoice.sent_at
-                          ? STRINGS.invoice.resendAction
-                          : STRINGS.invoice.sendAction}
-                      </Button>
+                      {canEdit(invoice.building_id) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={isPending(invoice.id)}
+                          loadingLabel={STRINGS.invoice.sending}
+                          onClick={() => void dispatch(sendInvoice(invoice.id))}
+                        >
+                          {invoice.sent_at
+                            ? STRINGS.invoice.resendAction
+                            : STRINGS.invoice.sendAction}
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -208,7 +209,7 @@ export function InvoiceManager() {
 
       {selected ? (
         <Modal
-          title={`${STRINGS.invoice.detailHeading} · ${selected.room_number} · ${selected.period}`}
+          title={`${STRINGS.invoice.detailHeading} · ${roomLabel(selected)} · ${selected.period}`}
           onClose={() => setSelected(null)}
           busy={isPending(selected.id)}
           busyLabel={STRINGS.common.updating}
@@ -222,14 +223,16 @@ export function InvoiceManager() {
               >
                 {STRINGS.invoice.pdfAction}
               </Button>
-              <Button
-                variant="primary"
-                loading={isPending(selected.id)}
-                loadingLabel={STRINGS.invoice.sending}
-                onClick={() => void dispatch(sendInvoice(selected.id))}
-              >
-                {selected.sent_at ? STRINGS.invoice.resendAction : STRINGS.invoice.sendAction}
-              </Button>
+              {canEdit(selected.building_id) && (
+                <Button
+                  variant="primary"
+                  loading={isPending(selected.id)}
+                  loadingLabel={STRINGS.invoice.sending}
+                  onClick={() => void dispatch(sendInvoice(selected.id))}
+                >
+                  {selected.sent_at ? STRINGS.invoice.resendAction : STRINGS.invoice.sendAction}
+                </Button>
+              )}
             </>
           }
         >
@@ -251,40 +254,42 @@ export function InvoiceManager() {
             </div>
           </div>
 
-          <div className="field">
-            <span>{STRINGS.invoice.paymentHeading}</span>
-            <div className="toolbar">
-              <Input
-                type="number"
-                className="num"
-                value={paidAmount}
-                aria-label={STRINGS.invoice.paymentLabel}
-                disabled={isPending(selected.id)}
-                onChange={(event) => setPaidAmount(event.target.value)}
-              />
-              <Button
-                variant="secondary"
-                loading={isPending(selected.id)}
-                loadingLabel={STRINGS.common.updating}
-                onClick={() =>
-                  void dispatch(
-                    recordPayment({ id: selected.id, paidAmount: Number(paidAmount) }),
-                  )
-                }
-              >
-                {STRINGS.invoice.paymentAction}
-              </Button>
-              <Button
-                variant="secondary"
-                loading={isPending(selected.id)}
-                loadingLabel={STRINGS.invoice.markPaidLoading}
-                disabled={selected.status === INVOICE_STATUS.paid}
-                onClick={() => void onMarkPaid(selected)}
-              >
-                {STRINGS.invoice.markPaidAction}
-              </Button>
+          {canEdit(selected.building_id) && (
+            <div className="field">
+              <span>{STRINGS.invoice.paymentHeading}</span>
+              <div className="toolbar">
+                <Input
+                  type="number"
+                  className="num"
+                  value={paidAmount}
+                  aria-label={STRINGS.invoice.paymentLabel}
+                  disabled={isPending(selected.id)}
+                  onChange={(event) => setPaidAmount(event.target.value)}
+                />
+                <Button
+                  variant="secondary"
+                  loading={isPending(selected.id)}
+                  loadingLabel={STRINGS.common.updating}
+                  onClick={() =>
+                    void dispatch(
+                      recordPayment({ id: selected.id, paidAmount: Number(paidAmount) }),
+                    )
+                  }
+                >
+                  {STRINGS.invoice.paymentAction}
+                </Button>
+                <Button
+                  variant="secondary"
+                  loading={isPending(selected.id)}
+                  loadingLabel={STRINGS.invoice.markPaidLoading}
+                  disabled={selected.status === INVOICE_STATUS.paid}
+                  onClick={() => void onMarkPaid(selected)}
+                >
+                  {STRINGS.invoice.markPaidAction}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           {error ? <Notice message={error} tone="danger" /> : null}
         </Modal>

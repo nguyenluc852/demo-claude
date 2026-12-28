@@ -1,3 +1,5 @@
+import type { BUILDING_ACCESS } from '../constants'
+
 /** Mirrors the Pydantic schemas in backend/app/schemas/, field for field. */
 
 export interface Health {
@@ -5,7 +7,13 @@ export interface Health {
   version: string
 }
 
+export interface BuildingGrant {
+  building_id: string
+  access: (typeof BUILDING_ACCESS)[keyof typeof BUILDING_ACCESS]
+}
+
 export interface User {
+  building_access: BuildingGrant[]
   id: string
   username: string
   email: string
@@ -17,6 +25,7 @@ export interface User {
 }
 
 export interface UserUpdate {
+  building_access?: BuildingGrant[]
   role?: string
   email_verified?: boolean
 }
@@ -26,7 +35,7 @@ export interface LoginRequest {
   password: string
 }
 
-export interface RegisterRequest {
+export interface ManagerCreate {
   username: string
   email: string
   password: string
@@ -209,6 +218,7 @@ export type HouseholdScope = { kind: 'staff'; contractId: string } | { kind: 'te
 export type ContractUpdate = Partial<Omit<ContractInput, 'room_id'>> & { status?: string }
 
 export interface MeterRow {
+  building_id: string
   room_id: string
   room_number: string
   floor: number
@@ -313,6 +323,7 @@ export interface MoveOutInput {
 }
 
 export interface Lead {
+  building_id: string | null
   id: string
   name: string
   phone: string
