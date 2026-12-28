@@ -56,7 +56,7 @@ export default function App() {
         />
         <Route
           path={ROUTE_PATH.adminUsers}
-          element={adminRoute(<UsersPage />, ADMIN_ONLY)}
+          element={adminRoute(<UsersPage />)}
         />
 
         <Route

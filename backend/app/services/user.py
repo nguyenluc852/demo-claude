@@ -6,7 +6,7 @@ from typing import Any
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from app.common.building_access import BuildingAccess
+from app.common.building_access import BuildingAccess, building_filter
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
@@ -41,7 +41,43 @@ class UserService:
             raise NotFoundError(ErrorMessage.USER_NOT_FOUND)
         return UserSchema.model_validate(serialize(document))
 
-    async def list(self, offset: int, limit: int) -> tuple[list[UserSchema], int]:
+    async def list(
+        self, offset: int, limit: int, *, access: BuildingAccess
+    ) -> tuple[list[UserSchema], int]:
+        if not access.admin:
+            allowed = access.readable_ids()
+            if not allowed:
+                return [], 0
+            cursor = self._collection.aggregate([
+                {"$match": {Field.ROLE: UserRole.TENANT, Field.CONTRACT_ID: {"$type": "string"}}},
+                {"$set": {"contract_key": {"$convert": {
+                    "input": f"${Field.CONTRACT_ID}", "to": "objectId", "onError": None,
+                }}}},
+                {"$lookup": {
+                    "from": Collection.CONTRACTS, "localField": "contract_key",
+                    "foreignField": Field.ID, "as": "contract",
+                }},
+                {"$unwind": "$contract"},
+                {"$set": {Field.BUILDING_ID: f"$contract.{Field.BUILDING_ID}"}},
+                {"$match": {
+                    **building_filter(allowed),
+                    "$expr": {"$eq": [f"${Field.EMAIL}", "$contract.tenant_email"]},
+                }},
+                {"$facet": {
+                    "count": [{"$count": "total"}],
+                    "users": [
+                        {"$sort": {Field.CREATED_AT: -1, Field.ID: -1}},
+                        {"$skip": offset},
+                        {"$limit": limit},
+                        {"$project": {"contract": 0, "contract_key": 0, Field.PASSWORD_HASH: 0}},
+                    ],
+                }},
+            ])
+            page = (await cursor.to_list(length=1))[0]
+            return (
+                [UserSchema.model_validate(serialize(doc)) for doc in page["users"]],
+                page["count"][0]["total"] if page["count"] else 0,
+            )
         total: int = await self._collection.count_documents({})
         cursor = self._collection.find({}).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
         return [UserSchema.model_validate(serialize(doc)) async for doc in cursor], total
@@ -169,7 +205,46 @@ class UserService:
             suffix += 1
         return candidate
 
-    async def update(self, user_id: str, payload: UserUpdate) -> UserSchema:
+    async def _tenant_write_guard(
+        self, user_id: str, access: BuildingAccess
+    ) -> tuple[dict[str, Any], str]:
+        document = await self._collection.find_one({
+            Field.ID: to_object_id(user_id, ErrorMessage.USER_NOT_FOUND),
+            Field.ROLE: UserRole.TENANT,
+        })
+        contract_id = document.get(Field.CONTRACT_ID) if document else None
+        if not document or not isinstance(contract_id, str) or not ObjectId.is_valid(contract_id):
+            raise NotFoundError(ErrorMessage.USER_NOT_FOUND)
+        contract = await get_collection(Collection.CONTRACTS).find_one({
+            Field.ID: ObjectId(contract_id),
+            "tenant_email": document[Field.EMAIL],
+        })
+        building_id = contract.get(Field.BUILDING_ID) if contract else None
+        if not isinstance(building_id, str) or building_id not in access.grants:
+            raise NotFoundError(ErrorMessage.USER_NOT_FOUND)
+        access.require_write(building_id)
+        return {
+            Field.ID: document[Field.ID],
+            Field.ROLE: UserRole.TENANT,
+            Field.CONTRACT_ID: contract_id,
+            Field.EMAIL: document[Field.EMAIL],
+        }, building_id
+
+    async def update(
+        self, user_id: str, payload: UserUpdate, *, access: BuildingAccess
+    ) -> UserSchema:
+        if not access.admin:
+            if payload.model_fields_set != {"email_verified"} or payload.email_verified is None:
+                raise ForbiddenError()
+            guard, building_id = await self._tenant_write_guard(user_id, access)
+            updated = await self._collection.find_one_and_update(
+                guard, {"$set": {"email_verified": payload.email_verified}}, return_document=True,
+            )
+            if updated is None:
+                raise ConflictError(ErrorMessage.RECORD_CHANGED)
+            updated[Field.BUILDING_ID] = building_id
+            return UserSchema.model_validate(serialize(updated))
+
         changes = payload.model_dump(exclude_none=True)
         if not changes:
             return await self.get(user_id)
@@ -180,7 +255,7 @@ class UserService:
             if payload.building_access:
                 raise ValidationError()
             changes[Field.BUILDING_ACCESS] = []
-        elif payload.building_access is not None:
+        elif payload.building_access:
             ids: set[str] = set()
             for grant in changes[Field.BUILDING_ACCESS]:
                 key = canonical_id(grant[Field.BUILDING_ID])
@@ -198,12 +273,13 @@ class UserService:
             raise ConflictError(ErrorMessage.RECORD_CHANGED)
         return await self.get(user_id)
 
-    async def delete(self, user_id: str, actor_id: str) -> None:
+    async def delete(self, user_id: str, actor_id: str, *, access: BuildingAccess) -> None:
         if user_id == actor_id:
             raise BadRequestError(ErrorMessage.CANNOT_DELETE_SELF)
-        result = await self._collection.delete_one(
-            {Field.ID: to_object_id(user_id, ErrorMessage.USER_NOT_FOUND)}
-        )
+        guard = {Field.ID: to_object_id(user_id, ErrorMessage.USER_NOT_FOUND)}
+        if not access.admin:
+            guard, _ = await self._tenant_write_guard(user_id, access)
+        result = await self._collection.delete_one(guard)
         if result.deleted_count == 0:
             raise NotFoundError(ErrorMessage.USER_NOT_FOUND)
 

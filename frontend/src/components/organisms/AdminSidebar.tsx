@@ -76,13 +76,8 @@ export function AdminSidebar() {
               {link.label}
             </NavLink>
           ))}
-          {/* Account administration is the admin's alone; a manager never sees it. */}
-          {admin ? (
-            <>
-              <NavLink to={ROUTE_PATH.adminBuildings}>{STRINGS.nav.buildings}</NavLink>
-              <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
-            </>
-          ) : null}
+          {admin && <NavLink to={ROUTE_PATH.adminBuildings}>{STRINGS.nav.buildings}</NavLink>}
+          <NavLink to={ROUTE_PATH.adminUsers}>{STRINGS.nav.users}</NavLink>
         </nav>
       )}
 

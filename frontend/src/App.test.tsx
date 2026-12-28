@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -143,12 +143,24 @@ it.each([admin, scopedManager])('only lets $role create a manager directly on Da
   const store = openAdminPage(ROUTE_PATH.admin, user)
   await screen.findByText(STRINGS.dashboard.gridEmpty)
   if (user.role === USER_ROLE.admin) {
-    await userEvent.type(screen.getByLabelText(STRINGS.auth.usernameLabel), input.username)
-    await userEvent.type(screen.getByLabelText(STRINGS.auth.emailLabel), input.email)
-    await userEvent.type(screen.getByLabelText(STRINGS.auth.passwordLabel), input.password)
-    await userEvent.click(screen.getByRole('button', { name: STRINGS.user.createManager }))
+    const trigger = screen.getByRole('button', { name: STRINGS.user.createManager })
+    expect(screen.queryByLabelText(STRINGS.auth.usernameLabel)).toBeNull()
+    await userEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText(STRINGS.auth.usernameLabel)).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(trigger).toHaveFocus()
+
+    await userEvent.click(trigger)
+    const dialog = within(screen.getByRole('dialog', { name: STRINGS.user.createManager }))
+    await userEvent.type(dialog.getByLabelText(STRINGS.auth.usernameLabel), input.username)
+    await userEvent.type(dialog.getByLabelText(STRINGS.auth.emailLabel), input.email)
+    await userEvent.type(dialog.getByLabelText(STRINGS.auth.passwordLabel), input.password)
+    await userEvent.click(dialog.getByRole('button', { name: STRINGS.user.createManager }))
     await screen.findByText(STRINGS.user.managerCreated)
-    expect(screen.getByLabelText(STRINGS.auth.passwordLabel)).toHaveValue('')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(trigger).toHaveFocus()
     expect(usersRequests.mock.calls).toEqual([[HTTP_METHOD.post, input]])
     expect(store.getState().auth).toMatchObject({ user, token: session.access_token })
   } else {

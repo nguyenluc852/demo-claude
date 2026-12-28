@@ -1,20 +1,17 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { SLICE, STRINGS, USER_ROLE } from '../../constants'
+import { SLICE, STRINGS } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { createManager } from '../../store/slices/usersSlice'
 import { Button } from '../atoms'
 import { FormField, Notice } from '../molecules'
 
-export function ManagerForm({ onCreated }: { onCreated?: () => void }) {
+export function ManagerForm({ onCreated }: { onCreated: () => void }) {
   const dispatch = useAppDispatch()
-  const { submitting, creationError } = useAppSelector((state) => state[SLICE.users])
-  const role = useAppSelector((state) => state[SLICE.auth].user?.role)
+  const submitting = useAppSelector((state) => state[SLICE.users].submitting)
   const [form, setForm] = useState({ username: '', email: '', password: '' })
-  const [created, setCreated] = useState(false)
-
-  if (role !== USER_ROLE.admin) return null
+  const [error, setError] = useState<string | null>(null)
 
   function update(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -23,22 +20,22 @@ export function ManagerForm({ onCreated }: { onCreated?: () => void }) {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (submitting) return
-    setCreated(false)
+    setError(null)
     const result = await dispatch(createManager(form))
     if (createManager.fulfilled.match(result)) {
-      setForm({ username: '', email: '', password: '' })
-      setCreated(true)
-      onCreated?.()
+      onCreated()
+    } else {
+      setError(result.error.message ?? STRINGS.errors.generic)
     }
   }
 
   return (
     <form className="stack" onSubmit={onSubmit}>
-      {creationError && <Notice message={creationError} tone="danger" />}
-      {created && <Notice message={STRINGS.user.managerCreated} tone="success" />}
+      {error && <Notice message={error} tone="danger" />}
       <FormField
         label={STRINGS.auth.usernameLabel}
         name="username"
+        autoFocus
         value={form.username}
         placeholder={STRINGS.auth.usernamePlaceholder}
         required

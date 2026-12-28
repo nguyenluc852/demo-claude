@@ -1,7 +1,8 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSlice, miniSerializeError } from '@reduxjs/toolkit'
 
+import { ApiError } from '../../api/client'
 import { usersApi } from '../../api/endpoints'
-import { PAGINATION, SLICE, STATUS, STRINGS } from '../../constants'
+import { ACCESS_DENIED_STATUSES, PAGINATION, SLICE, STATUS, STRINGS } from '../../constants'
 import type { PageMeta, RequestStatus } from '../../types/api'
 import type { ManagerCreate, User, UserUpdate } from '../../types/models'
 
@@ -11,7 +12,6 @@ interface UsersState {
   status: RequestStatus
   pendingIds: string[]
   error: string | null
-  creationError: string | null
   meta: PageMeta | null
   requestedPage: number
   requestId: string | null
@@ -23,7 +23,6 @@ const initialState: UsersState = {
   status: STATUS.idle,
   pendingIds: [],
   error: null,
-  creationError: null,
   meta: null,
   requestedPage: PAGINATION.defaultPage,
   requestId: null,
@@ -39,16 +38,25 @@ export const fetchUsers = createAsyncThunk(
   async (page?: number) => usersApi.list(page),
 )
 
-export const updateUser = createAsyncThunk(
+const serializeUserMutationError = (error: unknown) => ({
+  ...miniSerializeError(error),
+  accessDenied: error instanceof ApiError && ACCESS_DENIED_STATUSES.includes(error.status),
+})
+const userMutation = createAsyncThunk.withTypes<{
+  serializedErrorType: ReturnType<typeof serializeUserMutationError>
+}>()
+
+export const updateUser = userMutation(
   `${SLICE.users}/update`,
   async ({ id, payload }: { id: string; payload: UserUpdate }) =>
     (await usersApi.update(id, payload)).data,
+  { serializeError: serializeUserMutationError },
 )
 
-export const deleteUser = createAsyncThunk(`${SLICE.users}/delete`, async (id: string) => {
+export const deleteUser = userMutation(`${SLICE.users}/delete`, async (id: string) => {
   await usersApi.remove(id)
   return id
-})
+}, { serializeError: serializeUserMutationError })
 
 const usersSlice = createSlice({
   name: SLICE.users,
@@ -62,14 +70,12 @@ const usersSlice = createSlice({
     builder
       .addCase(createManager.pending, (state) => {
         state.submitting = true
-        state.creationError = null
       })
       .addCase(createManager.fulfilled, (state) => {
         state.submitting = false
       })
-      .addCase(createManager.rejected, (state, action) => {
+      .addCase(createManager.rejected, (state) => {
         state.submitting = false
-        state.creationError = action.error.message ?? STRINGS.errors.generic
       })
       .addCase(fetchUsers.pending, (state, action) => {
         state.status = STATUS.loading

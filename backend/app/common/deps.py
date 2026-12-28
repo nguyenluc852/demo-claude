@@ -89,7 +89,7 @@ AccessDep = Annotated[BuildingAccess, Depends(building_access)]
 
 
 async def require_admin(user: CurrentUserDep) -> UserSchema:
-    """Reserved for account administration, which a manager must not reach."""
+    """Require an administrator for system-wide settings and staff administration."""
     if user.role != UserRole.ADMIN:
         raise ForbiddenError()
     return user

@@ -1,9 +1,9 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 
 type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger'
 type ButtonSize = 'md' | 'sm'
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ComponentPropsWithRef<'button'> {
   children: ReactNode
   variant?: ButtonVariant
   size?: ButtonSize

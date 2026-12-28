@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -29,10 +29,15 @@ function mount() {
 }
 
 async function create() {
-  await userEvent.type(screen.getByLabelText(STRINGS.auth.usernameLabel), input.username)
-  await userEvent.type(screen.getByLabelText(STRINGS.auth.emailLabel), input.email)
-  await userEvent.type(screen.getByLabelText(STRINGS.auth.passwordLabel), input.password)
-  await userEvent.click(screen.getByRole('button', { name: STRINGS.user.createManager }))
+  expect(screen.queryByLabelText(STRINGS.auth.usernameLabel)).toBeNull()
+  const trigger = screen.getByRole('button', { name: STRINGS.user.createManager })
+  expect(trigger).toHaveAttribute('data-size', 'sm')
+  await userEvent.click(trigger)
+  const dialog = within(screen.getByRole('dialog', { name: STRINGS.user.createManager }))
+  await userEvent.type(dialog.getByLabelText(STRINGS.auth.usernameLabel), input.username)
+  await userEvent.type(dialog.getByLabelText(STRINGS.auth.emailLabel), input.email)
+  await userEvent.type(dialog.getByLabelText(STRINGS.auth.passwordLabel), input.password)
+  await userEvent.click(dialog.getByRole('button', { name: STRINGS.user.createManager }))
 }
 
 it('locks creation, clears the password, and retries a failed list refresh without another POST', async () => {
@@ -56,6 +61,9 @@ it('locks creation, clears the password, and retries a failed list refresh witho
   release()
   await userEvent.click(await screen.findByRole('button', { name: STRINGS.user.reload }))
   await screen.findByText(manager.username)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText(STRINGS.user.managerCreated)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: STRINGS.user.createManager }))
   expect(screen.getByLabelText(STRINGS.auth.passwordLabel)).toHaveValue('')
   expect(posts).toEqual([input])
   expect(store.getState().auth).toMatchObject({ user: admin, token: session.access_token })
@@ -74,13 +82,13 @@ it('shows duplicate-account errors and keeps the admin session', async () => {
   expect(store.getState().auth.user).toEqual(admin)
 })
 
-it('saves the complete list once, revokes all with [], and rolls back failed edits', async () => {
+it('assigns multiple buildings with edit access and can revoke them', async () => {
   const patches: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (init.method !== HTTP_METHOD.patch) return usersPage([manager])
     const body = JSON.parse(String(init.body))
     patches.push({ url, body })
-    if (patches.length === 3) return Response.json({}, { status: 500 })
+    if (patches.length === 4) return Response.json({}, { status: 500 })
     return Response.json({ data: { ...manager, ...body } })
   }))
   mount()
@@ -90,24 +98,27 @@ it('saves the complete list once, revokes all with [], and rolls back failed edi
     await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
     await waitFor(() => expect(screen.queryByRole('button', { name: STRINGS.common.save })).toBeNull())
   }
-  await userEvent.selectOptions(a, BUILDING_ACCESS.edit)
-  await userEvent.selectOptions(b, BUILDING_ACCESS.view)
+  await userEvent.click(a)
   await save()
-  expect(patches).toEqual([{
-    url: expect.stringContaining(API_ROUTES.userDetail(manager.id)),
-    body: { building_access: [
-      { building_id: 'A', access: BUILDING_ACCESS.edit },
-      { building_id: 'B', access: BUILDING_ACCESS.view },
-    ] },
-  }])
-  await userEvent.selectOptions(a, '')
-  await userEvent.selectOptions(b, '')
+  await userEvent.click(b)
   await save()
-  expect(patches[1]).toMatchObject({ body: { building_access: [] } })
-  await userEvent.selectOptions(a, BUILDING_ACCESS.view)
+  await userEvent.click(a)
+  await userEvent.click(b)
+  await save()
+  expect(patches).toEqual([
+    { url: expect.stringContaining(API_ROUTES.userDetail(manager.id)),
+      body: { building_access: [{ building_id: 'A', access: BUILDING_ACCESS.edit }] } },
+    { url: expect.stringContaining(API_ROUTES.userDetail(manager.id)),
+      body: { building_access: [
+        { building_id: 'A', access: BUILDING_ACCESS.edit },
+        { building_id: 'B', access: BUILDING_ACCESS.edit },
+      ] } },
+    { url: expect.stringContaining(API_ROUTES.userDetail(manager.id)), body: { building_access: [] } },
+  ])
+  await userEvent.click(a)
   await save()
   expect(await screen.findByText(STRINGS.errors.generic)).toBeInTheDocument()
-  expect(a).toHaveValue('')
+  expect(a).not.toBeChecked()
 })
 
 it('can grant access to a manager beyond the first account page', async () => {
@@ -131,12 +142,51 @@ it('can grant access to a manager beyond the first account page', async () => {
   await userEvent.click(screen.getByRole('button', { name: STRINGS.user.nextPage }))
   const access = await screen.findByLabelText(`${manager.username} · A`)
   expect(screen.getByRole('button', { name: STRINGS.user.nextPage })).toBeDisabled()
-  await userEvent.selectOptions(access, grant.access)
+  await userEvent.click(access)
   await userEvent.click(screen.getByRole('button', { name: STRINGS.common.save }))
-  await waitFor(() => expect(access).toHaveValue(grant.access))
+  await waitFor(() => expect(access).toBeChecked())
   expect(patch).toHaveBeenCalledWith(expect.stringContaining(API_ROUTES.userDetail(manager.id)), {
     building_access: [grant],
   })
   await userEvent.click(screen.getByRole('button', { name: STRINGS.user.previousPage }))
   expect(await screen.findByText(firstPage[0].username)).toBeInTheDocument()
 })
+
+it.each([BUILDING_ACCESS.edit, BUILDING_ACCESS.view])(
+  'shows tenant accounts and limits manager controls with %s access',
+  async (access) => {
+    const staff = {
+      ...manager,
+      building_access: [{ building_id: 'A', access }],
+    }
+    const tenant = {
+      ...admin, id: 'tenant-a', username: 'tenant-a', role: USER_ROLE.tenant,
+      building_id: 'A', email_verified: false,
+    }
+    const patch = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method === HTTP_METHOD.patch) {
+        patch(JSON.parse(String(init.body)))
+        return Response.json({ data: { ...tenant, email_verified: true } })
+      }
+      return usersPage([tenant])
+    }))
+    const store = makeStore()
+    store.dispatch(login.fulfilled({ ...session, user: staff }, '', input))
+    store.dispatch(fetchBuildings.fulfilled(buildings, ''))
+    renderWithStore(<UserManager />, store)
+    const row = within((await screen.findByText(tenant.username)).closest('tr')!)
+    expect(row.getByText('A')).toBeInTheDocument()
+    expect(row.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button', { name: STRINGS.user.createManager })).toBeNull()
+
+    if (access === BUILDING_ACCESS.view) {
+      expect(row.queryByRole('button', { name: STRINGS.user.verifyTenant })).toBeNull()
+      expect(row.queryByRole('button', { name: STRINGS.common.delete })).toBeNull()
+    } else {
+      await userEvent.click(row.getByRole('button', { name: STRINGS.user.verifyTenant }))
+      expect(await row.findByRole('button', { name: STRINGS.user.unverifyTenant })).toBeEnabled()
+      expect(patch).toHaveBeenCalledWith({ email_verified: true })
+    }
+  },
+)

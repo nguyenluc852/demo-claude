@@ -13,6 +13,7 @@ export interface BuildingGrant {
 }
 
 export interface User {
+  building_id?: string | null
   building_access: BuildingGrant[]
   id: string
   username: string

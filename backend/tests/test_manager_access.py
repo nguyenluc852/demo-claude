@@ -49,7 +49,7 @@ def manager(client: TestClient, auth: Headers) -> tuple[str, Headers]:
 def test_grants(client: TestClient, auth: Headers) -> None:
     url, headers = manager(client, auth)
     first, second = [create_building(client, auth, name)["id"] for name in ("A1", "B2")]
-    grants = [{"building_id": first, "access": "edit"}, {"building_id": second, "access": "view"}]
+    grants = [{"building_id": first, "access": "edit"}]
 
     def current() -> Any:
         return client.get(f"{API}{Route.AUTH_ME}", headers=headers).json()["data"][
@@ -62,8 +62,12 @@ def test_grants(client: TestClient, auth: Headers) -> None:
     assert client.patch(url, headers=auth, json=payload).status_code == 200
     assert current() == grants
     assert client.patch(url, headers=auth, json={"email_verified": False}).status_code == 200
-    for key, code in (("bad", 422), (first.upper(), 422), (str(ObjectId()), 404)):
-        invalid = [grants[0], {"building_id": key, "access": "view"}]
+    for invalid, code in (
+        (grants + [{"building_id": first.upper(), "access": "edit"}], 422),
+        ([{"building_id": first, "access": "view"}], 422),
+        ([{"building_id": "bad", "access": "edit"}], 422),
+        ([{"building_id": str(ObjectId()), "access": "edit"}], 404),
+    ):
         assert (
             client.patch(url, headers=auth, json={"building_access": invalid}).status_code == code
         )
@@ -71,6 +75,21 @@ def test_grants(client: TestClient, auth: Headers) -> None:
         client.patch(url, headers=auth, json={"role": UserRole.ADMIN, **payload}).status_code == 422
     )
     assert current() == grants
+
+    both = [*grants, {"building_id": second, "access": "edit"}]
+    assert client.patch(url, headers=auth, json={"building_access": both}).status_code == 200
+    assert current() == both
+    assert create_room(client, headers, building_id=first)["building_id"] == first
+    assert create_room(client, headers, building_id=second)["building_id"] == second
+
+    switched = both[1:]
+    assert client.patch(url, headers=auth, json={"building_access": switched}).status_code == 200
+    assert current() == switched
+    assert client.get(f"{API}{Route.ROOMS}", headers=headers,
+                      params={"building_id": first}).status_code == 403
+    room = create_room(client, headers, room_number="102", building_id=second)
+    assert room["building_id"] == second
+
     assert client.patch(url, headers=auth, json={"building_access": []}).status_code == 200
     assert current() == []
     assert client.patch(url, headers=auth, json=payload).status_code == 200
@@ -114,14 +133,64 @@ def properties(client: TestClient, auth: Headers, mongo_database: Any) -> list[R
 
 
 def assign(client: TestClient, auth: Headers, url: str, rows: list[Row]) -> None:
+    grants = [{"building_id": row["key"], "access": "edit"} for row in rows]
+    assert client.patch(url, headers=auth, json={"building_access": grants}).status_code == 200
+
+
+def seed_legacy_grants(database: Any, url: str, rows: list[Row]) -> None:
     grants = [
         {"building_id": row["key"], "access": "view" if i == 1 else "edit"}
         for i, row in enumerate(rows)
     ]
-    assert client.patch(url, headers=auth, json={"building_access": grants}).status_code == 200
+    database[Collection.USERS].update_one(
+        {"_id": ObjectId(url.rsplit("/", 1)[1])}, {"$set": {"building_access": grants}}
+    )
 
 
-def test_scoped_lists(client: TestClient, auth: Headers, properties: list[Row]) -> None:
+def test_manager_manages_only_tenants_in_assigned_buildings(
+    client: TestClient, auth: Headers, properties: list[Row]
+) -> None:
+    url, headers = manager(client, auth)
+    users_url = f"{API}{Route.USERS}"
+    assert client.get(users_url, headers=headers).json()["meta"]["total"] == 0
+    own, other = properties[:2]
+    assign(client, auth, url, [own])
+
+    accounts = client.get(users_url, headers=auth).json()["data"]
+    by_contract = {account["contract_id"]: account for account in accounts}
+    tenant = by_contract[own["contract"]["id"]]
+    outside = by_contract[other["contract"]["id"]]
+    admin = next(account for account in accounts if account["role"] == UserRole.ADMIN)
+
+    page = client.get(users_url, headers=headers, params={"size": 1}).json()
+    assert page["meta"]["total"] == 1
+    assert [(row["id"], row["building_id"]) for row in page["data"]] == [(tenant["id"], own["key"])]
+
+    def detail(user: Row) -> str:
+        return f"{API}{Route.USER_DETAIL.format(user_id=user['id'])}"
+
+    for user in (outside, admin):
+        assert client.patch(
+            detail(user), headers=headers, json={"email_verified": True}
+        ).status_code == 404
+        assert client.delete(detail(user), headers=headers).status_code == 404
+    assert client.patch(
+        detail(tenant), headers=headers, json={"role": UserRole.ADMIN}
+    ).status_code == 403
+    changed = client.patch(detail(tenant), headers=headers, json={"email_verified": True})
+    assert changed.status_code == 200 and changed.json()["data"]["email_verified"] is True
+
+    assign(client, auth, url, [other])
+    assert client.delete(detail(tenant), headers=headers).status_code == 404
+    assert client.delete(detail(outside), headers=headers).status_code == 204
+    assert client.get(users_url, headers=headers).json()["meta"]["total"] == 0
+    path = Route.CONTRACT_DETAIL.format(contract_id=other["contract"]["id"])
+    assert client.get(f"{API}{path}", headers=headers).status_code == 200
+
+
+def test_scoped_lists(
+    client: TestClient, auth: Headers, properties: list[Row], mongo_database: Any
+) -> None:
     url, headers = manager(client, auth)
     for room_id in (None, "bad"):
         lead = {"name": "Visitor", "phone": "0912345678", "room_id": room_id}
@@ -129,7 +198,7 @@ def test_scoped_lists(client: TestClient, auth: Headers, properties: list[Row]) 
     assert client.get(f"{API}{Route.LEADS}", headers=auth).json()["meta"]["total"] == 5
     for count in (0, 1, 2, 3, 0):
         rows = properties[:count]
-        assign(client, auth, url, rows)
+        seed_legacy_grants(mongo_database, url, rows)
         keys = {r["key"] for r in rows}
         paths = (
             Route.ROOMS,
@@ -204,7 +273,7 @@ def test_details_and_writes(
     client: TestClient, auth: Headers, properties: list[Row], mongo_database: Any, mail: AsyncMock
 ) -> None:
     url, headers = manager(client, auth)
-    assign(client, auth, url, properties[:2])
+    seed_legacy_grants(mongo_database, url, properties[:2])
     first = properties[0]
     detail = f"{API}{Route.ROOM_DETAIL.format(room_id=first['room']['id'])}"
     assert client.patch(detail, headers=headers, json={"room_number": "202"}).status_code == 200
@@ -310,7 +379,7 @@ def test_provisioning_denials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     url, headers = manager(client, auth)
-    assign(client, auth, url, properties[:2])
+    seed_legacy_grants(mongo_database, url, properties[:2])
     first = properties[0]
     empty = create_room(client, auth, "303", building_id=first["key"])
     detail = f"{API}{Route.CONTRACT_DETAIL.format(contract_id=first['contract']['id'])}"
@@ -464,7 +533,7 @@ def test_editor_can_sign_and_bill(
     client: TestClient, auth: Headers, properties: list[Row], mail: AsyncMock
 ) -> None:
     url, headers = manager(client, auth)
-    assign(client, auth, url, properties[:2])
+    assign(client, auth, url, properties[:1])
     room = create_room(client, headers, "102", building_id=properties[0]["key"])
     contract = create_contract(client, headers, room["id"], tenant_email="new@example.com")
     assert contract["building_id"] == properties[0]["key"]

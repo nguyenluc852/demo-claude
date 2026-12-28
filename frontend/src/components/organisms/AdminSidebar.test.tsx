@@ -142,7 +142,7 @@ describe('AdminSidebar role visibility', () => {
   it('hides account administration from a manager', () => {
     renderSidebar(USER_ROLE.manager)
 
-    expect(screen.queryByRole('link', { name: STRINGS.nav.users })).toBeNull()
+    expect(screen.getByRole('link', { name: STRINGS.nav.users })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: STRINGS.nav.buildings })).toBeNull()
     // The rest of the rail is still there, so the absence is scoped.
     expect(screen.getByRole('link', { name: STRINGS.nav.rooms })).toBeInTheDocument()
