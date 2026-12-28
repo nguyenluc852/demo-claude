@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Self
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -12,12 +13,10 @@ def _none_if_blank(value: object) -> object:
     return None if isinstance(value, str) and not value.strip() else value
 
 
-class ContractBase(BaseModel):
-    room_id: str
+class ContractTenantFields(BaseModel):
     tenant_name: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.NAME_MAX)
     tenant_id_card: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.ID_CARD_MAX)
     tenant_phone: str = Field(min_length=Limits.NAME_MIN, max_length=Limits.PHONE_MAX)
-    tenant_email: EmailStr
     # Printed on the paper contract only. Optional: contracts signed before they
     # existed have none, and the printout leaves those blanks for hand writing.
     tenant_birth_date: datetime | None = None
@@ -25,6 +24,16 @@ class ContractBase(BaseModel):
     tenant_address: str | None = Field(default=None, max_length=Limits.TEXT_MAX)
     tenant_id_card_date: datetime | None = None
     tenant_id_card_place: str | None = Field(default=None, max_length=Limits.NAME_MAX)
+
+    @field_validator(
+        "tenant_occupation", "tenant_address", "tenant_id_card_place", mode="before"
+    )
+    @classmethod
+    def _blank_is_missing(cls, value: object) -> object:
+        return _none_if_blank(value)
+
+
+class ContractTerms(BaseModel):
     start_date: datetime
     end_date: datetime
     deposit: float = Field(ge=0, le=Limits.MONEY_MAX)
@@ -43,18 +52,18 @@ class ContractBase(BaseModel):
     def _valid_cycle(cls, value: str) -> str:
         return one_of(value, PaymentCycle.ALL)
 
-    @field_validator(
-        "tenant_occupation", "tenant_address", "tenant_id_card_place", mode="before"
-    )
-    @classmethod
-    def _blank_is_missing(cls, value: object) -> object:
-        return _none_if_blank(value)
-
     @model_validator(mode="after")
-    def _end_after_start(self) -> "ContractBase":
-        if self.end_date <= self.start_date:
+    def _end_after_start(self) -> Self:
+        start = self.start_date if self.start_date.tzinfo else self.start_date.replace(tzinfo=UTC)
+        end = self.end_date if self.end_date.tzinfo else self.end_date.replace(tzinfo=UTC)
+        if end <= start:
             raise ValueError(ErrorMessage.CONTRACT_END_BEFORE_START)
         return self
+
+
+class ContractBase(ContractTenantFields, ContractTerms):
+    room_id: str
+    tenant_email: EmailStr
 
 
 class ContractCreate(ContractBase):

@@ -5,6 +5,7 @@ export const API_ROUTES = {
   health: '/health',
   authLogin: '/auth/login',
   authMe: '/auth/me',
+  authChangePassword: '/auth/change-password',
   authVerify: '/auth/verify',
   authResendVerification: '/auth/resend-verification',
 
@@ -17,6 +18,14 @@ export const API_ROUTES = {
   rooms: '/rooms',
   roomsGrid: '/rooms/grid',
   roomDetail: (id: string) => `/rooms/${id}`,
+
+  contractIntakes: '/contract-intakes',
+  contractIntakeDetail: (id: string) => `/contract-intakes/${id}`,
+  contractIntakeRevision: (id: string) => `/contract-intakes/${id}/request-revision`,
+  contractIntakeReissue: (id: string) => `/contract-intakes/${id}/reissue`,
+  contractIntakeCancel: (id: string) => `/contract-intakes/${id}/cancel`,
+  contractIntakeApprove: (id: string) => `/contract-intakes/${id}/approve`,
+  publicContractIntake: '/public/contract-intake',
 
   contracts: '/contracts',
   contractDetail: (id: string) => `/contracts/${id}`,
@@ -74,6 +83,7 @@ export const HTTP_METHOD = {
 export const HTTP_HEADER = {
   contentType: 'Content-Type',
   authorization: 'Authorization',
+  contractIntakeToken: 'X-Contract-Intake-Token',
 } as const
 
 export const CONTENT_TYPE_JSON = 'application/json' as const

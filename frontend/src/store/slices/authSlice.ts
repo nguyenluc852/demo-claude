@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import type { PayloadAction } from '@reduxjs/toolkit'
 
 import { authApi } from '../../api/endpoints'
 import { loadStoredToken, setAuthToken } from '../../api/client'
@@ -13,6 +14,7 @@ interface AuthState {
   /** Separate from `status` so a failed login does not blank the whole screen. */
   submitting: boolean
   error: string | null
+  passwordChangedMessage: string | null
   verifyStatus: RequestStatus
   verifyMessage: string | null
 }
@@ -23,6 +25,7 @@ const initialState: AuthState = {
   status: STATUS.idle,
   submitting: false,
   error: null,
+  passwordChangedMessage: null,
   verifyStatus: STATUS.idle,
   verifyMessage: null,
 }
@@ -74,12 +77,13 @@ const authSlice = createSlice({
   name: SLICE.auth,
   initialState,
   reducers: {
-    logout: (state) => {
+    logout: (state, action: PayloadAction<string | undefined>) => {
       setAuthToken(null)
       state.user = null
       state.token = null
       state.status = STATUS.idle
       state.error = null
+      state.passwordChangedMessage = action.payload ?? null
     },
     clearError: (state) => {
       state.error = null
@@ -90,6 +94,7 @@ const authSlice = createSlice({
       .addCase(login.pending, (state) => {
         state.submitting = true
         state.error = null
+        state.passwordChangedMessage = null
       })
       .addCase(login.fulfilled, (state, action) => {
         setAuthToken(action.payload.access_token)

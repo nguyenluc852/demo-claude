@@ -1,9 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { API_ROUTES, BUILDING_ACCESS, ERROR_CODE, HEALTH_STATUS_OK, HTTP_METHOD, LEAD_STATUS, PAGINATION, ROUTE_PATH, STRINGS, USER_ROLE } from './constants'
+import { API_ROUTES, BUILDING_ACCESS, ERROR_CODE, HEALTH_STATUS_OK, HTTP_METHOD, LEAD_STATUS, PAGINATION, ROUTE_PATH, STORAGE_KEY, STRINGS, USER_ROLE } from './constants'
 import { login } from './store/slices/authSlice'
 import { admin, makeStore, renderWithStore, stubMemoryStorage } from './test/utils'
 
@@ -219,3 +219,78 @@ it.each([HTTP_METHOD.patch, HTTP_METHOD.delete])(
     expect(store.getState().leads.entities).toEqual([])
   },
 )
+
+const passwordCopy = STRINGS.changePassword
+const tenant = { ...admin, role: USER_ROLE.tenant }
+
+it.each([admin, scopedManager, tenant])('opens the same password dialog for $role', async (user) => {
+  if (user.role === USER_ROLE.tenant) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+      url.endsWith(API_ROUTES.tenantMe)
+        ? Response.json({ error: { code: ERROR_CODE.notFound, message: STRINGS.tenant.noContract } }, { status: 404 })
+        : page([])
+    )))
+  }
+  openAdminPage(
+    user.role === USER_ROLE.tenant ? ROUTE_PATH.tenantProfile : ROUTE_PATH.adminRooms,
+    user,
+  )
+  const trigger = await screen.findByRole('button', { name: passwordCopy.action })
+  await userEvent.click(trigger)
+  const dialog = within(screen.getByRole('dialog', { name: passwordCopy.action }))
+  for (const label of [passwordCopy.currentLabel, passwordCopy.newLabel, passwordCopy.confirmLabel]) {
+    expect(dialog.getByLabelText(label)).toHaveAttribute('type', 'password')
+  }
+  await userEvent.keyboard('{Escape}')
+  expect(trigger).toHaveFocus()
+})
+
+it('validates confirmation, shows password errors and signs out after a successful retry', async () => {
+  const serverError = 'Mật khẩu hiện tại không đúng.'
+  const serverSuccess = 'Đã đổi mật khẩu.'
+  let complete!: (response: Response) => void
+  const request = vi.fn((_method: string, _body: unknown) =>
+    new Promise<Response>((resolve) => { complete = resolve }),
+  )
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith(API_ROUTES.authChangePassword)) {
+      return request(init.method ?? '', JSON.parse(String(init.body)))
+    }
+    return page([])
+  }))
+
+  const store = openAdminPage(ROUTE_PATH.adminRooms, admin)
+  await userEvent.click(await screen.findByRole('button', { name: passwordCopy.action }))
+  const dialog = within(screen.getByRole('dialog'))
+  const current = dialog.getByLabelText(passwordCopy.currentLabel)
+  const next = dialog.getByLabelText(passwordCopy.newLabel)
+  const confirm = dialog.getByLabelText(passwordCopy.confirmLabel)
+  const submit = dialog.getByRole('button', { name: passwordCopy.action })
+  await userEvent.type(current, 'test-old')
+  await userEvent.type(next, 'test-new')
+  await userEvent.type(confirm, 'test-mismatch')
+  await userEvent.click(submit)
+  expect(dialog.getByRole('alert')).toHaveTextContent(passwordCopy.mismatch)
+  expect(request).not.toHaveBeenCalled()
+
+  await userEvent.clear(confirm)
+  await userEvent.type(confirm, 'test-new')
+  await userEvent.click(submit)
+  expect(submit).toBeDisabled()
+  expect(current).toBeDisabled()
+  fireEvent.submit(submit.closest('form')!)
+  expect(request).toHaveBeenCalledTimes(1)
+  complete(Response.json({ error: { code: ERROR_CODE.badRequest, message: serverError } }, { status: 400 }))
+  expect(await dialog.findByRole('alert')).toHaveTextContent(serverError)
+
+  await userEvent.click(submit)
+  expect(request).toHaveBeenLastCalledWith(HTTP_METHOD.post, {
+    current_password: 'test-old', new_password: 'test-new', confirm_password: 'test-new',
+  })
+  complete(Response.json({ data: { message: serverSuccess } }))
+  expect(await screen.findByText(`${serverSuccess} ${passwordCopy.signInAgain}`)).toBeVisible()
+  expect(window.location.pathname).toBe(ROUTE_PATH.login)
+  expect(localStorage.getItem(STORAGE_KEY.token)).toBeNull()
+  expect(store.getState().auth.token).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

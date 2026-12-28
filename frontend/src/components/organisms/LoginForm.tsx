@@ -11,7 +11,7 @@ import { FormField, Notice } from '../molecules'
 export function LoginForm() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { submitting, error } = useAppSelector((state) => state[SLICE.auth])
+  const { submitting, error, passwordChangedMessage } = useAppSelector((state) => state[SLICE.auth])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
 
@@ -30,6 +30,10 @@ export function LoginForm() {
         <h1>{STRINGS.auth.loginHeading}</h1>
         <p data-tone="muted">{STRINGS.auth.loginBody}</p>
       </div>
+
+      {passwordChangedMessage && (
+        <Notice message={`${passwordChangedMessage} ${STRINGS.changePassword.signInAgain}`} tone="success" />
+      )}
 
       <FormField
         label={STRINGS.auth.emailLabel}

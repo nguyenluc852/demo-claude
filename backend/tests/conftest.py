@@ -39,6 +39,7 @@ _MANAGED_COLLECTIONS = (
     Collection.USERS,
     Collection.ROOMS,
     Collection.CONTRACTS,
+    Collection.CONTRACT_INTAKES,
     Collection.METER_READINGS,
     Collection.INVOICES,
     Collection.LEADS,

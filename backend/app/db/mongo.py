@@ -10,7 +10,7 @@ from typing import Any
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection, AsyncIOMotorDatabase
 
 from app.core.config import settings
-from app.core.constants import Collection, Field
+from app.core.constants import Collection, ContractStatus, Field
 
 _client: AsyncIOMotorClient[dict[str, Any]] | None = None
 
@@ -71,6 +71,22 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase[dict[str, Any]]) -> None:
     await db[Collection.CONTRACTS].create_index(Field.STATUS)
     await db[Collection.CONTRACTS].create_index(Field.EMAIL)
     await db[Collection.CONTRACTS].create_index(Field.BUILDING_ID)
+    await db[Collection.CONTRACTS].create_index(
+        Field.ROOM_ID,
+        name=ContractStatus.LIVE_ROOM_INDEX,
+        unique=True,
+        partialFilterExpression={Field.STATUS: {"$in": ContractStatus.LIVE}},
+    )
+
+    await db[Collection.CONTRACT_INTAKES].create_index(
+        Field.TOKEN_DIGEST, unique=True, sparse=True
+    )
+    await db[Collection.CONTRACT_INTAKES].create_index(
+        [(Field.STATUS, 1), (Field.UPDATED_AT, -1), (Field.ID, -1)]
+    )
+    await db[Collection.CONTRACT_INTAKES].create_index(
+        [(Field.UPDATED_AT, -1), (Field.ID, -1)]
+    )
 
     await db[Collection.METER_READINGS].create_index(
         [(Field.ROOM_ID, 1), (Field.PERIOD, 1)], unique=True

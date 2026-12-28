@@ -261,6 +261,7 @@ class RoomService:
             guard = identity(existing)
             if moving:
                 guard[Field.LEAD_WRITE_PENDING] = {"$exists": False}
+                guard[Field.STATUS] = existing[Field.STATUS]
             result = await self._collection.update_one(guard, {"$set": changes})
             if result.matched_count == 0:
                 if moving and await self._collection.find_one(identity(existing)):
@@ -281,7 +282,11 @@ class RoomService:
         if occupied is not None:
             raise ConflictError(ErrorMessage.ROOM_HAS_ACTIVE_CONTRACT)
 
-        guard = {**identity(existing), Field.LEAD_WRITE_PENDING: {"$exists": False}}
+        guard = {
+            **identity(existing),
+            Field.LEAD_WRITE_PENDING: {"$exists": False},
+            Field.STATUS: existing[Field.STATUS],
+        }
         result = await self._collection.delete_one(guard)
         if result.deleted_count == 0:
             if await self._collection.find_one(identity(existing)):
