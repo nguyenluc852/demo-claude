@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox syntax for tracking.
 
-**Goal** — Giới hạn manager theo danh sách tòa và quyền xem hoặc sửa của từng tòa, đồng thời áp dụng ngưỡng hiển thị bộ chọn đã chốt.
+**Goal** — Bỏ đăng ký công khai, chỉ cho admin tạo manager và giới hạn manager theo danh sách tòa và quyền xem hoặc sửa của từng tòa, đồng thời áp dụng ngưỡng hiển thị bộ chọn đã chốt.
 
 **Architecture** — Lưu quyền trên user MongoDB, tính phạm vi trong FastAPI từ tài khoản đã xác thực, rồi áp dụng vào truy vấn và thao tác theo ID. CMS dùng danh sách tòa đã lọc và quyền tương ứng để điều hướng, hiển thị và chọn đích tạo mới.
 
@@ -12,28 +12,51 @@
 
 ## Ràng buộc chung
 
-- Ba role là `tenant`, `manager`, `admin`. Chỉ admin được cấp quyền theo tòa. Hai mức là `view` và `edit`.
+- Ba role là `tenant`, `manager`, `admin`. Chỉ admin được tạo manager và gán quyền theo tòa. Hai mức là `view` và `edit`.
 - Với manager, bộ chọn chỉ hiện khi có từ 3 tòa. Đúng 2 tòa hiển thị dữ liệu gộp. Không có tòa thì ẩn chức năng theo tòa.
 - API phân quyền trước phân trang, tổng hợp, ghi dữ liệu, tạo tài liệu hoặc gửi email. Giao diện dựa vào cùng phạm vi.
-- Dùng các API và dependency hiện có. Giữ hành vi của API khách thuê, API công khai và tác vụ gửi hóa đơn theo lịch.
+- Dùng các API và dependency hiện có. Giữ hành vi của API khách thuê, API công khai về phòng, dịch vụ, liên hệ, QR và tác vụ gửi hóa đơn theo lịch.
 - Các task có thể được kiểm tra riêng. Phát hành chung sau khi hoàn tất toàn bộ kiểm tra quyền.
 
 ## Bản đồ thay đổi
 
 | Khu vực | Đầu mối hiện có hoặc file mới |
 | --- | --- |
-| Tài khoản và đăng ký | `backend/app/schemas/user.py`, `backend/app/services/user.py`, `backend/app/services/auth.py`, `backend/app/api/v1/users.py` |
+| Tạo manager và gỡ đăng ký | `backend/app/schemas/user.py`, `backend/app/services/user.py`, `backend/app/services/auth.py`, `backend/app/api/v1/{users,auth}.py`, `backend/app/core/constants.py` |
 | Chính sách và MongoDB | Mới `backend/app/common/building_access.py`, tích hợp với `backend/app/common/deps.py` và các service tòa |
 | Đọc dữ liệu và tổng hợp | `backend/app/api/v1/{buildings,rooms,dashboard,contracts,meters,invoices,services,move_out,leads}.py` và các service cùng miền, gồm `service_setting.py` |
 | Bản ghi chi tiết và nghiệp vụ | Cùng các router trên, thêm `backend/app/api/v1/household.py`, cùng service hợp đồng, user, phòng, điện nước và hóa đơn |
 | CMS | `frontend/src/types/models.ts`, `frontend/src/App.tsx`, `frontend/src/store/slices/buildingsSlice.ts`, `frontend/src/components/organisms/AdminSidebar.tsx`, `UserManager.tsx` và các màn vận hành |
 | Kiểm thử | `backend/tests/test_auth.py`, `backend/tests/test_buildings.py`, mới `backend/tests/test_manager_access.py`, test Redux và component kế bên nguồn |
 
-## Task 1 — Lưu quyền và khóa đường tự cấp admin
+## Task 1 — Chỉ cho admin tạo manager, bỏ đăng ký công khai và lưu quyền
 
 - [ ] Viết test cho `PATCH Route.USER_DETAIL`. Admin gán A `edit` ở Tòa 1 và `view` ở Tòa 2. Kiểm tra `GET Route.AUTH_ME` với token A trả đúng hai grant. PATCH bỏ trường giữ quyền, PATCH `[]` thu hồi quyền với cùng token. Kiểm tra role khác manager không nhận grant, manager gọi PATCH bị `403`, ID sai bị `422`, tòa không tồn tại bị `404` và ID lặp bị `422`.
-- [ ] Thêm test đăng ký công khai. Payload có thêm `role: "admin"` hoặc `building_access` vẫn chỉ tạo manager với danh sách rỗng. Sửa fixture `admin_token` trong `backend/tests/conftest.py` để tạo admin trực tiếp trong DB test bằng `hash_password` rồi đăng nhập qua `Route.AUTH_LOGIN`. Sửa những test đang dùng đăng ký để dựng admin, giữ test đăng ký và trùng tài khoản.
-- [ ] Chạy `cd backend && .venv/bin/pytest tests/test_auth.py tests/test_buildings.py tests/test_manager_access.py -q`. Test mới phải thất bại ở việc gán quyền hoặc ở role đăng ký.
+- [ ] Sửa fixture `admin_token` trong `backend/tests/conftest.py` để tạo admin trực tiếp trong DB test bằng `hash_password` rồi đăng nhập qua `Route.AUTH_LOGIN`. Trong `backend/tests/test_buildings.py`, dùng admin gọi `POST Route.USERS` để tạo manager, lấy ID từ `data.id` rồi đăng nhập riêng để lấy token manager.
+- [ ] Trong `backend/tests/test_auth.py`, thay test tự đăng ký bằng test tạo manager. Kiểm tra người chưa đăng nhập nhận 401, tenant và manager nhận 403, email hoặc username trùng nhận 409, gửi thêm `role` hoặc `building_access` nhận 422. Đảm bảo các yêu cầu bị từ chối không tạo tài khoản. Kiểm tra admin vẫn gọi được `GET Route.AUTH_ME` bằng token hiện tại và manager mới đăng nhập được.
+
+```python
+def test_admin_creates_manager(client: TestClient, auth: dict[str, str]) -> None:
+    payload = {"username": "manager1", "email": "manager1@example.com", "password": "secret123"}
+    assert client.post(f"{API}/auth/register", json=payload).status_code == 404
+    response = client.post(f"{API}{Route.USERS}", headers=auth, json=payload)
+    assert response.status_code == 201
+    data = response.json()["data"]
+    assert data["role"] == UserRole.MANAGER
+    assert data["building_access"] == []
+    assert {"access_token", "password", "password_hash"}.isdisjoint(data)
+```
+
+- [ ] Chạy `cd backend && .venv/bin/pytest tests/test_auth.py tests/test_buildings.py tests/test_manager_access.py -q`. Xác nhận test phát hiện API đăng ký còn hoạt động và thiếu API tạo manager.
+- [ ] Xóa route `AUTH_REGISTER`, hằng đường dẫn và `AuthService.register`. Tạo schema `ManagerCreate` kế thừa `UserCreate` với `model_config = ConfigDict(extra="forbid")`. Trong `users.py` dùng `AdminDep` cho endpoint tạo mới. Bỏ giá trị mặc định admin của tham số role trong `create_staff` để cả seed và API phải truyền role rõ ràng. Lưu danh sách quyền rỗng cho manager mới, xử lý lỗi index trùng khi có hai yêu cầu đồng thời thành 409.
+
+```python
+@router.post(Route.USERS, response_model=DataResponse[UserSchema], status_code=201)
+async def create_manager(payload: ManagerCreate, _: AdminDep) -> DataResponse[UserSchema]:
+    user = await user_service.create_staff(payload, role=UserRole.MANAGER)
+    return DataResponse(data=user)
+```
+
 - [ ] Thêm schema và cập nhật service theo hợp đồng sau. Kiểm tra role kết quả sau PATCH trước khi lưu. Dùng điều kiện role đã đọc trong update để không ghi grant lên role vừa bị đổi bởi request khác. Lưu role và grant trong cùng một update. Từ chối grant khác rỗng trên role khác manager. Giữ cơ chế tạo khách thuê qua hợp đồng và bootstrap admin qua seed hiện có.
 
 ```python
@@ -48,7 +71,7 @@ building_access: list[BuildingGrant] = Field(default_factory=list)
 building_access: list[BuildingGrant] | None = None
 ```
 
-- [ ] Chuẩn hóa ID bằng helper hiện có, phát hiện trùng sau chuẩn hóa, kiểm tra sự tồn tại của toàn bộ tòa và gọi `create_staff(payload, role=UserRole.MANAGER)` từ `AuthService.register`. Chạy lại lệnh test trên, lưu thay đổi thành một commit riêng.
+- [ ] Chuẩn hóa ID bằng helper hiện có, phát hiện trùng sau chuẩn hóa, kiểm tra sự tồn tại của toàn bộ tòa trước khi lưu quyền. Chạy lại lệnh test trên, lưu thay đổi thành một commit riêng.
 
 ## Task 2 — Phạm vi đọc trước phân trang và tổng hợp
 
@@ -99,6 +122,10 @@ assert client.patch(room_outside_scope_url, headers=editor_headers,
 
 ## Task 4 — Gán quyền và hiển thị CMS
 
+- [ ] Kiểm thử màn đăng nhập và URL `/register` trong `frontend/src/App.test.tsx`. Xác nhận không còn liên kết hay form tự đăng ký, đăng nhập vẫn hoạt động và form giữ chỗ vẫn có trên trang chủ. Kiểm thử `UserManager.test.tsx` cho tạo thành công, báo trùng tài khoản, khóa nút khi đang lưu và giữ phiên admin. Chạy `cd frontend && npm test -- --run src/App.test.tsx src/components/organisms/UserManager.test.tsx` trước và sau thay đổi.
+- [ ] Gỡ `pages/RegisterPage.tsx`, `components/organisms/RegisterForm.tsx`, các export ở hai file `index.ts`, route trong `App.tsx` và liên kết trong `LoginForm.tsx` dưới `frontend/src`. Dọn hằng đăng ký tài khoản trong `constants/{api,config,strings}.ts`, bỏ `authApi.register` trong `api/endpoints.ts` và thunk đăng ký trong `store/slices/authSlice.ts`. Giữ xử lý phiên đăng nhập cho `login`.
+- [ ] Thêm nút “Tạo manager” tại `UserManager.tsx` trong trang chỉ dành cho admin. Đổi `RegisterRequest` thành `ManagerCreate` trong `types/models.ts`. Gửi đúng ba trường qua `usersApi.createManager` và thunk `createManager` trong `store/slices/usersSlice.ts`. Sau 201, xóa mật khẩu khỏi form, tải trang đầu danh sách và cho phép gán tòa bằng PATCH trên dòng mới. Nếu tải lại lỗi, hiển thị thao tác tải lại danh sách để tránh gửi lại POST. Giữ token và thông tin admin đang đăng nhập.
+
 - [ ] Thêm test với React Testing Library cho `UserManager.tsx` và `AdminSidebar.tsx`, dùng `frontend/src/test/utils.tsx`. Test lưu grant bằng một PATCH, bỏ hết bằng `[]`, và khi lưu lỗi không hiển thị quyền mới. Test 0 tòa không có menu theo tòa; 1 tòa tự chọn; 2 tòa không có switcher và request không gắn `building_id`; 3 tòa hiển thị ba lựa chọn và “Tất cả”. Test một tài khoản có cả tòa chỉ xem lẫn tòa được sửa ở cùng màn hình.
 - [ ] Viết test Redux trong `frontend/src/store/slices/buildingsSlice.test.ts` cho `selectedId` cũ thuộc user khác hoặc tòa vừa bị thu hồi. Test đi URL thẳng khi 0 tòa và refetch sau khi API từ chối truy cập do quyền thay đổi. Chạy `cd frontend && npm test -- --run src/components/organisms/UserManager.test.tsx src/components/organisms/AdminSidebar.test.tsx src/store/slices/buildingsSlice.test.ts`.
 - [ ] Thêm `BuildingGrant`, `User.building_access` và `UserUpdate.building_access` vào `frontend/src/types/models.ts` tương ứng schema backend. `UserManager.tsx` hiển thị danh sách tòa và quyền cho dòng manager, gửi danh sách đầy đủ bằng `updateUser` hiện có. Dùng `frontend/src/constants/strings.ts` cho nhãn “Chỉ xem” và “Xem và sửa”.
@@ -109,5 +136,5 @@ assert client.patch(room_outside_scope_url, headers=editor_headers,
 
 - [ ] Viết hướng dẫn phát hành trong `DEPLOY.md` và cập nhật `docs/database-schema.md`. Kiểm kê admin hiện hữu và tài khoản manager trước phát hành. Kiểm tra ít nhất một admin do người vận hành quản lý đăng nhập được. Lập danh sách gán theo email manager, ID tòa và mức quyền. Tạo bản sao dữ liệu phục vụ diễn tập ở môi trường thử nghiệm.
 - [ ] Đối soát các document thiếu hoặc có `building_id` không khớp, đặc biệt hợp đồng, hóa đơn, điện nước và thông báo trả phòng. Chỉ điền khi lần được quan hệ phòng hoặc hợp đồng lịch sử và đối chiếu đúng tòa; ghi báo cáo riêng cho bản ghi mơ hồ để admin xử lý. Kiểm tra logic `ensure_default` trong `backend/app/services/building.py` cùng dữ liệu cũ trước khi deploy để giá trị mặc định không cấp nhầm quyền manager. Test fixture cũ phải có cả bản ghi xác định được tòa và bản ghi không xác định được.
-- [ ] Diễn tập gán quyền qua UI admin, kiểm tra trường hợp Manager A sửa được Tòa 1, Manager B chỉ xem Tòa 2, Manager C chưa gán tòa, một manager có đúng 2 tòa và một manager có 3 tòa. Thu hồi quyền của tài khoản đang đăng nhập rồi gọi lại danh sách, hồ sơ và download bằng token cũ. Kiểm tra tenant và cron bằng các test hiện hành.
+- [ ] Diễn tập tạo manager qua UI admin, xác nhận manager mới có 0 tòa rồi gán quyền, kiểm tra trường hợp Manager A sửa được Tòa 1, Manager B chỉ xem Tòa 2, Manager C chưa gán tòa, một manager có đúng 2 tòa và một manager có 3 tòa. Thu hồi quyền của tài khoản đang đăng nhập rồi gọi lại danh sách, hồ sơ và download bằng token cũ. Kiểm tra tenant và cron bằng các test hiện hành.
 - [ ] Chạy `make check` từ gốc repo với MongoDB test và môi trường dev đã cấu hình. Xác nhận test không dùng DB vận hành và không gửi email thật. Commit tài liệu và thay đổi kiểm thử của task. Khi phát hành, gán quyền cho manager ngay sau khi bản mới sẵn sàng và kiểm tra trên tài khoản mẫu trước khi thông báo hoàn tất.

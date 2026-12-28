@@ -20,7 +20,11 @@ API danh sách và dashboard tính phạm vi từ user đã xác thực rồi m�
 
 Phòng, hợp đồng, thông báo trả phòng, điện nước, hóa đơn, cư dân, xe và bảng giá phải dùng tòa của bản ghi hoặc của bản ghi cha. Liên hệ có phòng đi theo tòa hiện tại của phòng. Liên hệ không có phòng hợp lệ chỉ hiển thị cho admin. Hợp đồng và hóa đơn cũ thiếu tòa chỉ mở cho manager khi xác định được tòa từ quan hệ đáng tin cậy sau khi đối soát dữ liệu. API công khai, API khách thuê và tác vụ tự động gửi hóa đơn tiếp tục dùng quyền riêng hiện có.
 
-Đăng ký công khai hiện tạo `admin`. Plan chọn giữ luồng đăng ký và chuyển tài khoản mới qua luồng này thành `manager` chưa được gán tòa. Admin hiện có giữ role và phải được người vận hành đối chiếu trước khi triển khai, vì repo không có dữ liệu để phân biệt admin hợp lệ với tài khoản từng tự đăng ký.
+## Tạo tài khoản manager
+
+Chỉ admin được tạo manager từ màn Quản lý người dùng. Admin nhập tên đăng nhập, email và mật khẩu. `POST /users` kiểm tra quyền admin, gán role `manager` tại backend và trả về hồ sơ với `building_access: []`. Admin tiếp tục gán tòa trên dòng tài khoản vừa tạo. Nếu bước gán quyền thất bại, tài khoản vẫn chưa có quyền theo tòa và admin có thể thử lưu quyền lại.
+
+Gỡ trang và form đăng ký tài khoản, liên kết từ màn đăng nhập và API `POST /auth/register`. Admin ban đầu được tạo qua seed hiện có. Tài khoản khách thuê vẫn được cấp qua hợp đồng. Form liên hệ giữ chỗ trên trang chủ tiếp tục hoạt động.
 
 ## Giao diện
 
@@ -38,4 +42,4 @@ Khi hiển thị nhiều tòa có quyền khác nhau, thao tác sửa trên mỗ
 - API và giao diện qua đủ các trường hợp manager có 0, 1, 2 hoặc từ 3 tòa, có cùng hoặc khác mức quyền.
 - Không lộ dữ liệu ngoài phạm vi qua bộ đếm, phân trang, tải file, hoặc các thao tác theo ID và bản ghi cha.
 - Thu hồi quyền có hiệu lực ở request tiếp theo với token cũ. Danh sách tòa đã thu hồi và dữ liệu đã lưu trong UI được làm mới ở lần đồng bộ tiếp theo.
-- Admin và khách thuê qua các test nghiệp vụ hiện có. Tài khoản tự đăng ký không thể trở thành admin.
+- Admin và khách thuê qua các test nghiệp vụ hiện có. Chỉ admin tạo được manager. Việc tạo manager giữ nguyên phiên admin. Đường dẫn đăng ký cũ không hiển thị form và API cũ không tạo được tài khoản.
