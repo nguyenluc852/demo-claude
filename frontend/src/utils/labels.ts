@@ -4,8 +4,9 @@
  * is spelled the same way everywhere.
  */
 import type { BadgeStatus } from '../components/atoms'
-import type { PublicRoom } from '../types/models'
+import type { ContractIntakeStatus, PublicRoom } from '../types/models'
 import {
+  CONTRACT_INTAKE_STATUS,
   CONTRACT_STATUS,
   INVOICE_STATUS,
   LEAD_STATUS,
@@ -24,6 +25,26 @@ import { formatDate } from './format'
 function lookup(map: Record<string, string>, key: string): string {
   return map[key] ?? key
 }
+
+const CONTRACT_INTAKE_TONES: Record<ContractIntakeStatus, BadgeStatus> = {
+  invited: 'neutral',
+  submitted: 'warning',
+  needs_revision: 'warning',
+  approving: 'warning',
+  approved: 'positive',
+  cancelled: 'neutral',
+}
+
+export function contractIntakeStatusLabel(status: ContractIntakeStatus) {
+  return STRINGS.contractIntake.status[status]
+}
+
+export function contractIntakeStatusTone(status: ContractIntakeStatus) {
+  return CONTRACT_INTAKE_TONES[status]
+}
+
+export const CONTRACT_INTAKE_STATUS_OPTIONS = Object.values(CONTRACT_INTAKE_STATUS)
+  .map((status) => [status, contractIntakeStatusLabel(status)] as const)
 
 const ROOM_STATUS_LABELS: Record<string, string> = {
   [ROOM_STATUS.available]: STRINGS.roomStatus.available,

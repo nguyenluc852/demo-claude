@@ -65,18 +65,14 @@ export function loadStoredToken(): string | null {
   return authToken
 }
 
-function authHeaders(): Record<string, string> {
-  return authToken ? { [HTTP_HEADER.authorization]: `${AUTH_SCHEME} ${authToken}` } : {}
-}
-
 async function send(path: string, init?: RequestInit): Promise<Response> {
   try {
-    const token = authToken
+    const token = init?.credentials === 'omit' ? null : authToken
     const response = await fetch(`${BASE_URL}${API_PREFIX}${path}`, {
       ...init,
       headers: {
         [HTTP_HEADER.contentType]: CONTENT_TYPE_JSON,
-        ...authHeaders(),
+        ...(token ? { [HTTP_HEADER.authorization]: `${AUTH_SCHEME} ${token}` } : {}),
         ...init?.headers,
       },
     })
@@ -114,11 +110,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export const apiClient = {
-  get: <T>(path: string): Promise<T> => request<T>(path, { method: HTTP_METHOD.get }),
+type RequestOptions = Pick<RequestInit, 'cache' | 'credentials' | 'headers' | 'signal'>
 
-  post: <T>(path: string, body?: unknown): Promise<T> =>
+export const apiClient = {
+  get: <T>(path: string, options?: RequestOptions): Promise<T> =>
+    request<T>(path, { ...options, method: HTTP_METHOD.get }),
+
+  post: <T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>
     request<T>(path, {
+      ...options,
       method: HTTP_METHOD.post,
       body: body === undefined ? undefined : JSON.stringify(body),
     }),

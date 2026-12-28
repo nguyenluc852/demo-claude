@@ -14,6 +14,15 @@ const dateFormatter = new Intl.DateTimeFormat(LOCALE, {
   year: 'numeric',
 })
 
+const dateTimeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
+export function formatDateTime(iso: string): string {
+  return dateTimeFormatter.format(new Date(iso))
+}
+
 export function formatMoney(amount: number): string {
   return currencyFormatter.format(amount)
 }
