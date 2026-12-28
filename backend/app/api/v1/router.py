@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     auth,
     buildings,
+    contract_intake,
     contracts,
     dashboard,
     health,
@@ -33,6 +34,8 @@ api_router.include_router(users.router)
 api_router.include_router(buildings.router)
 api_router.include_router(rooms.router)
 api_router.include_router(contracts.router)
+api_router.include_router(contract_intake.admin_router)
+api_router.include_router(contract_intake.public_router)
 api_router.include_router(household.staff_router)
 api_router.include_router(household.tenant_router)
 api_router.include_router(meters.router)

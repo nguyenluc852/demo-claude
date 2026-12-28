@@ -5,6 +5,7 @@ from app.common.schemas import DataResponse
 from app.core.constants import QueryParam, Route, Tag
 from app.core.messages import SuccessMessage
 from app.schemas.auth import (
+    ChangePasswordRequest,
     LoginRequest,
     MessageResponse,
     ResendVerificationRequest,
@@ -19,6 +20,14 @@ router = APIRouter(tags=[Tag.AUTH])
 @router.post(Route.AUTH_LOGIN, response_model=DataResponse[TokenResponse])
 async def login(payload: LoginRequest) -> DataResponse[TokenResponse]:
     return DataResponse(data=await auth_service.login(payload))
+
+
+@router.post(Route.AUTH_CHANGE_PASSWORD, response_model=DataResponse[MessageResponse])
+async def change_password(
+    payload: ChangePasswordRequest, user: CurrentUserDep
+) -> DataResponse[MessageResponse]:
+    await auth_service.change_password(user, payload)
+    return DataResponse(data=MessageResponse(message=SuccessMessage.PASSWORD_CHANGED))
 
 
 @router.get(Route.AUTH_ME, response_model=DataResponse[UserSchema])

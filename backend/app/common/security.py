@@ -29,11 +29,14 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(subject: str, role: str) -> str:
+def create_access_token(
+    subject: str, role: str, auth_version: int = AuthScheme.INITIAL_VERSION
+) -> str:
     expires_at = datetime.now(UTC) + timedelta(minutes=settings.jwt_expire_minutes)
     payload: dict[str, Any] = {
         AuthScheme.SUBJECT_CLAIM: subject,
         AuthScheme.ROLE_CLAIM: role,
+        AuthScheme.VERSION_CLAIM: auth_version,
         AuthScheme.EXPIRY_CLAIM: expires_at,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=AuthScheme.JWT_ALGORITHM)

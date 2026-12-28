@@ -32,12 +32,20 @@ async def set_admin_password() -> None:
             f"{Limits.PASSWORD_MAX} characters."
         )
 
+    if len(password.encode()) > Limits.BCRYPT_PASSWORD_MAX_BYTES:
+        raise SystemExit(
+            f"SEED_ADMIN_PASSWORD must be at most {Limits.BCRYPT_PASSWORD_MAX_BYTES} UTF-8 bytes."
+        )
+
     await mongo.connect()
     try:
         email = settings.seed_admin_email.lower()
         result = await mongo.get_collection(Collection.USERS).update_one(
             {Field.EMAIL: email},
-            {"$set": {Field.PASSWORD_HASH: hash_password(password)}},
+            {
+                "$set": {Field.PASSWORD_HASH: hash_password(password)},
+                "$inc": {Field.AUTH_VERSION: 1},
+            },
         )
         if result.matched_count == 0:
             raise SystemExit(

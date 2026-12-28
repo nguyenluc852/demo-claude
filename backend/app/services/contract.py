@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
 from app.common.documents import serialize, to_object_id
@@ -21,7 +22,7 @@ from app.common.exceptions import (
     NotFoundError,
 )
 from app.common.periods import today_utc
-from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus
+from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus, UserRole
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
@@ -32,8 +33,6 @@ from app.services.room import room_service
 from app.services.user import user_service
 
 logger = logging.getLogger(__name__)
-
-_LIVE_STATUSES = (ContractStatus.ACTIVE, ContractStatus.EXPIRING, ContractStatus.OVERDUE)
 
 
 def derive_status(current: str, end_date: datetime) -> str:
@@ -54,7 +53,7 @@ def _start_day(start: datetime) -> date:
     return start.astimezone(UTC).date() if start.tzinfo else start.date()
 
 
-async def _send_verification(email: str, token: str) -> None:
+async def _send_verification(email: str, token: str, *, sensitive: bool = False) -> None:
     """Mail the verification link, but never let the provider undo the signing.
 
     The contract, the room status and the tenant account are already written by
@@ -66,12 +65,10 @@ async def _send_verification(email: str, token: str) -> None:
     staff can send the link again.
     """
     try:
-        await send_verification_email(email, token)
+        await send_verification_email(email, token, sensitive=sensitive)
     except EmailDeliveryError:
         logger.warning(
-            "Contract signed for %s but the verification email was refused; "
-            "the tenant stays unverified until it is sent again.",
-            email,
+            "Contract verification email was refused. Staff can resend it."
         )
 
 
@@ -145,12 +142,12 @@ class ContractService:
         """Tenants may only edit while the lease runs; an ended one is read-only."""
         document = await self.get_document(contract_id)
         status = derive_status(str(document[Field.STATUS]), document["end_date"])
-        if status not in _LIVE_STATUSES:
+        if status not in ContractStatus.LIVE:
             raise ForbiddenError(ErrorMessage.CONTRACT_NOT_EDITABLE)
 
     async def active_for_room(self, room_id: str) -> dict[str, Any] | None:
         document: dict[str, Any] | None = await self._collection.find_one(
-            {Field.ROOM_ID: room_id, Field.STATUS: {"$in": _LIVE_STATUSES}}
+            {Field.ROOM_ID: room_id, Field.STATUS: {"$in": ContractStatus.LIVE}}
         )
         return document
 
@@ -160,6 +157,8 @@ class ContractService:
         *,
         allow_past_start: bool = False,
         access: BuildingAccess | None = None,
+        reserved_id: ObjectId | None = None,
+        expected_building_id: str | None = None,
     ) -> ContractSchema:
         """Sign a new lease.
 
@@ -174,23 +173,37 @@ class ContractService:
             access.require_write(building_id)
         if not building_id:
             raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+        if expected_building_id is not None and building_id != expected_building_id:
+            raise ConflictError(ErrorMessage.INTAKE_ROOM_MOVED)
         if not allow_past_start and _start_day(payload.start_date) < today_utc():
             raise BadRequestError(ErrorMessage.CONTRACT_START_IN_PAST)
         if await self.active_for_room(room_id) is not None:
             raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED)
 
+        if reserved_id is not None and room[Field.STATUS] != RoomStatus.AVAILABLE:
+            raise ConflictError(ErrorMessage.INTAKE_ROOM_UNAVAILABLE)
+
         candidate = await user_service.tenant_candidate(payload.tenant_email, access)
         document: dict[str, Any] = {
             **payload.model_dump(),
             Field.ROOM_ID: room_id,
-            "tenant_email": payload.tenant_email.lower(),
+            Field.TENANT_EMAIL: payload.tenant_email.lower(),
             # A snapshot of the room's building, so lists and revenue can be
             # scoped without joining back to the room.
             Field.BUILDING_ID: room.get(Field.BUILDING_ID),
             Field.STATUS: ContractStatus.ACTIVE,
             Field.CREATED_AT: datetime.now(UTC),
         }
-        result = await self._collection.insert_one(document)
+        if reserved_id is not None:
+            document[Field.ID] = reserved_id
+            document[Field.CONTRACT_CREATION_PENDING] = True
+        try:
+            result = await self._collection.insert_one(document)
+        except DuplicateKeyError as exc:
+            if reserved_id is not None and await self._collection.find_one({Field.ID: reserved_id}):
+                # An existing reserved ID is evidence for reconciliation.
+                raise
+            raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED) from exc
         document[Field.ID] = result.inserted_id
 
         rooms = get_collection(Collection.ROOMS)
@@ -211,15 +224,54 @@ class ContractService:
                 building_id=building_id,
             )
         except AppError:
-            await self._collection.delete_one(identity(document))
+            # Retain the live-room index entry until the room has been restored.
             await rooms.update_one(
                 {**identity(room), Field.STATUS: RoomStatus.OCCUPIED},
                 {"$set": {Field.STATUS: room[Field.STATUS]}},
             )
+            await self._collection.delete_one(identity(document))
             raise
+        if reserved_id is not None:
+            await self._release_creation(document)
         if token:
-            await _send_verification(payload.tenant_email, token)
+            await _send_verification(payload.tenant_email, token, sensitive=reserved_id is not None)
 
+        return await self._decorate(document)
+
+    async def _release_creation(self, document: dict[str, Any]) -> None:
+        await self._collection.update_one(
+            {**identity(document), Field.CONTRACT_CREATION_PENDING: True},
+            {"$unset": {Field.CONTRACT_CREATION_PENDING: ""}},
+        )
+
+    async def recover_creation(
+        self, reserved_id: ObjectId, room_id: str, building_id: str, email: str
+    ) -> ContractSchema | None:
+        """Read back a reserved contract only once all signing writes are present."""
+        document = await self._collection.find_one({
+            Field.ID: reserved_id,
+            Field.ROOM_ID: room_id,
+            Field.BUILDING_ID: building_id,
+            Field.TENANT_EMAIL: email,
+            Field.STATUS: {"$in": ContractStatus.LIVE},
+        })
+        if document is None:
+            return None
+        room = await get_collection(Collection.ROOMS).find_one({
+            Field.ID: ObjectId(room_id),
+            Field.BUILDING_ID: building_id,
+            Field.STATUS: RoomStatus.OCCUPIED,
+        })
+        account = await user_service.get_by_email(email)
+        if (
+            room is None
+            or account is None
+            or account.get(Field.ROLE) != UserRole.TENANT
+            or account.get(Field.CONTRACT_ID) != str(reserved_id)
+        ):
+            return None
+        if document.get(Field.CONTRACT_CREATION_PENDING):
+            await self._release_creation(document)
         return await self._decorate(document)
 
     async def update(
@@ -247,6 +299,7 @@ class ContractService:
                 **identity(existing),
                 Field.TENANT_EMAIL: existing[Field.TENANT_EMAIL],
                 Field.TENANT_BINDING_PENDING: {"$exists": False},
+                Field.CONTRACT_CREATION_PENDING: {"$exists": False},
             }
             write_guard = dict(guard)
             if Field.OCCUPANTS in changes:
@@ -262,7 +315,12 @@ class ContractService:
             # Claim the binding in the same write that publishes the new email.
             # Another patch or delete must wait until provisioning and detach finish.
             write = {**changes, Field.TENANT_BINDING_PENDING: True} if changing else changes
-            previous = await self._collection.find_one_and_update(write_guard, {"$set": write})
+            try:
+                previous = await self._collection.find_one_and_update(
+                    write_guard, {"$set": write}
+                )
+            except DuplicateKeyError as exc:
+                raise ConflictError(ErrorMessage.ROOM_ALREADY_OCCUPIED) from exc
             if previous is None:
                 if Field.OCCUPANTS not in changes or not await self._collection.find_one(guard):
                     raise ConflictError(ErrorMessage.RECORD_CHANGED)
@@ -323,6 +381,7 @@ class ContractService:
             Field.STATUS: existing[Field.STATUS],
             Field.TENANT_EMAIL: existing[Field.TENANT_EMAIL],
             Field.TENANT_BINDING_PENDING: {"$exists": False},
+            Field.CONTRACT_CREATION_PENDING: {"$exists": False},
         }
         result = await self._collection.delete_one(guard)
         if not result.deleted_count:

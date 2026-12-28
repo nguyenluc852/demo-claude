@@ -19,6 +19,7 @@ class Route:
 
     # Auth
     AUTH_LOGIN: Final = "/auth/login"
+    AUTH_CHANGE_PASSWORD: Final = "/auth/change-password"
     AUTH_ME: Final = "/auth/me"
     AUTH_VERIFY: Final = "/auth/verify"
     AUTH_RESEND_VERIFICATION: Final = "/auth/resend-verification"
@@ -41,6 +42,15 @@ class Route:
     CONTRACT_VEHICLE_DETAIL: Final = "/contracts/{contract_id}/vehicles/{vehicle_id}"
     CONTRACT_FINAL_INVOICE: Final = "/contracts/{contract_id}/final-invoice"
     CONTRACT_DOCUMENT: Final = "/contracts/{contract_id}/document"
+
+    CONTRACT_INTAKES: Final = "/contract-intakes"
+    CONTRACT_INTAKE_DETAIL: Final = "/contract-intakes/{intake_id}"
+    CONTRACT_INTAKE_REQUEST_REVISION: Final = "/contract-intakes/{intake_id}/request-revision"
+    CONTRACT_INTAKE_REISSUE: Final = "/contract-intakes/{intake_id}/reissue"
+    CONTRACT_INTAKE_CANCEL: Final = "/contract-intakes/{intake_id}/cancel"
+    CONTRACT_INTAKE_APPROVE: Final = "/contract-intakes/{intake_id}/approve"
+    PUBLIC_CONTRACT_INTAKE: Final = "/public/contract-intake"
+    CONTRACT_INTAKE_FORM: Final = "/contract-intake"
 
     # Meter readings
     METERS: Final = "/meters"
@@ -99,6 +109,7 @@ class Tag:
     USERS: Final = "users"
     ROOMS: Final = "rooms"
     CONTRACTS: Final = "contracts"
+    CONTRACT_INTAKES: Final = "contract-intakes"
     METERS: Final = "meters"
     INVOICES: Final = "invoices"
     SERVICES: Final = "services"
@@ -116,6 +127,7 @@ class Collection:
     USERS: Final = "users"
     ROOMS: Final = "rooms"
     CONTRACTS: Final = "contracts"
+    CONTRACT_INTAKES: Final = "contract_intakes"
     METER_READINGS: Final = "meter_readings"
     INVOICES: Final = "invoices"
     SERVICES: Final = "services"
@@ -135,6 +147,7 @@ class Field:
     EMAIL: Final = "email"
     USERNAME: Final = "username"
     PASSWORD_HASH: Final = "password_hash"
+    AUTH_VERSION: Final = "auth_version"
     ROLE: Final = "role"
     ROOM_ID: Final = "room_id"
     ROOM_NUMBER: Final = "room_number"
@@ -177,6 +190,13 @@ class Field:
     TENANT_PHONE: Final = "tenant_phone"
     TENANT_EMAIL: Final = "tenant_email"
     TENANT_BINDING_PENDING: Final = "tenant_binding_pending"
+    REVISION: Final = "revision"
+    TOKEN_DIGEST: Final = "token_digest"
+    EXPIRES_AT: Final = "expires_at"
+    SUBMISSION: Final = "submission"
+    CONTRACT_CREATION_PENDING: Final = "contract_creation_pending"
+    APPROVAL_STARTED_AT: Final = "approval_started_at"
+    APPROVAL_REVISION: Final = "approval_revision"
     LEAD_WRITE_PENDING: Final = "lead_write_pending"
 
 
@@ -211,6 +231,19 @@ class ContractStatus:
     ALL: Final = (ACTIVE, EXPIRING, TERMINATED, OVERDUE)
     # Stored statuses under which the lease still runs.
     LIVE: Final = (ACTIVE, EXPIRING, OVERDUE)
+    LIVE_ROOM_INDEX: Final = "live_contract_room"
+
+
+class IntakeStatus:
+    INVITED: Final = "invited"
+    SUBMITTED: Final = "submitted"
+    NEEDS_REVISION: Final = "needs_revision"
+    APPROVING: Final = "approving"
+    APPROVED: Final = "approved"
+    CANCELLED: Final = "cancelled"
+    ALL: Final = (INVITED, SUBMITTED, NEEDS_REVISION, APPROVING, APPROVED, CANCELLED)
+    OPEN: Final = (INVITED, NEEDS_REVISION)
+    CANCELLABLE: Final = (INVITED, SUBMITTED, NEEDS_REVISION)
 
 
 class PaymentCycle:
@@ -310,6 +343,7 @@ class Limits:
     ID_CARD_MAX: Final = 20
     PASSWORD_MIN: Final = 6
     PASSWORD_MAX: Final = 128
+    BCRYPT_PASSWORD_MAX_BYTES: Final = 72
     USERNAME_MIN: Final = 3
     USERNAME_MAX: Final = 50
     ROOM_NUMBER_MAX: Final = 20
@@ -343,6 +377,9 @@ class Business:
     # VND has no minor unit — every money value is rounded to a whole dong.
     MONEY_ROUNDING: Final = 0
     VERIFICATION_TOKEN_BYTES: Final = 32
+    INTAKE_TOKEN_BYTES: Final = 32
+    INTAKE_TOKEN_DAYS: Final = 7
+    INTAKE_INITIAL_REVISION: Final = 0
     PERIOD_FORMAT: Final = "%Y-%m"
     # A calendar day as the API exchanges it (`YYYY-MM-DD`).
     DATE_FORMAT: Final = "%Y-%m-%d"
@@ -394,6 +431,8 @@ class Header:
     AUTHORIZATION: Final = "Authorization"
     API_KEY: Final = "api-key"
     CRON_SECRET: Final = "X-Cron-Secret"
+    CONTRACT_INTAKE_TOKEN: Final = "X-Contract-Intake-Token"
+    NO_STORE: Final = "no-store"
     CONTENT_DISPOSITION: Final = "Content-Disposition"
     ATTACHMENT_TEMPLATE: Final = 'attachment; filename="{name}"'
 
@@ -404,6 +443,8 @@ class AuthScheme:
     SUBJECT_CLAIM: Final = "sub"
     ROLE_CLAIM: Final = "role"
     EXPIRY_CLAIM: Final = "exp"
+    VERSION_CLAIM: Final = Field.AUTH_VERSION
+    INITIAL_VERSION: Final = 0
 
 
 class AppMeta:

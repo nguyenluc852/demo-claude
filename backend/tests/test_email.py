@@ -109,3 +109,21 @@ async def test_unreachable_provider_raises_delivery_error(monkeypatch: Any, api_
     monkeypatch.setattr(httpx.AsyncClient, "__init__", _transport(handler))
     with pytest.raises(EmailDeliveryError):
         await send_email(TO, SUBJECT, BODY)
+
+
+async def test_sensitive_email_never_logs_the_body_or_recipient(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, api_key: None
+) -> None:
+    body = "<a href='https://example.com/contract-intake#token=fixture-only'>Link</a>"
+
+    def reject(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, text=f"Could not send to {TO}: {body}")
+
+    caplog.set_level("DEBUG", logger="app.services.email")
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", _transport(reject))
+    with pytest.raises(EmailDeliveryError):
+        await send_email(TO, SUBJECT, body, sensitive=True)
+
+    monkeypatch.setattr(settings, "brevo_api_key", "")
+    await send_email(TO, SUBJECT, body, sensitive=True)
+    assert TO not in caplog.text and "fixture-only" not in caplog.text
