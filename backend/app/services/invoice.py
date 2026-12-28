@@ -15,7 +15,8 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import canonical_id, serialize, to_object_id
+from app.common.building_access import BuildingIds, building_filter
+from app.common.documents import serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
     ConflictError,
@@ -255,8 +256,7 @@ class InvoiceService:
         period: str | None = None,
         contract_id: str | None = None,
         statuses: tuple[str, ...] | None = None,
-        building_id: str | None = None,
-    ) -> tuple[list[InvoiceSchema], int]:
+        building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> tuple[list[InvoiceSchema], int]:
         query: dict[str, Any] = {}
         if status:
             query[Field.STATUS] = status
@@ -266,8 +266,7 @@ class InvoiceService:
             query[Field.PERIOD] = period
         if contract_id:
             query[Field.CONTRACT_ID] = contract_id
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
 
         total: int = await self._collection.count_documents(query)
         cursor = (

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query
 
-from app.common.deps import StaffDep
+from app.common.deps import AccessDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import MeterFilter, Pagination, QueryParam, Route, Tag
 from app.schemas.meter import MeterReadingSave, MeterRow
@@ -11,14 +11,14 @@ router = APIRouter(tags=[Tag.METERS])
 
 @router.get(Route.METERS, response_model=PageResponse[MeterRow])
 async def meter_grid(
-    _: StaffDep,
+    access: AccessDep,
     period: str | None = Query(default=None, alias=QueryParam.PERIOD),
     tab: str = Query(default=MeterFilter.ALL, alias=QueryParam.FILTER),
     search: str = Query(default="", alias=QueryParam.SEARCH),
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
 ) -> PageResponse[MeterRow]:
     """One row per occupied room. Bounded by the room grid cap, not by paging."""
-    rows = await meter_service.grid(period, tab, search, building_id)
+    rows = await meter_service.grid(period, tab, search, allowed_building_ids=access.readable_ids(building_id))
     return PageResponse(
         data=rows,
         meta=PageMeta(
@@ -29,6 +29,6 @@ async def meter_grid(
 
 @router.put(Route.METER_DETAIL, response_model=DataResponse[MeterRow])
 async def save_reading(
-    room_id: str, payload: MeterReadingSave, _: StaffDep
+    room_id: str, payload: MeterReadingSave, access: AccessDep
 ) -> DataResponse[MeterRow]:
     return DataResponse(data=await meter_service.save(room_id, payload))

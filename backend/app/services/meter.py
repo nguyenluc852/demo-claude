@@ -7,6 +7,7 @@ two stay in step without a separate "generate invoices" step.
 from datetime import UTC, datetime
 from typing import Any
 
+from app.common.building_access import BuildingIds, building_filter
 from app.common.documents import serialize
 from app.common.exceptions import BadRequestError, NotFoundError
 from app.common.periods import Proration, current_period, previous_period
@@ -49,15 +50,15 @@ class MeterService:
     def _collection(self) -> Any:
         return get_collection(Collection.METER_READINGS)
 
-    async def _reading(self, room_id: str, period: str) -> dict[str, Any] | None:
+    async def _reading(self, room_id: str, period: str, building_id: str) -> dict[str, Any] | None:
         document: dict[str, Any] | None = await self._collection.find_one(
-            {Field.ROOM_ID: room_id, Field.PERIOD: period}
+            {Field.ROOM_ID: room_id, Field.PERIOD: period,Field.BUILDING_ID:building_id}
         )
         return document
 
-    async def _carried_forward(self, room_id: str, period: str) -> tuple[float, float]:
+    async def _carried_forward(self, room_id: str, period: str, building_id: str) -> tuple[float, float]:
         """Last period's closing numbers become this period's opening numbers."""
-        previous = await self._reading(room_id, previous_period(period))
+        previous = await self._reading(room_id, previous_period(period),building_id)
         if previous is None:
             return 0.0, 0.0
         return (
@@ -70,28 +71,26 @@ class MeterService:
         period: str | None = None,
         tab: str = MeterFilter.ALL,
         search: str = "",
-        building_id: str | None = None,
-    ) -> list[MeterRow]:
+        building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> list[MeterRow]:
         """One row per occupied room, both meters side by side."""
         target = period or current_period()
 
+        rooms, _ = await room_service.list(0, Pagination.GRID_SIZE, building_id=building_id, allowed_building_ids=allowed_building_ids)
+        query = building_filter(allowed_building_ids, building_id)
+        query.update({Field.ROOM_ID: {"$in":[room.id for room in rooms]}, Field.STATUS: {"$in": _LIVE_STATUSES}})
         contracts = get_collection(Collection.CONTRACTS)
-        by_room: dict[str, dict[str, Any]] = {}
-        async for contract in contracts.find({Field.STATUS: {"$in": _LIVE_STATUSES}}):
-            by_room[str(contract[Field.ROOM_ID])] = contract
-
-        rooms, _ = await room_service.list(0, Pagination.GRID_SIZE, building_id=building_id)
+        by_room = {str(doc[Field.ROOM_ID]):doc async for doc in contracts.find(query)}
         invoices = get_collection(Collection.INVOICES)
 
         rows: list[MeterRow] = []
         for room in rooms:
             contract = by_room.get(room.id)
-            if contract is None:
+            if contract is None or contract.get(Field.BUILDING_ID) != room.building_id:
                 continue
 
-            reading = await self._reading(room.id, target)
+            reading = await self._reading(room.id, target,room.building_id)
             if reading is None:
-                electric_old, water_old = await self._carried_forward(room.id, target)
+                electric_old, water_old = await self._carried_forward(room.id, target,room.building_id)
                 electric_new = water_new = None
             else:
                 electric_old = float(reading.get("electric_old", 0))
@@ -99,10 +98,10 @@ class MeterService:
                 electric_new = reading.get("electric_new")
                 water_new = reading.get("water_new")
 
-            invoice = await invoices.find_one({Field.ROOM_ID: room.id, Field.PERIOD: target})
+            invoice = await invoices.find_one({Field.ROOM_ID: room.id, Field.PERIOD: target,Field.BUILDING_ID:room.building_id})
 
             row = MeterRow(
-                room_id=room.id,
+                building_id=room.building_id,room_id=room.id,
                 room_number=room.room_number,
                 floor=room.floor,
                 contract_id=str(contract[Field.ID]),
@@ -132,6 +131,7 @@ class MeterService:
         back into a full month.
         """
         room = await room_service.get_document(room_id)
+        building_id = room[Field.BUILDING_ID]
         contract = await get_collection(Collection.CONTRACTS).find_one(
             {Field.ROOM_ID: room_id, Field.STATUS: {"$in": _LIVE_STATUSES}}
         )
@@ -147,9 +147,9 @@ class MeterService:
             await invoice_service.find_for_period(room_id, period), contract_id
         )
 
-        existing = await self._reading(room_id, period)
+        existing = await self._reading(room_id, period, building_id)
         if existing is None:
-            electric_old, water_old = await self._carried_forward(room_id, period)
+            electric_old, water_old = await self._carried_forward(room_id, period,building_id)
         else:
             electric_old = float(existing.get("electric_old", 0))
             water_old = float(existing.get("water_old", 0))
@@ -173,7 +173,7 @@ class MeterService:
             "recorded_at": datetime.now(UTC),
         }
         await self._collection.update_one(
-            {Field.ROOM_ID: room_id, Field.PERIOD: period}, {"$set": document}, upsert=True
+            {Field.ROOM_ID: room_id, Field.PERIOD: period,Field.BUILDING_ID:building_id}, {"$set": document}, upsert=True
         )
 
         # Only a period with both meters closed can be billed.
@@ -194,10 +194,10 @@ class MeterService:
             )
 
         invoice = await get_collection(Collection.INVOICES).find_one(
-            {Field.ROOM_ID: room_id, Field.PERIOD: period}
+            {Field.ROOM_ID: room_id, Field.PERIOD: period,Field.BUILDING_ID:building_id}
         )
         return MeterRow(
-            room_id=room_id,
+            building_id=building_id,room_id=room_id,
             room_number=str(room[Field.ROOM_NUMBER]),
             floor=int(room[Field.FLOOR]),
             contract_id=str(contract[Field.ID]),

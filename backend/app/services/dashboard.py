@@ -1,8 +1,6 @@
 """Aggregates behind the admin dashboard: occupancy counters and the revenue chart."""
 
-from typing import Any
-
-from app.common.documents import canonical_id
+from app.common.building_access import BuildingIds, building_filter
 from app.common.money import to_vnd
 from app.common.periods import current_period, recent_periods
 from app.core.constants import (
@@ -21,21 +19,12 @@ _UNSETTLED = (InvoiceStatus.DRAFT, InvoiceStatus.SENT, InvoiceStatus.UNPAID,
               InvoiceStatus.PARTIALLY_PAID)
 
 
-def _scope(building_id: str | None) -> dict[str, Any]:
-    """The filter every query starts from: one building, or all of them.
-
-    Contracts and invoices carry the room's building as a snapshot, so each
-    collection is filtered directly rather than joined back to its room.
-    """
-    return {Field.BUILDING_ID: canonical_id(building_id)} if building_id else {}
-
-
 class DashboardService:
-    async def summary(self, building_id: str | None = None) -> DashboardSummary:
+    async def summary(self, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> DashboardSummary:
         rooms = get_collection(Collection.ROOMS)
         contracts = get_collection(Collection.CONTRACTS)
         invoices = get_collection(Collection.INVOICES)
-        scope = _scope(building_id)
+        scope = building_filter(allowed_building_ids, building_id)
 
         total_rooms: int = await rooms.count_documents(scope)
         counts: dict[str, int] = {}
@@ -79,7 +68,7 @@ class DashboardService:
         )
 
     async def revenue(
-        self, months: int = Business.REVENUE_MONTHS, building_id: str | None = None
+        self, months: int = Business.REVENUE_MONTHS, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None
     ) -> RevenueSeries:
         """Rent and service income per period, split so the chart can stack them."""
         periods = recent_periods(months)
@@ -88,7 +77,7 @@ class DashboardService:
         }
 
         invoices = get_collection(Collection.INVOICES)
-        cursor = invoices.find({**_scope(building_id), Field.PERIOD: {"$in": periods}})
+        cursor = invoices.find({**building_filter(allowed_building_ids, building_id), Field.PERIOD: {"$in": periods}})
         async for invoice in cursor:
             bucket = buckets[str(invoice[Field.PERIOD])]
             room_charge = float(invoice.get("room_charge", 0))

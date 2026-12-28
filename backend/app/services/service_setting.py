@@ -13,6 +13,7 @@ one, and importing it back would be circular.
 from datetime import UTC, datetime
 from typing import Any
 
+from app.common.building_access import BuildingIds, building_filter
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import (
@@ -147,11 +148,9 @@ class ServiceSettingService:
                 )
 
     async def list(
-        self, offset: int, limit: int, building_id: str | None = None
-    ) -> tuple[list[ServiceSchema], int]:
+        self, offset: int, limit: int, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> tuple[list[ServiceSchema], int]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)

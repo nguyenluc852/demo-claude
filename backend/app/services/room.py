@@ -11,7 +11,8 @@ from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import canonical_id, serialize, to_object_id
+from app.common.building_access import BuildingIds, building_filter
+from app.common.documents import serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
@@ -42,11 +43,10 @@ class RoomService:
 
     @staticmethod
     def _query(
-        status: str | None, search: str | None, building_id: str | None = None
+        status: str | None, search: str | None, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None
     ) -> dict[str, Any]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         if status:
             query[Field.STATUS] = status
         if search:
@@ -59,9 +59,9 @@ class RoomService:
         limit: int,
         status: str | None = None,
         search: str | None = None,
-        building_id: str | None = None,
+        building_id: str | None = None, *, allowed_building_ids: BuildingIds = None,
     ) -> RoomPage:
-        query = self._query(status, search, building_id)
+        query = self._query(status, search, building_id, allowed_building_ids=allowed_building_ids)
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)
@@ -71,10 +71,10 @@ class RoomService:
         )
         return [RoomSchema.model_validate(serialize(doc)) async for doc in cursor], total
 
-    async def grid(self, limit: int, building_id: str | None = None) -> GridItems:
+    async def grid(self, limit: int, building_id: str | None = None, *, allowed_building_ids: BuildingIds = None) -> GridItems:
         """Rooms plus the tenant currently in them, for the colour-coded board."""
         cursor = (
-            self._collection.find(self._query(None, None, building_id))
+            self._collection.find(self._query(None, None, building_id, allowed_building_ids=allowed_building_ids))
             .sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)])
             .limit(limit)
         )
@@ -82,7 +82,7 @@ class RoomService:
 
         contracts = get_collection(Collection.CONTRACTS)
         active_cursor = contracts.find(
-            {Field.STATUS: {"$in": [ContractStatus.ACTIVE, ContractStatus.EXPIRING,
+            {**building_filter(allowed_building_ids, building_id), Field.ROOM_ID: {"$in":[r["id"] for r in rooms]}, Field.STATUS: {"$in": [ContractStatus.ACTIVE, ContractStatus.EXPIRING,
                                     ContractStatus.OVERDUE]}}
         )
         by_room: dict[str, dict[str, Any]] = {}

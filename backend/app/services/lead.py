@@ -4,8 +4,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 
-from app.common.documents import serialize, to_object_id
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter
+from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import NotFoundError
 from app.core.constants import Collection, Field, LeadStatus
 from app.core.messages import ErrorMessage
@@ -21,10 +23,12 @@ class LeadService:
     async def _decorate(self, document: dict[str, Any]) -> LeadSchema:
         data = serialize(document)
         room_id = data.get(Field.ROOM_ID)
-        if room_id:
+        data[Field.BUILDING_ID] = None
+        if room_id and ObjectId.is_valid(str(room_id)):
             room = await get_collection(Collection.ROOMS).find_one(
                 {Field.ID: ObjectId(str(room_id))}
             )
+            data[Field.BUILDING_ID] = room.get(Field.BUILDING_ID) if room else None
             data[Field.ROOM_NUMBER] = room.get(Field.ROOM_NUMBER) if room else None
         return LeadSchema.model_validate(data)
 
@@ -35,34 +39,48 @@ class LeadService:
             Field.STATUS: LeadStatus.NEW,
             Field.CREATED_AT: datetime.now(UTC),
         }
+        if payload.room_id:
+            document[Field.ROOM_ID] = canonical_id(payload.room_id)
         result = await self._collection.insert_one(document)
         document[Field.ID] = result.inserted_id
         return await self._decorate(document)
 
     async def list(
-        self, offset: int, limit: int, status: str | None = None
+        self, offset: int, limit: int, status: str | None = None, *, allowed_building_ids: BuildingIds = None
     ) -> tuple[list[LeadSchema], int]:
-        query: dict[str, Any] = {Field.STATUS: status} if status else {}
-        total: int = await self._collection.count_documents(query)
-        cursor = self._collection.find(query).sort(Field.CREATED_AT, -1).skip(offset).limit(limit)
-        return [await self._decorate(doc) async for doc in cursor], total
+        # Resolve even old mixed-case ids. A broken link remains visible to admins.
+        pipeline = [
+            {"$match": {Field.STATUS: status} if status else {}},
+            {"$set":{"room_key":{"$convert":{"input":"$room_id","to":"objectId","onError":None,"onNull":None}}}},
+            {"$lookup":{"from":Collection.ROOMS,"localField":"room_key","foreignField":Field.ID,"as":"room"}},
+            {"$set":{Field.BUILDING_ID:{"$first":"$room.building_id"},Field.ROOM_NUMBER:{"$first":"$room.room_number"}}},
+            {"$match":building_filter(allowed_building_ids)},
+            {"$facet":{"rows":[{"$sort":{Field.CREATED_AT:-1,Field.ID:-1}},{"$skip":offset},{"$limit":limit},{"$unset":["room","room_key"]}],"counts":[{"$count":"total"}]}},
+        ]
+        page = (await self._collection.aggregate(pipeline).to_list(length=1))[0]
+        total = page["counts"][0]["total"] if page["counts"] else 0
+        return [LeadSchema.model_validate(serialize(doc)) for doc in page["rows"]],total
 
-    async def update(self, lead_id: str, payload: LeadUpdate) -> LeadSchema:
-        object_id = to_object_id(lead_id, ErrorMessage.LEAD_NOT_FOUND)
-        result = await self._collection.update_one(
-            {Field.ID: object_id}, {"$set": payload.model_dump()}
-        )
-        if result.matched_count == 0:
-            raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
-        document = await self._collection.find_one({Field.ID: object_id})
+    async def _guard(self, lead_id: str, access: BuildingAccess) -> dict[str,Any]:
+        document = await self._collection.find_one({Field.ID: to_object_id(lead_id, ErrorMessage.LEAD_NOT_FOUND)})
         if document is None:
             raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
-        return await self._decorate(document)
+        lead = await self._decorate(document)
+        access.require_write(lead.building_id)
+        return {Field.ID:document[Field.ID],Field.ROOM_ID:document.get(Field.ROOM_ID)}
 
-    async def delete(self, lead_id: str) -> None:
-        result = await self._collection.delete_one(
-            {Field.ID: to_object_id(lead_id, ErrorMessage.LEAD_NOT_FOUND)}
+    async def update(self, lead_id: str, payload: LeadUpdate, access: BuildingAccess) -> LeadSchema:
+        document = await self._collection.find_one_and_update(
+            await self._guard(lead_id,access), {"$set": payload.model_dump()},return_document=ReturnDocument.AFTER
         )
+        if document is None:
+            raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
+        lead = await self._decorate(document)
+        access.require_write(lead.building_id)
+        return lead
+
+    async def delete(self, lead_id: str, access: BuildingAccess) -> None:
+        result = await self._collection.delete_one(await self._guard(lead_id,access))
         if result.deleted_count == 0:
             raise NotFoundError(ErrorMessage.LEAD_NOT_FOUND)
 

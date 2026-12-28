@@ -14,6 +14,7 @@ from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.common.building_access import BuildingIds, building_filter
 from app.common.documents import canonical_id, serialize, to_object_id
 from app.common.exceptions import NotFoundError
 from app.core.constants import Business, Collection, ContractStatus, Field, Limits, NoticeStatus
@@ -127,11 +128,9 @@ class MoveOutService:
         offset: int,
         limit: int,
         building_id: str | None = None,
-        status: str | None = None,
-    ) -> tuple[NoticeList, int]:
+        status: str | None = None, *, allowed_building_ids: BuildingIds = None) -> tuple[NoticeList, int]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         if status:
             query[Field.STATUS] = status
 

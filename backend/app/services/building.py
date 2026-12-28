@@ -16,6 +16,7 @@ from typing import Any
 
 from bson import ObjectId
 
+from app.common.building_access import BuildingIds
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import ConflictError, NotFoundError
 from app.core.constants import Business, Collection, Field
@@ -43,8 +44,9 @@ class BuildingService:
     def _collection(self) -> Any:
         return get_collection(Collection.BUILDINGS)
 
-    async def list(self, limit: int) -> Buildings:
-        cursor = self._collection.find({}).sort(Field.ID, 1).limit(limit)
+    async def list(self, limit: int, *, allowed_building_ids: BuildingIds = None) -> Buildings:
+        query = {} if allowed_building_ids is None else {Field.ID: {"$in":[ObjectId(i) for i in allowed_building_ids if ObjectId.is_valid(i)]}}
+        cursor = self._collection.find(query).sort(Field.ID, 1).limit(limit)
         return [BuildingSchema.model_validate(serialize(doc)) async for doc in cursor]
 
     async def names(self) -> dict[str, str]:
