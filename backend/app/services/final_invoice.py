@@ -8,6 +8,7 @@ taken afterwards: meters can only be recorded while the contract is live.
 
 from datetime import datetime
 
+from app.common.building_access import BuildingAccess
 from app.common.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.common.periods import current_period, format_period, proration_for
 from app.core.constants import Business, ContractStatus, Field, InvoiceStatus
@@ -20,8 +21,10 @@ from app.services.meter import meter_service
 
 
 class FinalInvoiceService:
-    async def issue(self, contract_id: str, payload: FinalInvoiceInput) -> InvoiceSchema:
-        contract = await contract_service.get_document(contract_id)  # 404s on an unknown id
+    async def issue(
+        self, contract_id: str, payload: FinalInvoiceInput, access: BuildingAccess
+    ) -> InvoiceSchema:
+        contract = await contract_service.authorize(contract_id, access, write=True)
         if contract[Field.STATUS] not in ContractStatus.LIVE:
             raise NotFoundError(ErrorMessage.METER_NO_ACTIVE_CONTRACT)
 
@@ -38,6 +41,8 @@ class FinalInvoiceService:
             raise BadRequestError(ErrorMessage.FINAL_INVOICE_DATE_FUTURE)
         # Checked before anything is written: an issued invoice is never rebuilt.
         existing = await invoice_service.find_for_period(room_id, period)
+        if existing and existing.get(Field.BUILDING_ID) != contract.get(Field.BUILDING_ID):
+            raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
         if existing is not None and existing[Field.STATUS] != InvoiceStatus.DRAFT:
             raise ConflictError(ErrorMessage.FINAL_INVOICE_ALREADY_ISSUED)
 
@@ -47,11 +52,13 @@ class FinalInvoiceService:
                 period=period, electric_new=payload.electric_new, water_new=payload.water_new
             ),
             proration,
+            access=access,
+            expected_contract_id=str(contract[Field.ID]),
         )
         invoice = await invoice_service.find_for_period(room_id, period)
         if invoice is None:  # pragma: no cover — save() always bills both meters
             raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
-        return await invoice_service.get(str(invoice[Field.ID]))
+        return await invoice_service.get(str(invoice[Field.ID]), access=access, write=True)
 
 
 final_invoice_service = FinalInvoiceService()

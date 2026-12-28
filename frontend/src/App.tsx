@@ -1,7 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
-import { AdminSidebar, RequireRole } from './components/organisms'
-import { AdminLayout } from './components/templates'
+import { AdminShell, RequireRole } from './components/organisms'
 import { ROUTE_PATH, USER_ROLE } from './constants'
 import {
   BuildingsPage,
@@ -14,7 +13,6 @@ import {
   LoginPage,
   MetersPage,
   NotFoundPage,
-  RegisterPage,
   RoomsPage,
   ServicesPage,
   TenantPage,
@@ -31,7 +29,7 @@ const TENANT_ONLY = [USER_ROLE.tenant] as const
 function adminRoute(element: React.ReactNode, roles: readonly string[] = STAFF_ROLES) {
   return (
     <RequireRole roles={roles}>
-      <AdminLayout sidebar={<AdminSidebar />}>{element}</AdminLayout>
+      <AdminShell>{element}</AdminShell>
     </RequireRole>
   )
 }
@@ -42,7 +40,6 @@ export default function App() {
       <Routes>
         <Route path={ROUTE_PATH.home} element={<HomePage />} />
         <Route path={ROUTE_PATH.login} element={<LoginPage />} />
-        <Route path={ROUTE_PATH.register} element={<RegisterPage />} />
         <Route path={ROUTE_PATH.verifyEmail} element={<VerifyEmailPage />} />
 
         <Route path={ROUTE_PATH.admin} element={adminRoute(<DashboardPage />)} />

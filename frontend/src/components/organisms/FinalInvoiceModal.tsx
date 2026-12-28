@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { SLICE, STRINGS } from '../../constants'
+import { useBuildingAccess } from './useBuildingAccess'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { issueFinalInvoice, resetFinalInvoice } from '../../store/slices/contractsSlice'
 import type { Contract } from '../../types/models'
@@ -17,6 +18,7 @@ interface FinalInvoiceModalProps {
 /** Closes a contract's last month: rent and fixed fees by days lived, meters by reading. */
 export function FinalInvoiceModal({ contract, onClose }: FinalInvoiceModalProps) {
   const dispatch = useAppDispatch()
+  const { roomLabel } = useBuildingAccess()
   const { finalSubmitting, finalInvoice, finalError } = useAppSelector(
     (state) => state[SLICE.contracts],
   )
@@ -51,7 +53,7 @@ export function FinalInvoiceModal({ contract, onClose }: FinalInvoiceModalProps)
 
   return (
     <Modal
-      title={`${STRINGS.finalInvoice.heading} · ${contract.room_number ?? ''}`}
+      title={`${STRINGS.finalInvoice.heading} · ${roomLabel(contract)}`}
       onClose={onClose}
       busy={finalSubmitting}
       busyLabel={STRINGS.finalInvoice.submitting}

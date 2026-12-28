@@ -21,6 +21,12 @@ class AppError(Exception):
             self.message = message
 
 
+class ValidationError(AppError):
+    status_code = 422
+    code = ErrorCode.VALIDATION_ERROR
+    message = ErrorMessage.INVALID_GRANTS
+
+
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
     code = ErrorCode.NOT_FOUND

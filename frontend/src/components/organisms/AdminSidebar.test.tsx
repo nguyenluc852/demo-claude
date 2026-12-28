@@ -2,7 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { API_ROUTES, QUERY_PARAM, ROUTE_PATH, STRINGS, USER_ROLE } from '../../constants'
+import { API_ROUTES, BUILDING_ACCESS, QUERY_PARAM, ROUTE_PATH, STRINGS, USER_ROLE } from '../../constants'
+import { fetchBuildings } from '../../store/slices/buildingsSlice'
 import { fetchMe } from '../../store/slices/authSlice'
 import { makeStore, renderWithStore, stubMemoryStorage } from '../../test/utils'
 import type { User } from '../../types/models'
@@ -15,6 +16,7 @@ function makeUser(role: string): User {
     username: 'operator',
     email: 'operator@example.com',
     role,
+    building_access: BUILDINGS.map((b) => ({ building_id: b.id, access: BUILDING_ACCESS.view })),
     email_verified: true,
     phone: null,
     contract_id: null,
@@ -27,12 +29,12 @@ const BUILDINGS = [
   { id: 'b2', name: 'Toa B', address: null, created_at: '2026-01-01T00:00:00' },
 ]
 
-/** Answers the building list the sidebar loads on mount, and records every URL. */
+/** Records room requests after the shell has loaded buildings. */
 function stubFetch() {
   const fetchMock = vi.fn(async (_url: string) => ({
     ok: true,
     status: 200,
-    json: async () => ({ data: BUILDINGS, meta: { page: 1, size: 200, total: 2 } }),
+    json: async () => ({ data: [], meta: { page: 1, size: 200, total: 2 } }),
   }))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -54,6 +56,7 @@ afterEach(() => {
 function renderSidebar(role: string = USER_ROLE.admin) {
   const store = makeStore()
   store.dispatch(fetchMe.fulfilled(makeUser(role), '', undefined))
+  store.dispatch(fetchBuildings.fulfilled(BUILDINGS, ''))
   return renderWithStore(<AdminSidebar />, store, { initialEntries: [ROUTE_PATH.admin] })
 }
 
@@ -158,6 +161,7 @@ describe('AdminSidebar building switcher', () => {
     const fetchMock = stubFetch()
     const store = makeStore()
     store.dispatch(fetchMe.fulfilled(makeUser(USER_ROLE.admin), '', undefined))
+    store.dispatch(fetchBuildings.fulfilled(BUILDINGS, ''))
     renderWithStore(
       <>
         <AdminSidebar />
@@ -184,5 +188,45 @@ describe('AdminSidebar building switcher', () => {
         ),
       ).toBe(true),
     )
+  })
+})
+
+describe('manager building scope', () => {
+  const all = [...BUILDINGS, { ...BUILDINGS[0], id: 'b3', name: 'Toa C' }]
+
+  it.each([0, 1, 2, 3])('gates navigation and the switcher for %i buildings', async (count) => {
+    const fetchMock = stubFetch()
+    const store = makeStore()
+    const user = makeUser(USER_ROLE.manager)
+    user.building_access = all.slice(0, count).map((b) => ({
+      building_id: b.id, access: BUILDING_ACCESS.view,
+    }))
+    store.dispatch(fetchMe.fulfilled(user, '', undefined))
+    store.dispatch(fetchBuildings.fulfilled(all, ''))
+    renderWithStore(
+      <>
+        <AdminSidebar />
+        {count > 0 && <RoomManager />}
+      </>,
+      store,
+      { initialEntries: [ROUTE_PATH.admin] },
+    )
+    expect(!!screen.queryByRole('link', { name: STRINGS.nav.rooms })).toBe(count > 0)
+    expect(!!screen.queryByRole('button', { name: STRINGS.nav.menu })).toBe(count > 0)
+    if (!count) expect(sidebar()).toHaveAttribute('data-menu-open', String(true))
+    expect(screen.queryByRole('button', { name: STRINGS.room.addAction })).toBeNull()
+    expect(store.getState().buildings.selectedId).toBe(count === 1 ? all[0].id : null)
+    if (count === 3) {
+      expect(screen.getAllByRole('option')).toHaveLength(4)
+      expect(screen.getByRole('option', { name: STRINGS.buildings.all })).toBeInTheDocument()
+      for (const b of all) expect(screen.getByRole('option', { name: b.name })).toBeInTheDocument()
+    } else {
+      expect(screen.queryByLabelText(STRINGS.buildings.switcherLabel)).toBeNull()
+    }
+    if (count) {
+      await screen.findByText(STRINGS.room.empty)
+      const [url] = fetchMock.mock.calls[0]
+      expect(url.includes(QUERY_PARAM.buildingId)).toBe(count === 1)
+    }
   })
 })

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.common.deps import AdminDep, StaffDep
+from app.common.deps import AccessDep, AdminDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import Pagination, Route, Tag
 from app.schemas.building import BuildingCreate, BuildingSchema, BuildingUpdate
@@ -10,9 +10,13 @@ router = APIRouter(tags=[Tag.BUILDINGS])
 
 
 @router.get(Route.BUILDINGS, response_model=PageResponse[BuildingSchema])
-async def list_buildings(_: StaffDep) -> PageResponse[BuildingSchema]:
-    """Every building, for the CMS switcher. Capped like the room grid."""
-    buildings = await building_service.list(Pagination.GRID_SIZE)
+async def list_buildings(
+    access: AccessDep, building_id: str | None = None
+) -> PageResponse[BuildingSchema]:
+    """Accessible buildings for the CMS switcher. Capped like the room grid."""
+    buildings = await building_service.list(
+        Pagination.GRID_SIZE, allowed_building_ids=access.readable_ids(building_id)
+    )
     return PageResponse(
         data=buildings,
         meta=PageMeta(

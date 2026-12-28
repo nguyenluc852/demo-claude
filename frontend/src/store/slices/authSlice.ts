@@ -4,7 +4,7 @@ import { authApi } from '../../api/endpoints'
 import { loadStoredToken, setAuthToken } from '../../api/client'
 import { SLICE, STATUS, STRINGS } from '../../constants'
 import type { RequestStatus } from '../../types/api'
-import type { LoginRequest, RegisterRequest, User } from '../../types/models'
+import type { LoginRequest, User } from '../../types/models'
 
 interface AuthState {
   user: User | null
@@ -32,19 +32,15 @@ export const login = createAsyncThunk(`${SLICE.auth}/login`, async (payload: Log
   return response.data
 })
 
-export const register = createAsyncThunk(
-  `${SLICE.auth}/register`,
-  async (payload: RegisterRequest) => {
-    const response = await authApi.register(payload)
-    return response.data
+/** Restores the session on reload by trading the stored token for its user. */
+export const fetchMe = createAsyncThunk(
+  `${SLICE.auth}/me`,
+  async () => (await authApi.me()).data,
+  {
+    condition: (_, { getState }) =>
+      (getState() as StateWithAuth)[SLICE.auth].status !== STATUS.loading,
   },
 )
-
-/** Restores the session on reload by trading the stored token for its user. */
-export const fetchMe = createAsyncThunk(`${SLICE.auth}/me`, async () => {
-  const response = await authApi.me()
-  return response.data
-})
 
 /** The state this thunk inspects, spelled out here so the slice does not have
  *  to import RootState from the store that imports it. */
@@ -90,24 +86,22 @@ const authSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    for (const thunk of [login, register]) {
-      builder
-        .addCase(thunk.pending, (state) => {
-          state.submitting = true
-          state.error = null
-        })
-        .addCase(thunk.fulfilled, (state, action) => {
-          setAuthToken(action.payload.access_token)
-          state.submitting = false
-          state.status = STATUS.succeeded
-          state.token = action.payload.access_token
-          state.user = action.payload.user
-        })
-        .addCase(thunk.rejected, (state, action) => {
-          state.submitting = false
-          state.error = action.error.message ?? STRINGS.errors.generic
-        })
-    }
+    builder
+      .addCase(login.pending, (state) => {
+        state.submitting = true
+        state.error = null
+      })
+      .addCase(login.fulfilled, (state, action) => {
+        setAuthToken(action.payload.access_token)
+        state.submitting = false
+        state.status = STATUS.succeeded
+        state.token = action.payload.access_token
+        state.user = action.payload.user
+      })
+      .addCase(login.rejected, (state, action) => {
+        state.submitting = false
+        state.error = action.error.message ?? STRINGS.errors.generic
+      })
 
     builder
       .addCase(fetchMe.pending, (state) => {

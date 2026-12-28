@@ -1,8 +1,8 @@
-"""Move-out notices. Tenants give their own; staff read and acknowledge them all."""
+"""Move-out notices. Tenants give their own; staff act within their buildings."""
 
 from fastapi import APIRouter, Query, status
 
-from app.common.deps import PaginationDep, StaffDep, TenantDep
+from app.common.deps import AccessDep, PaginationDep, TenantDep
 from app.common.exceptions import NotFoundError
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import QueryParam, Route, Tag
@@ -46,12 +46,15 @@ staff_router = APIRouter(tags=[Tag.MOVE_OUT])
 @staff_router.get(Route.MOVE_OUT_NOTICES, response_model=PageResponse[MoveOutNoticeSchema])
 async def list_notices(
     pagination: PaginationDep,
-    _: StaffDep,
+    access: AccessDep,
     building_id: str | None = Query(default=None, alias=QueryParam.BUILDING_ID),
     status_filter: str | None = Query(default=None, alias=QueryParam.STATUS),
 ) -> PageResponse[MoveOutNoticeSchema]:
     rows, total = await move_out_service.list(
-        pagination.offset, pagination.size, building_id, status_filter
+        pagination.offset,
+        pagination.size,
+        status=status_filter,
+        allowed_building_ids=access.readable_ids(building_id),
     )
     return PageResponse(
         data=rows, meta=PageMeta(page=pagination.page, size=pagination.size, total=total)
@@ -60,6 +63,8 @@ async def list_notices(
 
 @staff_router.patch(Route.MOVE_OUT_NOTICE_DETAIL, response_model=DataResponse[MoveOutNoticeSchema])
 async def set_notice_status(
-    notice_id: str, payload: MoveOutStatusUpdate, _: StaffDep
+    notice_id: str, payload: MoveOutStatusUpdate, access: AccessDep
 ) -> DataResponse[MoveOutNoticeSchema]:
-    return DataResponse(data=await move_out_service.set_status(notice_id, payload.status))
+    return DataResponse(
+        data=await move_out_service.set_status(notice_id, payload.status, access=access)
+    )

@@ -3,7 +3,6 @@ export const API_PREFIX = '/api/v1' as const
 
 export const API_ROUTES = {
   health: '/health',
-  authRegister: '/auth/register',
   authLogin: '/auth/login',
   authMe: '/auth/me',
   authVerify: '/auth/verify',

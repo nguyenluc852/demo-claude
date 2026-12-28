@@ -2,11 +2,18 @@ from fastapi import APIRouter, status
 
 from app.common.deps import AdminDep, PaginationDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
-from app.core.constants import Route, Tag
-from app.schemas.user import UserSchema, UserUpdate
+from app.core.constants import Route, Tag, UserRole
+from app.schemas.user import ManagerCreate, UserSchema, UserUpdate
 from app.services.user import user_service
 
 router = APIRouter(tags=[Tag.USERS])
+
+
+@router.post(
+    Route.USERS, response_model=DataResponse[UserSchema], status_code=status.HTTP_201_CREATED
+)
+async def create_manager(payload: ManagerCreate, _: AdminDep) -> DataResponse[UserSchema]:
+    return DataResponse(data=await user_service.create_staff(payload, role=UserRole.MANAGER))
 
 
 @router.get(Route.USERS, response_model=PageResponse[UserSchema])
@@ -19,9 +26,7 @@ async def list_users(pagination: PaginationDep, _: AdminDep) -> PageResponse[Use
 
 
 @router.patch(Route.USER_DETAIL, response_model=DataResponse[UserSchema])
-async def update_user(
-    user_id: str, payload: UserUpdate, _: AdminDep
-) -> DataResponse[UserSchema]:
+async def update_user(user_id: str, payload: UserUpdate, _: AdminDep) -> DataResponse[UserSchema]:
     return DataResponse(data=await user_service.update(user_id, payload))
 
 

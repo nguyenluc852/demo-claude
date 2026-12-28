@@ -6,13 +6,16 @@ they are written, so a room that has ever had a contract keeps its building.
 """
 
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
 
-from app.common.documents import canonical_id, serialize, to_object_id
-from app.common.exceptions import ConflictError, NotFoundError
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
+from app.common.documents import serialize, to_object_id
+from app.common.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.constants import Collection, ContractStatus, Field, RoomStatus
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
@@ -42,11 +45,14 @@ class RoomService:
 
     @staticmethod
     def _query(
-        status: str | None, search: str | None, building_id: str | None = None
+        status: str | None,
+        search: str | None,
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
     ) -> dict[str, Any]:
         query: dict[str, Any] = {}
-        if building_id:
-            query[Field.BUILDING_ID] = canonical_id(building_id)
+        query.update(building_filter(allowed_building_ids, building_id))
         if status:
             query[Field.STATUS] = status
         if search:
@@ -60,8 +66,10 @@ class RoomService:
         status: str | None = None,
         search: str | None = None,
         building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
     ) -> RoomPage:
-        query = self._query(status, search, building_id)
+        query = self._query(status, search, building_id, allowed_building_ids=allowed_building_ids)
         total: int = await self._collection.count_documents(query)
         cursor = (
             self._collection.find(query)
@@ -71,10 +79,18 @@ class RoomService:
         )
         return [RoomSchema.model_validate(serialize(doc)) async for doc in cursor], total
 
-    async def grid(self, limit: int, building_id: str | None = None) -> GridItems:
+    async def grid(
+        self,
+        limit: int,
+        building_id: str | None = None,
+        *,
+        allowed_building_ids: BuildingIds = None,
+    ) -> GridItems:
         """Rooms plus the tenant currently in them, for the colour-coded board."""
         cursor = (
-            self._collection.find(self._query(None, None, building_id))
+            self._collection.find(
+                self._query(None, None, building_id, allowed_building_ids=allowed_building_ids)
+            )
             .sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)])
             .limit(limit)
         )
@@ -82,16 +98,23 @@ class RoomService:
 
         contracts = get_collection(Collection.CONTRACTS)
         active_cursor = contracts.find(
-            {Field.STATUS: {"$in": [ContractStatus.ACTIVE, ContractStatus.EXPIRING,
-                                    ContractStatus.OVERDUE]}}
+            {
+                **building_filter(allowed_building_ids, building_id),
+                Field.ROOM_ID: {"$in": [r["id"] for r in rooms]},
+                Field.STATUS: {
+                    "$in": [ContractStatus.ACTIVE, ContractStatus.EXPIRING, ContractStatus.OVERDUE]
+                },
+            }
         )
         by_room: dict[str, dict[str, Any]] = {}
-        async for contract in active_cursor:
-            by_room[str(contract[Field.ROOM_ID])] = contract
+        async for active in active_cursor:
+            by_room[str(active[Field.ROOM_ID])] = active
 
         items: GridItems = []
         for room in rooms:
             contract = by_room.get(room["id"])
+            if contract and contract.get(Field.BUILDING_ID) != room.get(Field.BUILDING_ID):
+                contract = None
             occupancy = (
                 RoomOccupancy(
                     tenant_name=contract.get("tenant_name"),
@@ -112,17 +135,21 @@ class RoomService:
         """
         names = await building_service.names()
         leaving = await move_out_service.upcoming_vacancies()
-        cursor = self._collection.find(
-            {
-                "$or": [
-                    {Field.STATUS: RoomStatus.AVAILABLE},
-                    {
-                        Field.ID: {"$in": [ObjectId(room_id) for room_id in leaving]},
-                        Field.STATUS: {"$ne": RoomStatus.MAINTENANCE},
-                    },
-                ]
-            }
-        ).sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)]).limit(limit)
+        cursor = (
+            self._collection.find(
+                {
+                    "$or": [
+                        {Field.STATUS: RoomStatus.AVAILABLE},
+                        {
+                            Field.ID: {"$in": [ObjectId(room_id) for room_id in leaving]},
+                            Field.STATUS: {"$ne": RoomStatus.MAINTENANCE},
+                        },
+                    ]
+                }
+            )
+            .sort([(Field.FLOOR, 1), (Field.ROOM_NUMBER, 1)])
+            .limit(limit)
+        )
         return [
             PublicRoomSchema.model_validate(
                 {
@@ -138,8 +165,11 @@ class RoomService:
             async for doc in cursor
         ]
 
-    async def get(self, room_id: str) -> RoomSchema:
-        return RoomSchema.model_validate(serialize(await self.get_document(room_id)))
+    async def get(self, room_id: str, *, access: BuildingAccess | None = None) -> RoomSchema:
+        room = await self.get_document(room_id)
+        if access:
+            access.require_read(room.get(Field.BUILDING_ID))
+        return RoomSchema.model_validate(serialize(room))
 
     async def get_document(self, room_id: str) -> dict[str, Any]:
         document: dict[str, Any] | None = await self._collection.find_one(
@@ -148,6 +178,31 @@ class RoomService:
         if document is None:
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
         return document
+
+    @asynccontextmanager
+    async def hold_building(self, room_id: str, access: BuildingAccess) -> AsyncIterator[None]:
+        """Keep the authorized building stable while a linked lead is written."""
+        object_id = to_object_id(room_id, ErrorMessage.BUILDING_NOT_FOUND)
+        editable = tuple(key for key, grant in access.grants.items() if grant == "edit")
+        collection = self._collection
+        claim = await collection.update_one(
+            {
+                Field.ID: object_id,
+                **building_filter(editable),
+                Field.LEAD_WRITE_PENDING: {"$exists": False},
+            },
+            {"$set": {Field.LEAD_WRITE_PENDING: True}},
+        )
+        if not claim.matched_count:
+            room = await collection.find_one({Field.ID: object_id}, {Field.BUILDING_ID: 1})
+            access.require_write(room.get(Field.BUILDING_ID) if room else None)
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        try:
+            yield
+        finally:
+            await collection.update_one(
+                {Field.ID: object_id}, {"$unset": {Field.LEAD_WRITE_PENDING: ""}}
+            )
 
     async def _number_taken(
         self, building_id: str, room_number: str, exclude: ObjectId | None = None
@@ -172,9 +227,11 @@ class RoomService:
         document[Field.ID] = result.inserted_id
         return RoomSchema.model_validate(serialize(document))
 
-    async def update(self, room_id: str, payload: RoomUpdate) -> RoomSchema:
+    async def update(self, room_id: str, payload: RoomUpdate, access: BuildingAccess) -> RoomSchema:
         existing = await self.get_document(room_id)
+        access.require_write(existing.get(Field.BUILDING_ID))
         object_id = existing[Field.ID]
+        room_id = str(object_id)
         changes = payload.model_dump(exclude_none=True)
         if Field.BUILDING_ID in changes:
             changes[Field.BUILDING_ID] = str(
@@ -182,7 +239,10 @@ class RoomService:
             )
 
         building_id = str(changes.get(Field.BUILDING_ID, existing.get(Field.BUILDING_ID)))
-        if building_id != str(existing.get(Field.BUILDING_ID)):
+        moving = building_id != str(existing.get(Field.BUILDING_ID))
+        if moving:
+            if not access.admin:
+                raise ForbiddenError()
             await building_service.get(building_id)
             # Contracts, readings, and invoices hold a copy of the old building;
             # moving the room would split its history across two buildings.
@@ -198,13 +258,20 @@ class RoomService:
             raise ConflictError(ErrorMessage.ROOM_NUMBER_TAKEN)
 
         if changes:
-            result = await self._collection.update_one({Field.ID: object_id}, {"$set": changes})
+            guard = identity(existing)
+            if moving:
+                guard[Field.LEAD_WRITE_PENDING] = {"$exists": False}
+            result = await self._collection.update_one(guard, {"$set": changes})
             if result.matched_count == 0:
+                if moving and await self._collection.find_one(identity(existing)):
+                    raise ConflictError(ErrorMessage.RECORD_CHANGED)
                 raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
-        return await self.get(room_id)
+        return await self.get(room_id, access=access)
 
-    async def delete(self, room_id: str) -> None:
-        object_id = to_object_id(room_id, ErrorMessage.ROOM_NOT_FOUND)
+    async def delete(self, room_id: str, access: BuildingAccess) -> None:
+        existing = await self.get_document(room_id)
+        access.require_write(existing.get(Field.BUILDING_ID))
+        room_id = str(existing[Field.ID])
         occupied = await get_collection(Collection.CONTRACTS).find_one(
             {
                 Field.ROOM_ID: room_id,
@@ -214,12 +281,22 @@ class RoomService:
         if occupied is not None:
             raise ConflictError(ErrorMessage.ROOM_HAS_ACTIVE_CONTRACT)
 
-        result = await self._collection.delete_one({Field.ID: object_id})
+        guard = {**identity(existing), Field.LEAD_WRITE_PENDING: {"$exists": False}}
+        result = await self._collection.delete_one(guard)
         if result.deleted_count == 0:
+            if await self._collection.find_one(identity(existing)):
+                raise ConflictError(ErrorMessage.RECORD_CHANGED)
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
 
-    async def set_status(self, room_id: ObjectId, status: str) -> None:
-        await self._collection.update_one({Field.ID: room_id}, {"$set": {Field.STATUS: status}})
+    async def set_status(
+        self, room_id: ObjectId, status: str, *, building_id: str | None = None
+    ) -> None:
+        guard: dict[str, Any] = {Field.ID: room_id}
+        if building_id is not None:
+            guard[Field.BUILDING_ID] = building_id
+        result = await self._collection.update_one(guard, {"$set": {Field.STATUS: status}})
+        if building_id is not None and not result.matched_count:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
 
 
 room_service = RoomService()

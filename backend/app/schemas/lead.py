@@ -53,6 +53,7 @@ class LeadUpdate(BaseModel):
 
 
 class LeadSchema(BaseModel):
+    building_id: str | None = None
     id: str
     name: str
     phone: str

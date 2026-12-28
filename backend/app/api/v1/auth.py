@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query
 
-from app.common.deps import CurrentUserDep
+from app.common.deps import AccessDep, CurrentUserDep
 from app.common.schemas import DataResponse
 from app.core.constants import QueryParam, Route, Tag
 from app.core.messages import SuccessMessage
@@ -10,19 +10,10 @@ from app.schemas.auth import (
     ResendVerificationRequest,
     TokenResponse,
 )
-from app.schemas.user import UserCreate, UserSchema
+from app.schemas.user import UserSchema
 from app.services.auth import auth_service
 
 router = APIRouter(tags=[Tag.AUTH])
-
-
-@router.post(
-    Route.AUTH_REGISTER,
-    response_model=DataResponse[TokenResponse],
-    status_code=status.HTTP_201_CREATED,
-)
-async def register(payload: UserCreate) -> DataResponse[TokenResponse]:
-    return DataResponse(data=await auth_service.register(payload))
 
 
 @router.post(Route.AUTH_LOGIN, response_model=DataResponse[TokenResponse])
@@ -46,6 +37,7 @@ async def verify_email(
 @router.post(Route.AUTH_RESEND_VERIFICATION, response_model=DataResponse[MessageResponse])
 async def resend_verification(
     payload: ResendVerificationRequest,
+    access: AccessDep,
 ) -> DataResponse[MessageResponse]:
-    await auth_service.resend_verification(payload.email)
+    await auth_service.resend_verification(payload.email, access)
     return DataResponse(data=MessageResponse(message=SuccessMessage.VERIFICATION_SENT))

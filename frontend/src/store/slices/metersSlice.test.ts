@@ -7,6 +7,7 @@ import reducer, { fetchMeterGrid, saveReading, setFilter } from './metersSlice'
 const ROOM_ID = 'room-1'
 
 const row: MeterRow = {
+  building_id: 'b1',
   room_id: ROOM_ID,
   room_number: '101',
   floor: 1,

@@ -1,13 +1,14 @@
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
+from app.common.security import hash_password
 from app.core.config import settings
-from app.core.constants import ApiPrefix, AuthScheme, Collection, Header, Route
+from app.core.constants import ApiPrefix, AuthScheme, Collection, Header, Route, UserRole
 
 # Point the whole suite at its own database BEFORE app.main imports anything that
 # resolves it. The tests wipe every collection they touch, which must never be
@@ -94,12 +95,21 @@ def client() -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def admin_token(client: TestClient) -> str:
-    response = client.post(
-        f"{API}{Route.AUTH_REGISTER}",
-        json={"username": "admin", "email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+def admin_token(client: TestClient, mongo_database: Any) -> str:
+    mongo_database[Collection.USERS].insert_one(
+        {
+            "username": "admin",
+            "email": ADMIN_EMAIL,
+            "password_hash": hash_password(ADMIN_PASSWORD),
+            "role": UserRole.ADMIN,
+            "created_at": datetime.now(UTC),
+            "email_verified": True,
+        }
     )
-    assert response.status_code == 201
+    response = client.post(
+        f"{API}{Route.AUTH_LOGIN}", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
+    )
+    assert response.status_code == 200
     token: str = response.json()["data"]["access_token"]
     return token
 

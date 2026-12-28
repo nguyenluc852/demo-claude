@@ -4,12 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   API_ROUTES,
+  BUILDING_ACCESS,
+  USER_ROLE,
   HTTP_METHOD,
   SERVICE_CATEGORY,
   SERVICE_UNIT,
   STRINGS,
 } from '../../constants'
-import { renderWithStore } from '../../test/utils'
+import { fetchBuildings } from '../../store/slices/buildingsSlice'
+import { admin, renderWithStore, staffStore } from '../../test/utils'
 import type { ServicePrice } from '../../types/models'
 import { ServiceManager } from './ServiceManager'
 
@@ -71,7 +74,7 @@ async function deleteButton(service: ServicePrice) {
 describe('ServiceManager delete', () => {
   it('locks the delete button of a price in use and says why', async () => {
     const deletes = stubApi([active, paused])
-    renderWithStore(<ServiceManager />)
+    renderWithStore(<ServiceManager />, staffStore())
 
     const button = await deleteButton(active)
     expect(button).toBeDisabled()
@@ -84,7 +87,7 @@ describe('ServiceManager delete', () => {
   it('deletes a paused price once confirmed', async () => {
     const deletes = stubApi([active, paused])
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    renderWithStore(<ServiceManager />)
+    renderWithStore(<ServiceManager />, staffStore())
 
     const button = await deleteButton(paused)
     expect(button).toBeEnabled()
@@ -94,4 +97,26 @@ describe('ServiceManager delete', () => {
     await waitFor(() => expect(deletes).toHaveLength(1))
     expect(deletes[0]).toContain(API_ROUTES.serviceDetail(paused.id))
   })
+})
+
+it('offers only editable destinations when adding prices in a two-building view', async () => {
+  stubApi([active])
+  const store = staffStore({
+    ...admin,
+    role: USER_ROLE.manager,
+    building_access: [
+      { building_id: 'building-1', access: BUILDING_ACCESS.view },
+      { building_id: 'b2', access: BUILDING_ACCESS.edit },
+    ],
+  })
+  store.dispatch(fetchBuildings.fulfilled([
+    { id: 'building-1', name: 'A', address: null, created_at: active.created_at },
+    { id: 'b2', name: 'B', address: null, created_at: active.created_at },
+  ], ''))
+  renderWithStore(<ServiceManager />, store)
+  await screen.findByText(active.code)
+  expect(screen.queryByRole('button', { name: STRINGS.common.edit })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: STRINGS.service.addAction }))
+  expect(screen.queryByRole('option', { name: 'A' })).toBeNull()
+  expect(screen.getByLabelText(STRINGS.buildings.columnLabel)).toHaveValue('b2')
 })

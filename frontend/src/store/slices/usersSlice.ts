@@ -1,27 +1,42 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
 import { usersApi } from '../../api/endpoints'
-import { SLICE, STATUS, STRINGS } from '../../constants'
-import type { RequestStatus } from '../../types/api'
-import type { User, UserUpdate } from '../../types/models'
+import { PAGINATION, SLICE, STATUS, STRINGS } from '../../constants'
+import type { PageMeta, RequestStatus } from '../../types/api'
+import type { ManagerCreate, User, UserUpdate } from '../../types/models'
 
 interface UsersState {
+  submitting: boolean
   entities: User[]
   status: RequestStatus
   pendingIds: string[]
   error: string | null
+  creationError: string | null
+  meta: PageMeta | null
+  requestedPage: number
+  requestId: string | null
 }
 
 const initialState: UsersState = {
+  submitting: false,
   entities: [],
   status: STATUS.idle,
   pendingIds: [],
   error: null,
+  creationError: null,
+  meta: null,
+  requestedPage: PAGINATION.defaultPage,
+  requestId: null,
 }
+
+export const createManager = createAsyncThunk(
+  `${SLICE.users}/createManager`,
+  async (payload: ManagerCreate) => (await usersApi.createManager(payload)).data,
+)
 
 export const fetchUsers = createAsyncThunk(
   `${SLICE.users}/fetch`,
-  async () => (await usersApi.list()).data,
+  async (page?: number) => usersApi.list(page),
 )
 
 export const updateUser = createAsyncThunk(
@@ -45,19 +60,37 @@ const usersSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchUsers.pending, (state) => {
+      .addCase(createManager.pending, (state) => {
+        state.submitting = true
+        state.creationError = null
+      })
+      .addCase(createManager.fulfilled, (state) => {
+        state.submitting = false
+      })
+      .addCase(createManager.rejected, (state, action) => {
+        state.submitting = false
+        state.creationError = action.error.message ?? STRINGS.errors.generic
+      })
+      .addCase(fetchUsers.pending, (state, action) => {
         state.status = STATUS.loading
+        state.requestId = action.meta.requestId
+        state.requestedPage = action.meta.arg ?? PAGINATION.defaultPage
+        state.entities = []
         state.error = null
       })
       .addCase(fetchUsers.fulfilled, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
         state.status = STATUS.succeeded
-        state.entities = action.payload
+        state.entities = action.payload.data
+        state.meta = action.payload.meta
       })
       .addCase(fetchUsers.rejected, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
         state.status = STATUS.failed
         state.error = action.error.message ?? STRINGS.errors.generic
       })
       .addCase(updateUser.pending, (state, action) => {
+        state.error = null
         state.pendingIds.push(action.meta.arg.id)
       })
       .addCase(updateUser.fulfilled, (state, action) => {

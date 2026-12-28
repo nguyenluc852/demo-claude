@@ -21,7 +21,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from app.common.building_access import BuildingAccess
 from app.common.docx_fill import DocxTemplate, ExtraLine, ExtraLines, FieldFill
+from app.common.exceptions import NotFoundError
 from app.common.money import group_thousands, to_vnd, to_words_vi
 from app.core.constants import (
     ContractDocument,
@@ -33,7 +35,7 @@ from app.core.constants import (
     ServiceCode,
     ServiceUnit,
 )
-from app.core.messages import ContractDocText
+from app.core.messages import ContractDocText, ErrorMessage
 from app.schemas.contract import ContractSchema
 from app.services.contract import contract_service
 from app.services.household import household_service
@@ -41,7 +43,8 @@ from app.services.room import room_service
 from app.services.service_setting import service_applies, service_setting_service
 
 _TEMPLATE_PATH = (
-    Path(__file__).resolve().parents[1] / ContractDocument.TEMPLATE_DIR
+    Path(__file__).resolve().parents[1]
+    / ContractDocument.TEMPLATE_DIR
     / ContractDocument.TEMPLATE_FILE
 )
 
@@ -55,9 +58,7 @@ _PRICE_LINES: tuple[tuple[str, str, dict[str, tuple[tuple[str, str], ...]]], ...
         ServiceCode.INTERNET,
         {
             ServiceUnit.PER_PERSON: _NO_REWORD,
-            ServiceUnit.PER_ROOM: (
-                (DocxField.INTERNET_PERSON_UNIT, ContractDocText.ROOM_UNIT),
-            ),
+            ServiceUnit.PER_ROOM: ((DocxField.INTERNET_PERSON_UNIT, ContractDocText.ROOM_UNIT),),
         },
     ),
     (
@@ -124,9 +125,13 @@ class ContractDocumentService:
         """Read on every call, so replacing the file needs no restart."""
         return _TEMPLATE_PATH.read_bytes()
 
-    async def render(self, contract_id: str) -> tuple[ContractSchema, bytes]:
-        contract = await contract_service.get(contract_id)
+    async def render(
+        self, contract_id: str, access: BuildingAccess
+    ) -> tuple[ContractSchema, bytes]:
+        contract = await contract_service.get(contract_id, access=access)
         room = await room_service.get_document(contract.room_id)
+        if not access.admin and contract.building_id != room.get(Field.BUILDING_ID):
+            raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
         fields = await self._fields(contract, room)
         extras = await self._extra_services(contract, room)
         return contract, DocxTemplate(self.template()).fill(fields, extras)
@@ -166,9 +171,7 @@ class ContractDocumentService:
                 (_date_or_none(contract.tenant_birth_date),),
                 region=party_b,
             ),
-            FieldFill(
-                DocxField.TENANT_OCCUPATION, (contract.tenant_occupation,), region=party_b
-            ),
+            FieldFill(DocxField.TENANT_OCCUPATION, (contract.tenant_occupation,), region=party_b),
             FieldFill(DocxField.TENANT_ADDRESS, (contract.tenant_address,), region=party_b),
             FieldFill(DocxField.TENANT_PHONE, (contract.tenant_phone,), region=party_b),
             FieldFill(
