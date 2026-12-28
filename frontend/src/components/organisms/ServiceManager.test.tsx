@@ -105,12 +105,12 @@ it('offers only editable destinations when adding prices in a two-building view'
     ...admin,
     role: USER_ROLE.manager,
     building_access: [
-      { building_id: active.building_id, access: BUILDING_ACCESS.view },
+      { building_id: 'building-1', access: BUILDING_ACCESS.view },
       { building_id: 'b2', access: BUILDING_ACCESS.edit },
     ],
   })
   store.dispatch(fetchBuildings.fulfilled([
-    { id: active.building_id, name: 'A', address: null, created_at: active.created_at },
+    { id: 'building-1', name: 'A', address: null, created_at: active.created_at },
     { id: 'b2', name: 'B', address: null, created_at: active.created_at },
   ], ''))
   renderWithStore(<ServiceManager />, store)

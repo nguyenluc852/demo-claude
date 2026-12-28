@@ -65,7 +65,7 @@ export interface BuildingInput {
 
 export interface Room {
   id: string
-  building_id: string
+  building_id: string | null
   room_number: string
   floor: number
   room_type: string
@@ -128,7 +128,7 @@ export interface RoomInput {
 
 export interface Contract {
   id: string
-  building_id: string
+  building_id: string | null
   room_id: string
   room_number: string | null
   tenant_name: string
@@ -218,7 +218,7 @@ export type HouseholdScope = { kind: 'staff'; contractId: string } | { kind: 'te
 export type ContractUpdate = Partial<Omit<ContractInput, 'room_id'>> & { status?: string }
 
 export interface MeterRow {
-  building_id: string
+  building_id: string | null
   room_id: string
   room_number: string
   floor: number
@@ -251,7 +251,7 @@ export interface InvoiceLine {
 
 export interface Invoice {
   id: string
-  building_id: string
+  building_id: string | null
   room_id: string
   room_number: string | null
   contract_id: string
@@ -279,7 +279,7 @@ export interface FinalInvoiceInput {
 
 export interface ServicePrice {
   id: string
-  building_id: string
+  building_id: string | null
   code: string
   name: string
   unit_price: number
@@ -305,7 +305,7 @@ export interface MoveOutNotice {
   id: string
   contract_id: string
   room_number: string | null
-  building_id: string
+  building_id: string | null
   tenant_name: string
   tenant_phone: string
   move_out_date: string

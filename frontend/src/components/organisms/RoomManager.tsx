@@ -51,7 +51,7 @@ const AMENITY_SEPARATOR = ','
 
 function toForm(room: Room): RoomInput {
   return {
-    building_id: room.building_id,
+    building_id: room.building_id ?? '',
     room_number: room.room_number,
     floor: room.floor,
     room_type: room.room_type,

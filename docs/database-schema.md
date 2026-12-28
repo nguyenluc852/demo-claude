@@ -218,3 +218,5 @@ Trong `users`, mỗi phần tử của `building_access` chứa `building_id` (c
 Manager mới và manager cũ thiếu trường này đều bắt đầu với danh sách rỗng. Khi cập nhật tài khoản, bỏ qua trường để giữ danh sách hoặc gửi toàn bộ danh sách mới. Gửi `[]` để thu hồi mọi quyền theo tòa. Chuyển khỏi vai trò manager sẽ xóa danh sách. Admin quản trị toàn hệ thống. Khách thuê truy cập qua hợp đồng.
 
 Truy vấn tổng hợp phải lọc theo các tòa được phép trước khi tính tổng và phân trang. Cư dân và xe theo hợp đồng cha. Liên hệ theo phòng hiện tại. Liên hệ thiếu phòng hợp lệ chỉ dành cho admin.
+
+Khi khởi động, hệ thống đối chiếu tòa của hợp đồng, chỉ số, hóa đơn và thông báo trả phòng với phòng và hợp đồng liên quan. Nếu phát hiện xung đột, hệ thống lưu ID cũ vào `unverified_building_id`, đặt `building_id` thành `null` và loại dòng đó khỏi phạm vi manager. Kiểm tra cảnh báo `Unresolved building` theo collection và ID. Sau khi đối chiếu hồ sơ gốc, người vận hành cần khôi phục `building_id` chính xác, xóa dấu `unverified_building_id` tương ứng và kiểm tra lại quyền.

@@ -56,7 +56,7 @@ export function ServiceManager() {
   function openEdit(service: ServicePrice) {
     setEditing(service)
     setForm({
-      building_id: service.building_id,
+      building_id: service.building_id ?? '',
       code: service.code,
       name: service.name,
       unit_price: service.unit_price,

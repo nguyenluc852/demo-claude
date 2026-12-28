@@ -157,7 +157,7 @@ it('allows marking only notices from an editable building', async () => {
   stub([first, { ...second, building_id: 'b2' }])
   const store = staffStore({
     ...admin, role: USER_ROLE.manager, building_access: [
-      { building_id: first.building_id, access: BUILDING_ACCESS.view },
+      { building_id: 'b1', access: BUILDING_ACCESS.view },
       { building_id: 'b2', access: BUILDING_ACCESS.edit },
     ],
   })

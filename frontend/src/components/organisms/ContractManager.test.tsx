@@ -556,7 +556,7 @@ it('lets viewers download and inspect a contract without mutation actions', asyn
   stubApi([unverified])
   const store = staffStore({
     ...admin, role: USER_ROLE.manager,
-    building_access: [{ building_id: unverified.building_id, access: BUILDING_ACCESS.view }],
+    building_access: [{ building_id: 'building-1', access: BUILDING_ACCESS.view }],
   })
   renderWithStore(<ContractManager />, store)
   await screen.findByText(unverified.tenant_email)

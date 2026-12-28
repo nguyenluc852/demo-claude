@@ -14,7 +14,8 @@ def test_admin_creates_manager(
     payload = {"username": "manager1", "email": "manager1@example.com", "password": ADMIN_PASSWORD}
     assert client.post(f"{API}/auth/register", json=payload).status_code == 404
     assert client.post(url, json=payload).status_code == 401
-    for extra in ({"role": UserRole.ADMIN}, {"building_access": []}):
+    invalid_fields: list[dict[str, object]] = [{"role": UserRole.ADMIN}, {"building_access": []}]
+    for extra in invalid_fields:
         assert client.post(url, headers=auth, json={**payload, **extra}).status_code == 422
     response = client.post(url, headers=auth, json=payload)
     assert response.status_code == 201

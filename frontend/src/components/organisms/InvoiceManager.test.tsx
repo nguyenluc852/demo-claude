@@ -199,7 +199,7 @@ it('keeps details and PDF available to viewers without email or payment actions'
   stubPdfApi()
   const store = staffStore({
     ...admin, role: USER_ROLE.manager,
-    building_access: [{ building_id: regular.building_id, access: BUILDING_ACCESS.view }],
+    building_access: [{ building_id: 'building-1', access: BUILDING_ACCESS.view }],
   })
   renderWithStore(<InvoiceManager />, store)
   await userEvent.click(await screen.findByRole('button', { name: STRINGS.invoice.detailHeading }))
