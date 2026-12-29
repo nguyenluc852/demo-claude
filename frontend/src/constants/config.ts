@@ -42,6 +42,20 @@ export const USER_ROLE = {
   tenant: 'tenant',
 } as const
 
+export const CONTRACT_TEMPLATE = {
+  roomRental: 'room-rental-v1',
+  anCuHome: 'an-cu-home-v1',
+} as const
+
+export const VIETQR_BIN_PATTERN = '[0-9]{6}'
+export const BUILDING_SETTINGS_FIELD = {
+  nonBlank: '.*\\S.*',
+  textMax: 2000,
+  phone: String.raw`\+?[0-9][0-9 .\(\)\-]{5,23}`,
+  idNumber: '[0-9]{9,12}',
+  accountNumber: '[0-9]{1,19}',
+} as const
+
 export const ROOM_STATUS = {
   available: 'available',
   occupied: 'occupied',
