@@ -10,13 +10,16 @@ data leave issued invoices untouched.
 """
 
 import logging
+import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bson import ObjectId
 from pymongo import ReturnDocument
 
-from app.common.building_access import BuildingAccess, BuildingIds, building_filter
+from app.common.building_access import BuildingAccess, BuildingIds, building_filter, identity
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import (
     BadRequestError,
@@ -26,25 +29,30 @@ from app.common.exceptions import (
 )
 from app.common.money import to_vnd
 from app.common.periods import Proration
+from app.common.vietqr import qr_png
 from app.core.config import settings
 from app.core.constants import (
+    Business,
     Collection,
     Field,
     InvoiceStatus,
     ServiceCategory,
     ServiceCode,
     ServiceUnit,
+    VietQr,
 )
 from app.core.messages import EmailTemplate, ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.invoice import (
     InvoiceDispatchResult,
     InvoiceLine,
+    InvoicePaymentSnapshot,
     InvoiceSchema,
     InvoiceSettlement,
 )
 from app.schemas.tenant import TenantBalance
 from app.services.email import render_invoice_email, render_payment_email, send_email
+from app.services.invoice_payment import payment_snapshot_for
 from app.services.service_setting import service_applies, service_setting_service
 
 logger = logging.getLogger(__name__)
@@ -54,6 +62,32 @@ logger = logging.getLogger(__name__)
 # the builtin for every annotation written after it. Spell the return type out
 # here, where `list` still means the builtin.
 InvoiceDocuments = list[dict[str, Any]]
+_CLAIM_TOKEN_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.CLAIM_TOKEN}"
+_CLAIM_EXPIRES_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.EXPIRES_AT}"
+_PENDING_PAYMENT_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.PAYMENT_SNAPSHOT}"
+
+
+def _unclaimed(now: datetime) -> dict[str, Any]:
+    return {
+        "$or": [
+            {Field.INVOICE_WRITE_CLAIM: {"$exists": False}},
+            {_CLAIM_EXPIRES_PATH: {"$lte": now}},
+        ]
+    }
+
+
+def _payment_snapshot(document: dict[str, Any]) -> InvoicePaymentSnapshot | None:
+    raw = document.get(Field.PAYMENT_SNAPSHOT)
+    return InvoicePaymentSnapshot.model_validate(raw) if raw is not None else None
+
+
+def _first_issue(invoice: InvoiceSchema, snapshot: InvoicePaymentSnapshot | None) -> bool:
+    return (
+        invoice.status == InvoiceStatus.DRAFT
+        and snapshot is None
+        and invoice.sent_at is None
+        and invoice.paid_amount == 0
+    )
 
 
 def _remaining(doc: dict[str, Any]) -> float:
@@ -176,6 +210,8 @@ class InvoiceService:
         water_usage: float,
         meters: dict[str, tuple[float, float]],
         proration: Proration | None = None,
+        *,
+        claim: ObjectId | None = None,
     ) -> InvoiceSchema:
         """Create or refresh the draft invoice a meter reading implies.
 
@@ -224,7 +260,7 @@ class InvoiceService:
                 {
                     Field.PAID_AMOUNT: 0.0,
                     Field.STATUS: InvoiceStatus.DRAFT,
-                    "sent_at": None,
+                    Field.SENT_AT: None,
                     Field.CREATED_AT: datetime.now(UTC),
                 }
             )
@@ -238,6 +274,7 @@ class InvoiceService:
                 Field.BUILDING_ID: room[Field.BUILDING_ID],
                 Field.CONTRACT_ID: str(contract[Field.ID]),
                 Field.STATUS: InvoiceStatus.DRAFT,
+                **({_CLAIM_TOKEN_PATH: claim} if claim else _unclaimed(datetime.now(UTC))),
             },
             {"$set": payload},
         )
@@ -263,7 +300,12 @@ class InvoiceService:
         owner = existing.get(Field.CONTRACT_ID)
         if owner is not None and str(owner) != contract_id:
             raise ConflictError(ErrorMessage.INVOICE_PERIOD_OTHER_CONTRACT)
-        if existing[Field.STATUS] != InvoiceStatus.DRAFT:
+        if (
+            existing[Field.STATUS] != InvoiceStatus.DRAFT
+            or existing.get(Field.SENT_AT)
+            or existing.get(Field.PAID_AMOUNT)
+            or existing.get(Field.PAYMENT_SNAPSHOT)
+        ):
             raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
 
     async def find_for_period(self, room_id: str, period: str) -> dict[str, Any] | None:
@@ -305,28 +347,110 @@ class InvoiceService:
         )
         return [await self._decorate(doc) async for doc in cursor], total
 
-    async def get(
-        self, invoice_id: str, *, access: BuildingAccess | None = None, write: bool = False
-    ) -> InvoiceSchema:
+    async def _authorized_document(
+        self, invoice_id: str, access: BuildingAccess | None, *, write: bool = False
+    ) -> dict[str, Any]:
         document = await self.get_document(invoice_id)
         if access:
             check = access.require_write if write else access.require_read
             check(document.get(Field.BUILDING_ID))
+        return document
+
+    async def get(
+        self, invoice_id: str, *, access: BuildingAccess | None = None, write: bool = False
+    ) -> InvoiceSchema:
+        document = await self._authorized_document(invoice_id, access, write=write)
         return await self._decorate(document)
 
-    async def _apply(self, invoice: InvoiceSchema, changes: dict[str, Any]) -> InvoiceSchema:
+    async def for_export(
+        self, invoice_id: str, access: BuildingAccess
+    ) -> tuple[InvoiceSchema, InvoicePaymentSnapshot | None]:
+        document = await self._authorized_document(invoice_id, access)
+        return await self._decorate(document), _payment_snapshot(document)
+
+    @asynccontextmanager
+    async def _write_claim(
+        self, document: dict[str, Any], *, draft_only: bool = False
+    ) -> AsyncIterator[tuple[dict[str, Any], ObjectId]]:
+        """Serialize draft rebuilds, issue, payments and resends across workers."""
+        token = ObjectId()
+        now = datetime.now(UTC)
+        scope = {**identity(document), Field.CONTRACT_ID: document[Field.CONTRACT_ID]}
+        query = {**scope, **_unclaimed(now)}
+        if draft_only:
+            query[Field.STATUS] = InvoiceStatus.DRAFT
         updated = await self._collection.find_one_and_update(
+            query,
             {
-                Field.ID: ObjectId(invoice.id),
-                Field.BUILDING_ID: invoice.building_id,
-                Field.CONTRACT_ID: invoice.contract_id,
+                "$set": {
+                    _CLAIM_TOKEN_PATH: token,
+                    _CLAIM_EXPIRES_PATH: now + timedelta(seconds=Business.INVOICE_CLAIM_SECONDS),
+                }
             },
-            {"$set": changes},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            raise ConflictError(ErrorMessage.RECORD_CHANGED)
+        try:
+            yield updated, token
+        finally:
+            await self._collection.update_one(
+                {**scope, _CLAIM_TOKEN_PATH: token}, {"$unset": {Field.INVOICE_WRITE_CLAIM: ""}}
+            )
+
+    @asynccontextmanager
+    async def draft_write(
+        self, document: dict[str, Any] | None, contract_id: str
+    ) -> AsyncIterator[ObjectId | None]:
+        self.ensure_rebuildable(document, contract_id)
+        if document is None:
+            yield None
+        else:
+            async with self._write_claim(document, draft_only=True) as (_, token):
+                yield token
+
+    async def _apply(
+        self, document: dict[str, Any], token: ObjectId, changes: dict[str, Any]
+    ) -> InvoiceSchema:
+        updated = await self._collection.find_one_and_update(
+            {**identity(document), _CLAIM_TOKEN_PATH: token},
+            {"$set": changes, "$unset": {Field.INVOICE_WRITE_CLAIM: ""}},
             return_document=ReturnDocument.AFTER,
         )
         if updated is None:
             raise ConflictError(ErrorMessage.RECORD_CHANGED)
         return await self._decorate(updated)
+
+    async def public_qr(self, invoice_id: str, token: str) -> bytes:
+        if not re.fullmatch(VietQr.TOKEN_PATTERN, token):
+            raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
+        invoice_key = to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)
+        # The email client may fetch the image before its provider acknowledges
+        # delivery. Only the unguessable token in that email can read its candidate.
+        issued = Field.PAYMENT_SNAPSHOT
+        paths = (issued, _PENDING_PAYMENT_PATH)
+        token_field = Field.QR_TOKEN
+        payload_field = Field.QR_PAYLOAD
+        row = await self._collection.find_one(
+            {
+                Field.ID: invoice_key,
+                "$or": [
+                    {f"{issued}.{token_field}": token},
+                    {
+                        f"{_PENDING_PAYMENT_PATH}.{token_field}": token,
+                        _CLAIM_EXPIRES_PATH: {"$gt": datetime.now(UTC)},
+                    },
+                ],
+            },
+            {f"{path}.{field}": 1 for path in paths for field in (token_field, payload_field)},
+        )
+        if row is not None:
+            for source in (row, row.get(Field.INVOICE_WRITE_CLAIM, {})):
+                snapshot = source.get(Field.PAYMENT_SNAPSHOT, {})
+                payload = snapshot.get(payload_field)
+                if snapshot.get(token_field) == token and isinstance(payload, str):
+                    return qr_png(payload)
+        raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
 
     async def _outstanding_documents(
         self, contract_id: str, before_period: str | None = None, building_id: str | None = None
@@ -411,26 +535,57 @@ class InvoiceService:
             raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
         return document
 
-    async def send(self, invoice_id: str, *, access: BuildingAccess | None = None) -> InvoiceSchema:
-        """Mail the invoice. A resend never rewrites an existing payment state."""
-        invoice = await self.get(invoice_id, access=access, write=True)
-        if not invoice.tenant_email:
-            raise BadRequestError(ErrorMessage.INVOICE_NO_EMAIL)
+    async def send(
+        self, invoice_id: str, *, access: BuildingAccess | None = None, draft_only: bool = False
+    ) -> InvoiceSchema:
+        """Mail a stable copy, then commit the first issue after delivery succeeds."""
+        document = await self._authorized_document(invoice_id, access, write=True)
+        async with self._write_claim(document, draft_only=draft_only) as (claimed, token):
+            invoice = await self._decorate(claimed)
+            if not invoice.tenant_email:
+                raise BadRequestError(ErrorMessage.INVOICE_NO_EMAIL)
 
-        settlement = await self.settlement_for(invoice)
-        await send_email(
-            invoice.tenant_email,
-            EmailTemplate.INVOICE_SUBJECT.format(
-                room_number=invoice.room_number or "", period=invoice.period
-            ),
-            render_invoice_email(invoice, settlement),
-        )
+            snapshot = _payment_snapshot(claimed)
+            changes: dict[str, Any] = {}
+            if _first_issue(invoice, snapshot):
+                pending = claimed[Field.INVOICE_WRITE_CLAIM].get(Field.PAYMENT_SNAPSHOT)
+                snapshot = (
+                    InvoicePaymentSnapshot.model_validate(pending)
+                    if pending is not None
+                    else await payment_snapshot_for(invoice.building_id)
+                )
+                changes[Field.PAYMENT_SNAPSHOT] = snapshot.model_dump()
+                staged = await self._collection.update_one(
+                    {**identity(claimed), _CLAIM_TOKEN_PATH: token},
+                    {"$set": {_PENDING_PAYMENT_PATH: changes[Field.PAYMENT_SNAPSHOT]}},
+                )
+                if not staged.matched_count:
+                    raise ConflictError(ErrorMessage.RECORD_CHANGED)
 
-        changes: dict[str, Any] = {"sent_at": datetime.now(UTC)}
-        if invoice.status not in InvoiceStatus.PAYMENT_LOCKED:
-            changes[Field.STATUS] = InvoiceStatus.UNPAID
+            settlement = await self.settlement_for(invoice)
+            await send_email(
+                invoice.tenant_email,
+                EmailTemplate.INVOICE_SUBJECT.format(
+                    room_number=invoice.room_number or "", period=invoice.period
+                ),
+                render_invoice_email(invoice, settlement, snapshot),
+                sensitive=True,
+            )
 
-        return await self._apply(invoice, changes)
+            changes[Field.SENT_AT] = datetime.now(UTC)
+            if invoice.status not in InvoiceStatus.PAYMENT_LOCKED:
+                changes[Field.STATUS] = InvoiceStatus.UNPAID
+            return await self._apply(claimed, token, changes)
+
+    async def _capture_on_issue(
+        self, document: dict[str, Any], invoice: InvoiceSchema, changes: dict[str, Any]
+    ) -> None:
+        if (
+            changes[Field.STATUS] != InvoiceStatus.DRAFT
+            and _first_issue(invoice, _payment_snapshot(document))
+        ):
+            snapshot = await payment_snapshot_for(invoice.building_id)
+            changes[Field.PAYMENT_SNAPSHOT] = snapshot.model_dump()
 
     async def record_payment(
         self,
@@ -440,24 +595,31 @@ class InvoiceService:
         notify: bool = True,
         access: BuildingAccess | None = None,
     ) -> InvoiceSchema:
-        invoice = await self.get(invoice_id, access=access, write=True)
-        if paid_amount < 0:
-            raise BadRequestError(ErrorMessage.PAYMENT_NEGATIVE)
-        if paid_amount > invoice.total:
-            raise BadRequestError(ErrorMessage.PAYMENT_EXCEEDS_TOTAL)
+        document = await self._authorized_document(invoice_id, access, write=True)
+        async with self._write_claim(document) as (claimed, token):
+            invoice = await self._decorate(claimed)
+            if paid_amount < 0:
+                raise BadRequestError(ErrorMessage.PAYMENT_NEGATIVE)
+            if paid_amount > invoice.total:
+                raise BadRequestError(ErrorMessage.PAYMENT_EXCEEDS_TOTAL)
 
-        amount = to_vnd(paid_amount)
-        if amount >= invoice.total:
-            status = InvoiceStatus.PAID
-        elif amount > 0:
-            status = InvoiceStatus.PARTIALLY_PAID
-        else:
-            status = InvoiceStatus.SENT if invoice.sent_at else InvoiceStatus.DRAFT
+            amount = to_vnd(paid_amount)
+            if amount >= invoice.total:
+                status = InvoiceStatus.PAID
+            elif amount > 0:
+                status = InvoiceStatus.PARTIALLY_PAID
+            else:
+                status = (
+                    InvoiceStatus.DRAFT
+                    if _first_issue(invoice, _payment_snapshot(claimed))
+                    else InvoiceStatus.SENT
+                )
 
-        previous = to_vnd(invoice.paid_amount)
-        updated = await self._apply(invoice, {Field.PAID_AMOUNT: amount, Field.STATUS: status})
-        # Only money arriving is news. A repeated click with the same amount, or
-        # staff correcting the figure down (to zero or otherwise), mails nothing.
+            previous = to_vnd(invoice.paid_amount)
+            changes: dict[str, Any] = {Field.PAID_AMOUNT: amount, Field.STATUS: status}
+            await self._capture_on_issue(claimed, invoice, changes)
+            updated = await self._apply(claimed, token, changes)
+        # Corrections and repeat clicks do not send a payment notification.
         paid_now = status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID)
         if notify and amount > previous and paid_now:
             await self._notify_payment(updated)
@@ -491,8 +653,14 @@ class InvoiceService:
     async def set_status(
         self, invoice_id: str, status: str, *, access: BuildingAccess | None = None
     ) -> InvoiceSchema:
-        invoice = await self.get(invoice_id, access=access, write=True)
-        return await self._apply(invoice, {Field.STATUS: status})
+        document = await self._authorized_document(invoice_id, access, write=True)
+        async with self._write_claim(document) as (claimed, token):
+            invoice = await self._decorate(claimed)
+            if invoice.status != InvoiceStatus.DRAFT and status == InvoiceStatus.DRAFT:
+                raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
+            changes: dict[str, Any] = {Field.STATUS: status}
+            await self._capture_on_issue(claimed, invoice, changes)
+            return await self._apply(claimed, token, changes)
 
     async def send_pending(self) -> InvoiceDispatchResult:
         """Dispatch every draft invoice. Driven by the monthly scheduler.
@@ -506,7 +674,10 @@ class InvoiceService:
         failed = 0
         for invoice_id in ids:
             try:
-                await self.send(invoice_id)
+                await self.send(invoice_id, draft_only=True)
+            except (ConflictError, NotFoundError):
+                # A concurrent sender, payment or draft rebuild won the claim.
+                continue
             except BadRequestError:
                 # A contract with no address cannot be mailed; the rest still go.
                 logger.warning("Invoice %s has no tenant email; left as draft.", invoice_id)

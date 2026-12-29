@@ -9,11 +9,17 @@ from bson import ObjectId
 
 from app.common.building_access import BuildingIds
 from app.common.documents import canonical_id, serialize, to_object_id
-from app.common.exceptions import ConflictError, NotFoundError
-from app.core.constants import Business, Collection, Field
-from app.core.messages import ErrorMessage
+from app.common.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.constants import Business, Collection, Field, UserRole, VietQr
+from app.core.messages import EmailTemplate, ErrorMessage
 from app.db.mongo import get_collection
-from app.schemas.building import BuildingCreate, BuildingSchema, BuildingUpdate
+from app.schemas.building import (
+    BuildingCreate,
+    BuildingPayment,
+    BuildingSchema,
+    BuildingSettings,
+    BuildingUpdate,
+)
 from app.services.service_setting import service_setting_service
 
 # `list` is a method on this service and shadows the builtin inside the class
@@ -21,6 +27,15 @@ from app.services.service_setting import service_setting_service
 Buildings = list[BuildingSchema]
 
 logger = logging.getLogger(__name__)
+
+
+def default_payment() -> BuildingPayment:
+    return BuildingPayment(
+        bank_name=EmailTemplate.LEGACY_BANK_NAME,
+        bank_bin=VietQr.LEGACY_BANK_BIN,
+        account_number=EmailTemplate.LEGACY_ACCOUNT_NUMBER,
+        account_holder=EmailTemplate.LEGACY_ACCOUNT_HOLDER,
+    )
 
 
 async def reconcile_history() -> None:
@@ -120,6 +135,54 @@ class BuildingService:
         if document is None:
             raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
         return BuildingSchema.model_validate(serialize(document))
+
+    async def settings_for(self, building_id: str | None) -> BuildingSettings:
+        if building_id is None or not ObjectId.is_valid(building_id):
+            return BuildingSettings()
+        return await self._read_settings(ObjectId(building_id), require_building=False)
+
+    async def get_settings(self, building_id: str) -> BuildingSettings:
+        object_id = to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)
+        return await self._read_settings(object_id, require_building=True)
+
+    async def _read_settings(
+        self, building_id: ObjectId, *, require_building: bool
+    ) -> BuildingSettings:
+        row = await self._collection.find_one({Field.ID: building_id}, {Field.BUILDING_SETTINGS: 1})
+        if row is None and require_building:
+            raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+        payload = BuildingSettings.model_validate((row or {}).get(Field.BUILDING_SETTINGS, {}))
+        if payload.manager_id and not await self._is_manager(payload.manager_id, building_id):
+            # A role/grant may have changed since the designation was saved.
+            payload.manager_id = None
+        return payload
+
+    async def _is_manager(self, manager_id: str, building_id: ObjectId) -> bool:
+        if not ObjectId.is_valid(manager_id):
+            return False
+        manager = await get_collection(Collection.USERS).find_one(
+            {
+                Field.ID: ObjectId(manager_id),
+                Field.ROLE: UserRole.MANAGER,
+                f"{Field.BUILDING_ACCESS}.{Field.BUILDING_ID}": str(building_id),
+            },
+            {Field.ID: 1},
+        )
+        return manager is not None
+
+    async def put_settings(self, building_id: str, payload: BuildingSettings) -> BuildingSettings:
+        object_id = to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)
+        await self.get(building_id)
+        if payload.manager_id is not None:
+            if not await self._is_manager(payload.manager_id, object_id):
+                raise BadRequestError(ErrorMessage.BUILDING_MANAGER_NOT_ASSIGNED)
+            payload = payload.model_copy(update={"manager_id": canonical_id(payload.manager_id)})
+        result = await self._collection.update_one(
+            {Field.ID: object_id}, {"$set": {Field.BUILDING_SETTINGS: payload.model_dump()}}
+        )
+        if not result.matched_count:
+            raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
+        return payload
 
     async def _insert(self, payload: BuildingCreate) -> BuildingSchema:
         document: dict[str, Any] = {**payload.model_dump(), Field.CREATED_AT: datetime.now(UTC)}
