@@ -80,10 +80,9 @@ def _payment_snapshot(document: dict[str, Any]) -> InvoicePaymentSnapshot | None
     return InvoicePaymentSnapshot.model_validate(raw) if raw is not None else None
 
 
-def _first_issue(invoice: InvoiceSchema, snapshot: InvoicePaymentSnapshot | None) -> bool:
+def _first_issue(invoice: InvoiceSchema) -> bool:
     return (
         invoice.status == InvoiceStatus.DRAFT
-        and snapshot is None
         and invoice.sent_at is None
         and invoice.paid_amount == 0
     )
@@ -303,7 +302,6 @@ class InvoiceService:
             existing[Field.STATUS] != InvoiceStatus.DRAFT
             or existing.get(Field.SENT_AT)
             or existing.get(Field.PAID_AMOUNT)
-            or existing.get(Field.PAYMENT_SNAPSHOT)
         ):
             raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
 
@@ -529,7 +527,7 @@ class InvoiceService:
 
             snapshot = _payment_snapshot(claimed)
             changes: dict[str, Any] = {}
-            if _first_issue(invoice, snapshot):
+            if snapshot is None and _first_issue(invoice):
                 snapshot = await payment_snapshot_for(invoice.building_id)
                 # A provider timeout can occur after delivery. Keep the same
                 # payment and QR for that email and for each later attempt.
@@ -560,7 +558,8 @@ class InvoiceService:
     ) -> None:
         if (
             changes[Field.STATUS] != InvoiceStatus.DRAFT
-            and _first_issue(invoice, _payment_snapshot(document))
+            and _first_issue(invoice)
+            and _payment_snapshot(document) is None
         ):
             snapshot = await payment_snapshot_for(invoice.building_id)
             changes[Field.PAYMENT_SNAPSHOT] = snapshot.model_dump()
@@ -589,7 +588,7 @@ class InvoiceService:
             else:
                 status = (
                     InvoiceStatus.DRAFT
-                    if _first_issue(invoice, _payment_snapshot(claimed))
+                    if _first_issue(invoice)
                     else InvoiceStatus.SENT
                 )
 
