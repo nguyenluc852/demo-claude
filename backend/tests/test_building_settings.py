@@ -189,6 +189,9 @@ def test_legacy_contract_ignores_new_building_settings(
     assert before.status_code == 200
     party = paragraph_with(before.content, DocxField.PARTY_A_NAME)
     assert ("Historical Party A" in party) == private_template
+    if not private_template:
+        assert "0839 930 808" in paragraph_with(before.content, DocxField.PARTY_A_CONTACT)
+        assert "880336551" in paragraph_with(before.content, DocxField.PARTY_A_ACCOUNT)
     assert (
         client.put(
             settings_path(room["building_id"]), headers=auth, json=configured_settings()

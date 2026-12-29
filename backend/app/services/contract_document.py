@@ -40,6 +40,7 @@ from app.core.constants import (
 from app.core.messages import ContractDocText, ErrorMessage
 from app.schemas.building import ContractSettingsSnapshot
 from app.schemas.contract import ContractSchema
+from app.services.building import default_payment
 from app.services.contract import contract_service
 from app.services.household import household_service
 from app.services.room import room_service
@@ -140,6 +141,7 @@ class ContractDocumentService:
             party_a=settings.legacy_contract_party_a,
             contact_phone=settings.legacy_contract_contact_phone,
             zalo_phone=settings.legacy_contract_zalo_phone,
+            payment=default_payment(),
         )
         an_cu_home = snapshot.contract_template_id == BuildingTemplateId.AN_CU_HOME
         if legacy_path is not None:
