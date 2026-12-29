@@ -16,7 +16,7 @@ Backend xác thực mật khẩu hiện tại, cập nhật hash và tăng phiê
 
 ## Quyền, trạng thái và dữ liệu
 
-Quyền tạo link, yêu cầu nhập lại, duyệt hoặc hủy thuộc Admin. Admin và Manager vẫn có thể tạo hợp đồng bằng luồng nhập tay theo quyền hiện tại.
+Admin quản lý hồ sơ ở tất cả tòa. Manager quản lý hồ sơ tại các tòa được cấp quyền vận hành, gồm gửi link, yêu cầu nhập lại, duyệt và hủy. Backend giới hạn cả danh sách, chi tiết và thao tác theo tòa. Quyền chỉ xem chưa cấp quyền truy cập hồ sơ gửi qua link. Luồng nhập tay vẫn áp dụng quyền hiện tại.
 
 Trạng thái hồ sơ là `invited → submitted → needs_revision → submitted → approving → approved`. Admin có thể hủy ở `invited`, `submitted` và `needs_revision`. Mỗi thay đổi kiểm tra trạng thái và phiên bản hồ sơ trong DB. Chỉ lần nộp mới nhất đang chờ duyệt được duyệt.
 
@@ -30,4 +30,4 @@ Thư mời lưu tòa và phòng, email, trạng thái, hạn dùng, lần nộp 
 - Link hết hạn, đã dùng hoặc đã bị thay thế không thể gửi thông tin. Hai lượt nộp đồng thời chỉ có một lượt thành công.
 - Hồ sơ sai có thể nhập lại nhiều lần. Admin chỉ duyệt được bản nộp mới nhất. Trước duyệt, số hợp đồng và số tài khoản không đổi.
 - Hai lượt duyệt đồng thời hoặc retry sau lỗi không tạo trùng hợp đồng hay tài khoản. Phòng đã có người thuê được xử lý theo kiểm tra nghiệp vụ hiện có.
-- Manager và khách thuê không gọi được API quản trị thư mời. Luồng tạo hợp đồng thủ công vẫn hoạt động.
+- Manager thao tác được trong tòa có quyền vận hành. Manager ngoài phạm vi và khách thuê không gọi được API quản trị thư mời. Luồng tạo hợp đồng thủ công vẫn hoạt động.

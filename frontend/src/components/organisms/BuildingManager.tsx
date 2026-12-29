@@ -11,8 +11,11 @@ import {
 import type { Building, BuildingInput } from '../../types/models'
 import { Button, Spinner } from '../atoms'
 import { EmptyState, FormField, Modal, Notice } from '../molecules'
+import { BuildingSettingsModal } from './BuildingSettingsModal'
 
 const EMPTY_FORM: BuildingInput = { name: '', address: '' }
+
+type Dialog = { kind: 'create' } | { kind: 'edit' | 'settings'; building: Building }
 
 export function BuildingManager() {
   const dispatch = useAppDispatch()
@@ -23,21 +26,20 @@ export function BuildingManager() {
      refuses staff writes, so offering them would only lead to a 403. */
   const isAdmin = useAppSelector((state) => state[SLICE.auth].user?.role === USER_ROLE.admin)
 
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<Building | null>(null)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
   const [form, setForm] = useState<BuildingInput>(EMPTY_FORM)
-
+  const [settingsSaved, setSettingsSaved] = useState<string | null>(null)
+  const editing = dialog?.kind === 'edit' ? dialog.building : null
+  const open = dialog?.kind === 'edit' || dialog?.kind === 'create'
 
   function openCreate() {
-    setEditing(null)
     setForm(EMPTY_FORM)
-    setOpen(true)
+    setDialog({ kind: 'create' })
   }
 
   function openEdit(building: Building) {
-    setEditing(building)
     setForm({ name: building.name, address: building.address ?? '' })
-    setOpen(true)
+    setDialog({ kind: 'edit', building })
   }
 
   async function onSubmit(event: FormEvent) {
@@ -49,7 +51,7 @@ export function BuildingManager() {
       ? updateBuilding.fulfilled.match(result)
       : createBuilding.fulfilled.match(result)
     if (succeeded) {
-      setOpen(false)
+      setDialog(null)
     }
   }
 
@@ -73,6 +75,7 @@ export function BuildingManager() {
       <p data-tone="muted">{STRINGS.buildings.subtitle}</p>
 
       {error && !open ? <Notice message={error} tone="danger" /> : null}
+      {isAdmin && settingsSaved ? <Notice message={settingsSaved} tone="success" /> : null}
       {status === STATUS.loading ? <Spinner label={STRINGS.common.loading} /> : null}
 
       {status === STATUS.succeeded && entities.length === 0 ? (
@@ -99,6 +102,12 @@ export function BuildingManager() {
                   {isAdmin ? (
                     <td>
                       <div className="row-actions">
+                        <Button size="sm" variant="secondary" onClick={() => {
+                          setSettingsSaved(null)
+                          setDialog({ kind: 'settings', building })
+                        }}>
+                          {STRINGS.buildingSettings.action}
+                        </Button>
                         <Button size="sm" variant="ghost" onClick={() => openEdit(building)}>
                           {STRINGS.common.edit}
                         </Button>
@@ -123,11 +132,11 @@ export function BuildingManager() {
       {open ? (
         <Modal
           title={editing ? STRINGS.buildings.editAction : STRINGS.buildings.addAction}
-          onClose={() => setOpen(false)}
+          onClose={() => setDialog(null)}
           busy={submitting}
           footer={
             <>
-              <Button variant="secondary" disabled={submitting} onClick={() => setOpen(false)}>
+              <Button variant="secondary" disabled={submitting} onClick={() => setDialog(null)}>
                 {STRINGS.common.cancel}
               </Button>
               <Button
@@ -162,6 +171,17 @@ export function BuildingManager() {
           </form>
         </Modal>
       ) : null}
+      {isAdmin && dialog?.kind === 'settings' && (
+        <BuildingSettingsModal
+          key={dialog.building.id}
+          building={dialog.building}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setSettingsSaved(STRINGS.buildingSettings.saved(dialog.building.name))
+            setDialog(null)
+          }}
+        />
+      )}
     </section>
   )
 }

@@ -12,6 +12,7 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
+from app.common.building_access import BuildingAccess, building_filter
 from app.common.documents import serialize, to_object_id
 from app.common.exceptions import (
     AppError,
@@ -22,6 +23,7 @@ from app.common.exceptions import (
 )
 from app.core.config import settings
 from app.core.constants import Business, Collection, Field, IntakeStatus, QueryParam, Route
+from app.core.intake_policy import INTAKE_POLICY
 from app.core.messages import EmailTemplate, ErrorMessage
 from app.db.mongo import get_collection
 from app.schemas.contract import ContractCreate, ContractSchema
@@ -31,7 +33,7 @@ from app.schemas.contract_intake import (
     IntakeCreate,
     IntakeInvitation,
     IntakeRevisionRequest,
-    IntakeSubmission,
+    IntakeSubmissionRequest,
     PublicIntake,
 )
 from app.services.building import building_service
@@ -58,14 +60,19 @@ class ContractIntakeService:
         return get_collection(Collection.CONTRACT_INTAKES)
 
     async def page(
-        self, offset: int, size: int, status: str | None
+        self, offset: int, size: int, status: str | None, access: BuildingAccess
     ) -> tuple[list[Intake], int]:
         if status is not None and status not in IntakeStatus.ALL:
             raise ValidationError(ErrorMessage.VALIDATION_FAILED)
-        query = {Field.STATUS: status} if status is not None else {}
+        writable = None if access.admin else tuple(
+            key for key, grant in access.grants.items() if grant == "edit"
+        )
+        query = building_filter(writable)
+        if status is not None:
+            query[Field.STATUS] = status
         total = await self._collection.count_documents(query)
         cursor = (
-            self._collection.find(query)
+            self._collection.find(query, {"consent_history": 0})
             .sort([(Field.UPDATED_AT, -1), (Field.ID, -1)])
             .skip(offset)
             .limit(size)
@@ -80,8 +87,13 @@ class ContractIntakeService:
             raise NotFoundError(ErrorMessage.INTAKE_NOT_FOUND)
         return document
 
-    async def get(self, intake_id: str) -> Intake:
-        return Intake.model_validate(serialize(await self._get_document(intake_id)))
+    async def _get_writable(self, intake_id: str, access: BuildingAccess) -> dict[str, Any]:
+        document = await self._get_document(intake_id)
+        access.require_write(document[Field.BUILDING_ID])
+        return document
+
+    async def get(self, intake_id: str, access: BuildingAccess) -> Intake:
+        return Intake.model_validate(serialize(await self._get_writable(intake_id, access)))
 
     async def _invitation(self, document: dict[str, Any], token: str) -> IntakeInvitation:
         intake = Intake.model_validate(serialize(document))
@@ -100,9 +112,10 @@ class ContractIntakeService:
                 email_sent = True
         return IntakeInvitation(intake=intake, link=link, email_sent=email_sent)
 
-    async def invite(self, payload: IntakeCreate) -> IntakeInvitation:
+    async def invite(self, payload: IntakeCreate, access: BuildingAccess) -> IntakeInvitation:
         room = await room_service.get_document(payload.room_id)
         building_id = room.get(Field.BUILDING_ID)
+        access.require_write(building_id)
         if not building_id:
             raise NotFoundError(ErrorMessage.BUILDING_NOT_FOUND)
         await building_service.get(building_id)
@@ -140,21 +153,44 @@ class ContractIntakeService:
         )
         if document is None:
             raise NotFoundError(ErrorMessage.INTAKE_LINK_INVALID)
-        return PublicIntake.model_validate(document)
+        return PublicIntake.model_validate({**document, "policy": INTAKE_POLICY})
 
-    async def submit(self, token: str | None, payload: IntakeSubmission) -> None:
+    async def submit(self, token: str | None, payload: IntakeSubmissionRequest) -> None:
+        if payload.policy_version != INTAKE_POLICY.version:
+            raise ConflictError(ErrorMessage.INTAKE_POLICY_CHANGED)
+
+        query = self._active_token(token, datetime.now(UTC))
+        intake = await self._collection.find_one(query, {Field.EMAIL: 1, Field.REVISION: 1})
+        if intake is None:
+            raise NotFoundError(ErrorMessage.INTAKE_LINK_INVALID)
+
         now = datetime.now(UTC)
-        # The token and revision change together when a submission wins.
+        revision = intake[Field.REVISION]
         result = await self._collection.update_one(
-            self._active_token(token, now),
+            {
+                **self._active_token(token, now),
+                Field.ID: intake[Field.ID],
+                Field.REVISION: revision,
+            },
             {
                 "$set": {
                     Field.STATUS: IntakeStatus.SUBMITTED,
-                    Field.SUBMISSION: payload.model_dump(),
+                    Field.SUBMISSION: payload.model_dump(
+                        exclude={"consent_accepted", "policy_version"}
+                    ),
                     Field.UPDATED_AT: now,
                 },
                 "$inc": {Field.REVISION: 1},
                 "$unset": {Field.TOKEN_DIGEST: ""},
+                "$push": {
+                    "consent_history": {
+                        "submission_revision": revision + 1,
+                        "tenant_name": payload.tenant_name,
+                        "email": intake[Field.EMAIL],
+                        "accepted_at": now,
+                        "policy": INTAKE_POLICY.model_dump(),
+                    }
+                },
             },
         )
         if not result.matched_count:
@@ -178,8 +214,9 @@ class ContractIntakeService:
         return document
 
     async def request_revision(
-        self, intake_id: str, payload: IntakeRevisionRequest
+        self, intake_id: str, payload: IntakeRevisionRequest, access: BuildingAccess
     ) -> IntakeInvitation:
+        await self._get_writable(intake_id, access)
         now = datetime.now(UTC)
         token, token_fields = _issue_token(now)
         document = await self._transition(
@@ -196,7 +233,10 @@ class ContractIntakeService:
         )
         return await self._invitation(document, token)
 
-    async def reissue(self, intake_id: str, revision: int) -> IntakeInvitation:
+    async def reissue(
+        self, intake_id: str, revision: int, access: BuildingAccess
+    ) -> IntakeInvitation:
+        await self._get_writable(intake_id, access)
         now = datetime.now(UTC)
         token, token_fields = _issue_token(now)
         document = await self._transition(
@@ -208,7 +248,8 @@ class ContractIntakeService:
         )
         return await self._invitation(document, token)
 
-    async def cancel(self, intake_id: str, revision: int) -> Intake:
+    async def cancel(self, intake_id: str, revision: int, access: BuildingAccess) -> Intake:
+        await self._get_writable(intake_id, access)
         document = await self._transition(
             intake_id, revision, IntakeStatus.CANCELLABLE,
             {
@@ -257,15 +298,19 @@ class ContractIntakeService:
             raise ConflictError(ErrorMessage.INTAKE_APPROVAL_PENDING)
         return await self._finish(document, contract)
 
-    async def approve(self, intake_id: str, payload: IntakeApproval) -> ContractSchema:
+    async def approve(
+        self, intake_id: str, payload: IntakeApproval, access: BuildingAccess
+    ) -> ContractSchema:
         try:
-            return await self._approve(intake_id, payload)
+            return await self._approve(intake_id, payload, access)
         except PyMongoError as exc:
             # An interrupted write can have committed. Keep the reservation for read-back.
             raise ConflictError(ErrorMessage.INTAKE_APPROVAL_PENDING) from exc
 
-    async def _approve(self, intake_id: str, payload: IntakeApproval) -> ContractSchema:
-        document = await self._get_document(intake_id)
+    async def _approve(
+        self, intake_id: str, payload: IntakeApproval, access: BuildingAccess
+    ) -> ContractSchema:
+        document = await self._get_writable(intake_id, access)
         if document[Field.STATUS] in (IntakeStatus.APPROVING, IntakeStatus.APPROVED):
             return await self._retry(document, payload.revision)
         if (
@@ -309,7 +354,8 @@ class ContractIntakeService:
             raise ConflictError(ErrorMessage.RECORD_CHANGED)
         try:
             contract = await contract_service.create(
-                contract_input, reserved_id=reserved_id, expected_building_id=building_id
+                contract_input, access=access, reserved_id=reserved_id,
+                expected_building_id=building_id,
             )
         except AppError:
             # Contract business rejections either precede the writes or complete rollback.

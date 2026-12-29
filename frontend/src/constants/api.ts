@@ -11,6 +11,7 @@ export const API_ROUTES = {
 
   buildings: '/buildings',
   buildingDetail: (id: string) => `/buildings/${id}`,
+  buildingSettings: (id: string) => `/buildings/${id}/settings`,
 
   users: '/users',
   userDetail: (id: string) => `/users/${id}`,

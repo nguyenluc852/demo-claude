@@ -1,6 +1,7 @@
 import {
   AMENITIES_ANCHOR,
   CONTACT_FORM_ANCHOR,
+  CONTACT_TEL,
   FAQ_ANCHOR,
   PROCESS_ANCHOR,
   ROOMS_ANCHOR,
@@ -18,7 +19,7 @@ const LINKS = [
 
 const CONTACTS = [
   { icon: 'pin', text: STRINGS.home.contactAddress, href: null },
-  { icon: 'phone', text: STRINGS.home.contactPhone, href: `tel:${STRINGS.home.contactPhone}` },
+  { icon: 'phone', text: STRINGS.home.contactPhone, href: CONTACT_TEL },
   { icon: 'clock', text: STRINGS.home.contactHours, href: null },
 ] as const
 

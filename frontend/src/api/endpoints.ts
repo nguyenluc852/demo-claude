@@ -4,13 +4,14 @@ import type {
   ApiMessage,
   Building,
   BuildingInput,
+  BuildingSettings,
   ChangePasswordInput,
   Contract,
   ContractIntake,
   ContractIntakeApproval,
   ContractIntakeLink,
   ContractIntakeStatus,
-  ContractIntakeSubmission,
+  ContractIntakeSubmissionRequest,
   PublicContractIntake,
   ContractInput,
   HouseholdScope,
@@ -81,8 +82,9 @@ export const authApi = {
 export const usersApi = {
   createManager: (payload: ManagerCreate) =>
     apiClient.post<DataResponse<User>>(API_ROUTES.users, payload),
-  list: (page?: number) => apiClient.get<PageResponse<User>>(
+  list: (page?: number, signal?: AbortSignal) => apiClient.get<PageResponse<User>>(
     withQuery(API_ROUTES.users, { [QUERY_PARAM.page]: page }),
+    { signal },
   ),
   update: (id: string, payload: UserUpdate) =>
     apiClient.patch<DataResponse<User>>(API_ROUTES.userDetail(id), payload),
@@ -95,6 +97,10 @@ export const buildingsApi = {
     apiClient.post<DataResponse<Building>>(API_ROUTES.buildings, payload),
   update: (id: string, payload: Partial<BuildingInput>) =>
     apiClient.put<DataResponse<Building>>(API_ROUTES.buildingDetail(id), payload),
+  getSettings: (id: string, signal: AbortSignal) =>
+    apiClient.get<DataResponse<BuildingSettings>>(API_ROUTES.buildingSettings(id), { signal }),
+  saveSettings: (id: string, payload: BuildingSettings) =>
+    apiClient.put<DataResponse<BuildingSettings>>(API_ROUTES.buildingSettings(id), payload),
   remove: (id: string) => apiClient.delete<void>(API_ROUTES.buildingDetail(id)),
 }
 
@@ -173,7 +179,7 @@ export const publicContractIntakeApi = {
     apiClient.get<DataResponse<PublicContractIntake>>(
       API_ROUTES.publicContractIntake, publicIntakeOptions(token, signal),
     ),
-  submit: (token: string, payload: ContractIntakeSubmission) =>
+  submit: (token: string, payload: ContractIntakeSubmissionRequest) =>
     apiClient.post<DataResponse<ApiMessage>>(
       API_ROUTES.publicContractIntake, payload, publicIntakeOptions(token),
     ),

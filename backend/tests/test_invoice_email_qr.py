@@ -5,10 +5,11 @@ public URL: mail clients strip base64 images embedded in HTML.
 """
 
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 
-from app.core.constants import Field, MediaType, Route
+from app.core.constants import Email, Field, MediaType, Route
 from app.core.messages import EmailTemplate
 from app.services import invoice as invoice_module
 from app.services.email import qr_url
@@ -59,9 +60,11 @@ def test_invoice_email_carries_the_qr(
 
 def test_the_qr_the_email_points_at_is_served_without_a_login(client: TestClient) -> None:
     """The mail client fetches it with no session, and gets a real PNG back."""
-    response = client.get(f"{API}{Route.PUBLIC_PAYMENT_QR}")
+    url = urlsplit(qr_url())
+    assert url.path == f"{API}{Route.PUBLIC_PAYMENT_QR}"
+    assert parse_qs(url.query) == {"v": [Email.PAYMENT_QR_VERSION]}
+    response = client.get(f"{url.path}?{url.query}")
 
     assert response.status_code == 200
     assert response.headers["content-type"] == MediaType.PNG
     assert response.content.startswith(b"\x89PNG")
-    assert qr_url().endswith(f"{API}{Route.PUBLIC_PAYMENT_QR}")

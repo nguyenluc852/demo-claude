@@ -42,6 +42,20 @@ export const USER_ROLE = {
   tenant: 'tenant',
 } as const
 
+export const CONTRACT_TEMPLATE = {
+  roomRental: 'room-rental-v1',
+  anCuHome: 'an-cu-home-v1',
+} as const
+
+export const VIETQR_BIN_PATTERN = '[0-9]{6}'
+export const BUILDING_SETTINGS_FIELD = {
+  nonBlank: '.*\\S.*',
+  textMax: 2000,
+  phone: String.raw`\+?[0-9][0-9 .\(\)\-]{5,23}`,
+  idNumber: '[0-9]{9,12}',
+  accountNumber: '[0-9]{1,19}',
+} as const
+
 export const ROOM_STATUS = {
   available: 'available',
   occupied: 'occupied',
@@ -177,8 +191,9 @@ export const CURRENCY = 'VND' as const
  * Advisor's Zalo, in international form without the leading 0 or '+': Zalo's
  * link takes the number exactly like this.
  */
-export const ZALO_PHONE = '818099855881' as const
+export const ZALO_PHONE = '0839930808' as const
 export const ZALO_URL = `https://zalo.me/${ZALO_PHONE}` as const
+export const CONTACT_TEL = `tel:+84${ZALO_PHONE.slice(1)}` as const
 
 export const CONTACT_FORM_ANCHOR = 'contact-form' as const
 export const ROOMS_ANCHOR = 'rooms' as const

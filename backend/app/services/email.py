@@ -324,6 +324,7 @@ def qr_url() -> str:
     return (
         f"{settings.public_base_url.rstrip('/')}"
         f"{ApiPrefix.ROOT}{ApiPrefix.V1}{Route.PUBLIC_PAYMENT_QR}"
+        f"?v={Email.PAYMENT_QR_VERSION}"
     )
 
 

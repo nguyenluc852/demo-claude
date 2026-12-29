@@ -419,6 +419,7 @@ class Email:
     """
 
     PAYMENT_QR_FILE: Final = "payment-qr.png"
+    PAYMENT_QR_VERSION: Final = "20261229"
     # Width of the QR column beside the bank details, in pixels.
     PAYMENT_QR_WIDTH: Final = 170
     # Mail clients and their image proxies cache; the QR changes at most yearly.

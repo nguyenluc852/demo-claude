@@ -71,9 +71,9 @@ function IssuedLink({ result }: { result: ContractIntakeLink }) {
   )
 }
 
-function AdminIntakes() {
+function StaffIntakes() {
   const dispatch = useAppDispatch()
-  const { buildingId, buildingName } = useBuildingAccess()
+  const { buildingId, buildingName, canEdit, canCreate } = useBuildingAccess()
   const { availableRooms, roomsStatus, roomsError } = useAppSelector((state) => state[SLICE.contracts])
   const [filter, setFilter] = useState<ContractIntakeStatus | ''>('')
   const [page, setPage] = useState<number>(PAGINATION.defaultPage)
@@ -115,7 +115,7 @@ function AdminIntakes() {
   }
 
   const roomOptions = availableRooms
-    .filter((room) => !buildingId || room.building_id === buildingId)
+    .filter((room) => canEdit(room.building_id) && (!buildingId || room.building_id === buildingId))
     .map((room) => [room.id, roomLabel(room)] as const)
   const roomReady = roomsStatus === STATUS.succeeded && roomOptions.some(([id]) => id === roomId)
   const busy = pending !== null
@@ -221,12 +221,12 @@ function AdminIntakes() {
     : dialog?.kind === 'link' ? copy.link : copy.detail
 
   return (
-    <section className="card">
+    <section className="card intake-management">
       <div className="section-head">
         <h2>{copy.heading}</h2>
-        <Button variant="accent" onClick={openInvite}>{copy.invite}</Button>
+        {canCreate && <Button size="sm" variant="accent" onClick={openInvite}>{copy.invite}</Button>}
       </div>
-      <div className="toolbar">
+      <div className="toolbar intake-filters">
         <SelectField
           label={labels.statusLabel}
           name="intake_status"
@@ -387,6 +387,22 @@ function AdminIntakes() {
                     )
                   })}
                 </dl>
+                {!!detail.consent_history?.length && (
+                  <section className="stack">
+                    <h3>{copy.consentHistory}</h3>
+                    {detail.consent_history.map((entry) => (
+                      <details key={entry.submission_revision}>
+                        <summary>
+                          {entry.tenant_name} · {entry.email} · {formatDateTime(entry.accepted_at)}
+                          {' · '}{copy.policyVersion(entry.policy.version)}
+                        </summary>
+                        <p>{entry.policy.title}</p>
+                        {entry.policy.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                        <p>{entry.policy.consent_label}</p>
+                      </details>
+                    ))}
+                  </section>
+                )}
                 {detail.reason && <Notice message={detail.reason} />}
                 <div className="toolbar">
                   {submitted && (
@@ -434,6 +450,6 @@ function AdminIntakes() {
 }
 
 export function ContractIntakeManager() {
-  const { admin } = useBuildingAccess()
-  return admin ? <AdminIntakes /> : null
+  const { admin, editable } = useBuildingAccess()
+  return admin || editable.length > 0 ? <StaffIntakes /> : null
 }

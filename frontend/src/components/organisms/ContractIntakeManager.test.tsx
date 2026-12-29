@@ -58,7 +58,7 @@ afterEach(() => {
   window.history.replaceState(null, '', ROUTE_PATH.home)
 })
 
-it('keeps the manager on manual contracts without fetching admin intake data', async () => {
+it('keeps a manager with read-only access out of intake management', async () => {
   const fetcher = vi.fn(async (url: string) => {
     if (url.endsWith(API_ROUTES.buildings)) return page([building])
     return page([])
@@ -66,14 +66,17 @@ it('keeps the manager on manual contracts without fetching admin intake data', a
   vi.stubGlobal('fetch', fetcher)
   openContracts({
     ...admin, role: USER_ROLE.manager,
-    building_access: [{ building_id: building.id, access: BUILDING_ACCESS.edit }],
+    building_access: [{ building_id: building.id, access: BUILDING_ACCESS.view }],
   })
-  expect(await screen.findByRole('button', { name: labels.addAction })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: STRINGS.nav.contracts })).toBeVisible()
   expect(screen.queryByRole('heading', { name: copy.heading })).toBeNull()
   expect(fetcher.mock.calls.some(([url]) => url.includes(API_ROUTES.contractIntakes))).toBe(false)
 })
 
-it('invites, offers manual copy, reviews a resubmission and retries approval after a room error', async () => {
+it.each([admin, {
+  ...admin, role: USER_ROLE.manager,
+  building_access: [{ building_id: building.id, access: BUILDING_ACCESS.edit }],
+}])('$role can invite, request a correction and retry approval', async (staff) => {
   const user = userEvent.setup()
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Clipboard unavailable'))
   let intake: ContractIntake | null = null
@@ -110,7 +113,7 @@ it('invites, offers manual copy, reviews a resubmission and retries approval aft
     throw new Error('Unexpected test request')
   }))
 
-  const store = openContracts()
+  const store = openContracts(staff)
   await screen.findByText(copy.empty)
   await user.click(screen.getByRole('button', { name: copy.invite }))
   let dialog = within(screen.getByRole('dialog'))
@@ -142,10 +145,25 @@ it('invites, offers manual copy, reviews a resubmission and retries approval aft
   intake = {
     ...submitted, revision: 3, reason,
     submission: { ...submitted.submission!, tenant_name: revisedName },
+    consent_history: [{
+      submission_revision: 3,
+      tenant_name: revisedName,
+      email,
+      accepted_at: submitted.updated_at,
+      policy: {
+        version: '1.0',
+        title: 'Chính sách hồ sơ',
+        paragraphs: ['Nội dung chính sách khi nộp hồ sơ.'],
+        consent_label: 'Tôi đồng ý.',
+      },
+    }],
   }
   await user.click(await screen.findByRole('button', { name: copy.detail }))
   dialog = within(screen.getByRole('dialog'))
   expect(await dialog.findByText(revisedName)).toBeVisible()
+  expect(dialog.getByText(copy.consentHistory)).toBeVisible()
+  await user.click(dialog.getByText(/Phiên bản 1\.0/))
+  expect(dialog.getByText('Nội dung chính sách khi nộp hồ sơ.')).toBeVisible()
   expect(dialog.queryByText(submitted.submission!.tenant_name)).toBeNull()
   const start = todayInput()
   const end = `${Number(start.slice(0, 4)) + 1}${start.slice(4)}`

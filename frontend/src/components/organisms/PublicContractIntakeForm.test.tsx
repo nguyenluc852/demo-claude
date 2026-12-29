@@ -26,7 +26,13 @@ afterEach(() => {
 
 it('opens a revision link without signing in and submits only the allowed personal fields', async () => {
   stubMemoryStorage()
-  const formData = { room_number: '101', reason: 'Vui lòng kiểm tra lại số CCCD.', expires_at }
+  const policy = {
+    version: '1.0',
+    title: 'Chính sách xử lý thông tin hồ sơ thuê nhà',
+    paragraphs: ['An Cư Home tiếp nhận hồ sơ.'],
+    consent_label: 'Tôi đã đọc và đồng ý.',
+  }
+  const formData = { room_number: '101', reason: 'Vui lòng kiểm tra lại số CCCD.', expires_at, policy }
   let finish!: (response: Response) => void
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     expect(url).toBe(`${API_PREFIX}${API_ROUTES.publicContractIntake}`)
@@ -58,12 +64,20 @@ it('opens a revision link without signing in and submits only the allowed person
   await user.type(screen.getByLabelText(labels.phoneLabel), '0900000000')
   await user.type(screen.getByLabelText(labels.birthDateLabel), '1996-04-03')
   const submit = screen.getByRole('button', { name: copy.submit })
+  const consent = screen.getByRole('checkbox', { name: policy.consent_label })
+  expect(consent).not.toBeChecked()
+  expect(screen.getByText(policy.paragraphs[0])).toBeVisible()
+  await user.click(submit)
+  expect(fetcher.mock.calls.some(([, init]) => init.method === HTTP_METHOD.post)).toBe(false)
+  await user.click(consent)
   await user.click(submit)
   expect(submit).toBeDisabled()
   fireEvent.submit(submit.closest('form')!)
   const posts = fetcher.mock.calls.filter(([, init]) => init.method === HTTP_METHOD.post)
   expect(posts).toHaveLength(1)
   expect(JSON.parse(String(posts[0][1].body))).toEqual({
+    consent_accepted: true,
+    policy_version: policy.version,
     tenant_name: 'Khách thuê',
     tenant_id_card: '111222333',
     tenant_phone: '0900000000',
