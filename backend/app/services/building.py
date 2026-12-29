@@ -128,6 +128,22 @@ class BuildingService:
         cursor = self._collection.find({}, {Field.NAME: 1})
         return {str(doc[Field.ID]): str(doc[Field.NAME]) async for doc in cursor}
 
+    async def public_room_contacts(self) -> dict[str, dict[str, Any]]:
+        settings_field = Field.BUILDING_SETTINGS
+        projection = {
+            Field.NAME: 1,
+            f"{settings_field}.contact_phone": 1,
+            f"{settings_field}.zalo_phone": 1,
+        }
+        return {
+            str(row[Field.ID]): {
+                "building_name": row[Field.NAME],
+                "contact_phone": row.get(settings_field, {}).get("contact_phone"),
+                "zalo_phone": row.get(settings_field, {}).get("zalo_phone"),
+            }
+            async for row in self._collection.find({}, projection)
+        }
+
     async def get(self, building_id: str) -> BuildingSchema:
         document: dict[str, Any] | None = await self._collection.find_one(
             {Field.ID: to_object_id(building_id, ErrorMessage.BUILDING_NOT_FOUND)}

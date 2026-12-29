@@ -3,7 +3,13 @@ from fastapi import APIRouter, status
 from app.common.deps import AccessDep, AdminDep
 from app.common.schemas import DataResponse, PageMeta, PageResponse
 from app.core.constants import Pagination, Route, Tag
-from app.schemas.building import BuildingCreate, BuildingSchema, BuildingSettings, BuildingUpdate
+from app.schemas.building import (
+    BuildingCreate,
+    BuildingSchema,
+    BuildingSettings,
+    BuildingSettingsReplace,
+    BuildingUpdate,
+)
 from app.services.building import building_service
 
 router = APIRouter(tags=[Tag.BUILDINGS])
@@ -53,6 +59,6 @@ async def get_building_settings(building_id: str, _: AdminDep) -> DataResponse[B
 
 @router.put(Route.BUILDING_SETTINGS, response_model=DataResponse[BuildingSettings])
 async def put_building_settings(
-    building_id: str, payload: BuildingSettings, _: AdminDep
+    building_id: str, payload: BuildingSettingsReplace, _: AdminDep
 ) -> DataResponse[BuildingSettings]:
     return DataResponse(data=await building_service.put_settings(building_id, payload))

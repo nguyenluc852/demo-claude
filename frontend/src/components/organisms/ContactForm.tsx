@@ -27,6 +27,8 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
   const dispatch = useAppDispatch()
   const { submitting, leadMessage, leadError } = useAppSelector((state) => state[SLICE.publicSite])
   const [form, setForm] = useState(EMPTY)
+  const contactPhone = preselectedRoom?.contact_phone || STRINGS.home.contactPhone
+  const tel = preselectedRoom?.contact_phone?.replace(/[^+0-9]/g, '')
 
   useEffect(() => {
     if (preselectedRoom) {
@@ -161,8 +163,8 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
                   {STRINGS.home.contactPhoneLabel}
                 </dt>
                 <dd>
-                  <a className="num" href={CONTACT_TEL}>
-                    {STRINGS.home.contactPhone}
+                  <a className="num" href={tel ? `tel:${tel}` : CONTACT_TEL}>
+                    {contactPhone}
                   </a>
                 </dd>
               </div>

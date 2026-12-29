@@ -80,5 +80,14 @@ class BuildingSettings(BaseModel):
 
 
 
+class BuildingSettingsReplace(BuildingSettings):
+    manager_id: str | None
+    contact_phone: ContactPhone | None
+    zalo_phone: ContactPhone | None
+    contract_template_id: BuildingTemplateId
+    party_a: BuildingParty | None
+    payment: BuildingPayment | None
+
+
 class ContractSettingsSnapshot(BuildingSettings):
     building_address: str | None = None

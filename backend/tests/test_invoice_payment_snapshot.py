@@ -177,10 +177,20 @@ def test_send_claim_prevents_concurrent_delivery_and_meter_write(
 
     document = mongo_database[Collection.INVOICES].find_one({Field.ID: ObjectId(invoice_id)})
     assert document[Field.STATUS] == InvoiceStatus.DRAFT
-    assert Field.PAYMENT_SNAPSHOT not in document
+    frozen = document[Field.PAYMENT_SNAPSHOT]
+    qr = Route.PUBLIC_INVOICE_QR.format(invoice_id=invoice_id, token=frozen[Field.QR_TOKEN])
+    path = urlsplit(qr_url(qr)).path
+    assert client.get(path).content == qr_png(frozen[Field.QR_PAYLOAD])
+    changed = configured_settings()
+    changed["payment"]["account_number"] = "987654321"
+    updated = client.put(settings_path(room["building_id"]), headers=auth, json=changed)
+    assert updated.status_code == 200
     assert Field.INVOICE_WRITE_CLAIM not in document
     meters = mongo_database[Collection.METER_READINGS].find_one({Field.ROOM_ID: room["id"]})
     assert meters["electric_new"] == 200
     assert save_reading(client, auth, room["id"], PERIOD, 201, 17).status_code == 200
-    _recording_mailer(monkeypatch)
+    sent = _recording_mailer(monkeypatch)
     assert client.post(url, headers=auth).status_code == 200
+    assert frozen["account_number"] in sent[-1][2]
+    assert "987654321" not in sent[-1][2]
+    assert qr_url(qr) in sent[-1][2]

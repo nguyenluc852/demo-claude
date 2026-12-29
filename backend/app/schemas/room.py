@@ -81,6 +81,8 @@ class PublicRoomSchema(BaseModel):
 
     id: str
     building_name: str
+    contact_phone: str | None = None
+    zalo_phone: str | None = None
     room_number: str
     floor: int
     room_type: str

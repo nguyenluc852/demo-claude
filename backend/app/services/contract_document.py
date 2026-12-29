@@ -40,7 +40,6 @@ from app.core.constants import (
 from app.core.messages import ContractDocText, ErrorMessage
 from app.schemas.building import ContractSettingsSnapshot
 from app.schemas.contract import ContractSchema
-from app.services.building import default_payment
 from app.services.contract import contract_service
 from app.services.household import household_service
 from app.services.room import room_service
@@ -133,17 +132,19 @@ class ContractDocumentService:
         self, contract_id: str, access: BuildingAccess
     ) -> tuple[ContractSchema, bytes]:
         contract, snapshot = await contract_service.for_export(contract_id, access)
-        legacy_path = settings.legacy_contract_template_path if snapshot is None else None
+        legacy_path = None
+        if snapshot is None:
+            legacy_path = (
+                settings.legacy_contract_template_path
+                or _TEMPLATE_PATH.with_name(ContractDocument.LEGACY_TEMPLATE_FILE)
+            )
         room = await room_service.get_document(contract.room_id)
         if not access.admin and contract.building_id != room.get(Field.BUILDING_ID):
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
-        snapshot = snapshot or ContractSettingsSnapshot(
-            party_a=settings.legacy_contract_party_a,
-            contact_phone=settings.legacy_contract_contact_phone,
-            zalo_phone=settings.legacy_contract_zalo_phone,
-            payment=default_payment(),
+        an_cu_home = (
+            snapshot is not None
+            and snapshot.contract_template_id == BuildingTemplateId.AN_CU_HOME
         )
-        an_cu_home = snapshot.contract_template_id == BuildingTemplateId.AN_CU_HOME
         if legacy_path is not None:
             template = legacy_path.read_bytes()
         elif an_cu_home:
@@ -157,7 +158,7 @@ class ContractDocumentService:
             else _day_parts(contract.created_at)
         )
         fields = await self._fields(contract, room, signed_on, an_cu_home=an_cu_home)
-        if legacy_path is None:
+        if snapshot is not None:
             fields += self._settings_fields(snapshot)
         extras = await self._extra_services(contract, an_cu_home=an_cu_home)
         return contract, DocxTemplate(template).fill(fields, extras)

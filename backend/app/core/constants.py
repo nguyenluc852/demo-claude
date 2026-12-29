@@ -507,7 +507,8 @@ class ContractDocument:
 
     # Versioned template assets under `app/`. Keep these files stable for signed leases.
     TEMPLATE_DIR: Final = "templates"
-    TEMPLATE_FILE: Final = "contract_template.docx"
+    TEMPLATE_FILE: Final = "contract_room_rental_v1.docx"
+    LEGACY_TEMPLATE_FILE: Final = "contract_template.docx"
     AN_CU_HOME_FILE: Final = "contract_an_cu_home_v1.docx"
     # The template has four "Họ tên" lines for people living with the tenant.
     RESIDENT_LINES: Final = 4

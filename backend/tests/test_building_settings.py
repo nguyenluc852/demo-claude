@@ -84,8 +84,18 @@ def test_building_settings_isolation_and_manager_validation(
     assert response.status_code == 200, response.text
     payload["manager_id"] = manager_id
     assert response.json()["data"] == payload
+    assert client.put(a, headers=auth, json={}).status_code == 422
+    assert client.put(a, headers=auth, json={"payment": None}).status_code == 422
     assert client.get(a, headers=auth).json()["data"] == payload
     assert client.get(b, headers=auth).json()["data"] == defaults
+    public_room = create_room(client, auth, building_id=first)
+    other_room = create_room(client, auth, building_id=second)
+    listed = client.get(f"{API}{Route.PUBLIC_ROOMS}").json()["data"]
+    rooms = {item["id"]: item for item in listed}
+    assert rooms[public_room["id"]]["contact_phone"] == payload["contact_phone"]
+    assert rooms[public_room["id"]]["zalo_phone"] == payload["zalo_phone"]
+    assert rooms[other_room["id"]]["contact_phone"] is None
+    assert {"manager_id", "payment", "party_a"}.isdisjoint(rooms[public_room["id"]])
     assert client.get(a, headers=manager_auth).status_code == 403
     assert (
         client.get(f"{API}{Route.AUTH_ME}", headers=manager_auth).json()["data"][

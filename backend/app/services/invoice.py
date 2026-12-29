@@ -64,7 +64,6 @@ logger = logging.getLogger(__name__)
 InvoiceDocuments = list[dict[str, Any]]
 _CLAIM_TOKEN_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.CLAIM_TOKEN}"
 _CLAIM_EXPIRES_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.EXPIRES_AT}"
-_PENDING_PAYMENT_PATH = f"{Field.INVOICE_WRITE_CLAIM}.{Field.PAYMENT_SNAPSHOT}"
 
 
 def _unclaimed(now: datetime) -> dict[str, Any]:
@@ -425,31 +424,14 @@ class InvoiceService:
         if not re.fullmatch(VietQr.TOKEN_PATTERN, token):
             raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
         invoice_key = to_object_id(invoice_id, ErrorMessage.INVOICE_NOT_FOUND)
-        # The email client may fetch the image before its provider acknowledges
-        # delivery. Only the unguessable token in that email can read its candidate.
-        issued = Field.PAYMENT_SNAPSHOT
-        paths = (issued, _PENDING_PAYMENT_PATH)
-        token_field = Field.QR_TOKEN
-        payload_field = Field.QR_PAYLOAD
+        snapshot_field = Field.PAYMENT_SNAPSHOT
         row = await self._collection.find_one(
-            {
-                Field.ID: invoice_key,
-                "$or": [
-                    {f"{issued}.{token_field}": token},
-                    {
-                        f"{_PENDING_PAYMENT_PATH}.{token_field}": token,
-                        _CLAIM_EXPIRES_PATH: {"$gt": datetime.now(UTC)},
-                    },
-                ],
-            },
-            {f"{path}.{field}": 1 for path in paths for field in (token_field, payload_field)},
+            {Field.ID: invoice_key, f"{snapshot_field}.{Field.QR_TOKEN}": token},
+            {f"{snapshot_field}.{Field.QR_PAYLOAD}": 1},
         )
-        if row is not None:
-            for source in (row, row.get(Field.INVOICE_WRITE_CLAIM, {})):
-                snapshot = source.get(Field.PAYMENT_SNAPSHOT, {})
-                payload = snapshot.get(payload_field)
-                if snapshot.get(token_field) == token and isinstance(payload, str):
-                    return qr_png(payload)
+        payload = (row or {}).get(snapshot_field, {}).get(Field.QR_PAYLOAD)
+        if isinstance(payload, str):
+            return qr_png(payload)
         raise NotFoundError(ErrorMessage.INVOICE_NOT_FOUND)
 
     async def _outstanding_documents(
@@ -548,16 +530,12 @@ class InvoiceService:
             snapshot = _payment_snapshot(claimed)
             changes: dict[str, Any] = {}
             if _first_issue(invoice, snapshot):
-                pending = claimed[Field.INVOICE_WRITE_CLAIM].get(Field.PAYMENT_SNAPSHOT)
-                snapshot = (
-                    InvoicePaymentSnapshot.model_validate(pending)
-                    if pending is not None
-                    else await payment_snapshot_for(invoice.building_id)
-                )
-                changes[Field.PAYMENT_SNAPSHOT] = snapshot.model_dump()
+                snapshot = await payment_snapshot_for(invoice.building_id)
+                # A provider timeout can occur after delivery. Keep the same
+                # payment and QR for that email and for each later attempt.
                 staged = await self._collection.update_one(
                     {**identity(claimed), _CLAIM_TOKEN_PATH: token},
-                    {"$set": {_PENDING_PAYMENT_PATH: changes[Field.PAYMENT_SNAPSHOT]}},
+                    {"$set": {Field.PAYMENT_SNAPSHOT: snapshot.model_dump()}},
                 )
                 if not staged.matched_count:
                     raise ConflictError(ErrorMessage.RECORD_CHANGED)

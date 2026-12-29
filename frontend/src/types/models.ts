@@ -117,6 +117,8 @@ export interface PublicService {
 
 export interface PublicRoom {
   id: string
+  contact_phone?: string | null
+  zalo_phone?: string | null
   building_name: string
   room_number: string
   floor: number
