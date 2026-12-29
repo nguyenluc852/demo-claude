@@ -763,6 +763,32 @@ tbody tr:hover {
   background: var(--color-canvas);
 }
 
+.building-settings-header {
+  background: var(--panel-tint);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.building-settings-header p,
+.building-settings-group p {
+  color: var(--slate-600);
+  font-size: 0.85rem;
+}
+
+.building-settings-group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  gap: var(--space-2);
+}
+
+.building-settings-group legend {
+  font-weight: 600;
+  padding: 0 0 var(--space-2);
+}
+
 /* Blocks every click inside the modal while a request is in flight. */
 .modal-overlay {
   position: absolute;
