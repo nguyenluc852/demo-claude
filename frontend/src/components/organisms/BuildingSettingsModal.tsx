@@ -4,9 +4,9 @@ import type { FormEvent } from 'react'
 import { buildingsApi, usersApi } from '../../api/endpoints'
 import {
   BUILDING_SETTINGS_FIELD, CONTRACT_TEMPLATE, PAGINATION, STATUS, STRINGS, USER_ROLE,
-  VIETQR_BIN_PATTERN,
 } from '../../constants'
 import type { Building, BuildingSettings, ContractTemplateId, User } from '../../types/models'
+import { readVietQrImage } from '../../utils/vietqr'
 import { Button, Input, Select, Spinner } from '../atoms'
 import { FormField, Modal, Notice, SelectField } from '../molecules'
 
@@ -60,6 +60,9 @@ export function BuildingSettingsModal({ building, onClose, onSaved }: BuildingSe
   const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [readingQr, setReadingQr] = useState(false)
+  const [qrError, setQrError] = useState<string | null>(null)
+  const [qrRead, setQrRead] = useState(false)
   const inFlight = useRef(false)
   const buildingId = building.id
 
@@ -91,9 +94,39 @@ export function BuildingSettingsModal({ building, onClose, onSaved }: BuildingSe
       : current)
   }
 
+  function togglePayment(enabled: boolean) {
+    setQrError(null)
+    setQrRead(false)
+    updateForm('payment', enabled ? emptyPayment : null)
+  }
+
+  async function importPaymentQr(file: File) {
+    if (!payment || readingQr) return
+    setReadingQr(true)
+    setQrError(null)
+    setQrRead(false)
+    try {
+      const account = await readVietQrImage(file)
+      const sameBank = payment.bank_bin === account.bank_bin
+      const sameAccount = sameBank && payment.account_number === account.account_number
+      updateForm('payment', {
+        ...account,
+        bank_name: sameBank ? payment.bank_name : '',
+        account_holder: sameAccount ? payment.account_holder : '',
+      })
+      setQrRead(true)
+    } catch (cause) {
+      setQrError(errorMessage(cause))
+    } finally {
+      setReadingQr(false)
+    }
+  }
+
+  const paymentUnavailable = payment != null && (!payment.bank_bin || qrError != null)
+
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!form || unavailable || inFlight.current) return
+    if (!form || unavailable || paymentUnavailable || readingQr || inFlight.current) return
     inFlight.current = true
     setSaving(true)
     setSaveError(null)
@@ -136,7 +169,7 @@ export function BuildingSettingsModal({ building, onClose, onSaved }: BuildingSe
             type="submit"
             form={formId}
             variant="primary"
-            disabled={!form || unavailable}
+            disabled={!form || unavailable || paymentUnavailable || readingQr}
             loading={saving}
             loadingLabel={STRINGS.common.saving}
           >
@@ -216,26 +249,35 @@ export function BuildingSettingsModal({ building, onClose, onSaved }: BuildingSe
             ) : <p>{copy.partyAFallback}</p>}
           </fieldset>
 
-          <fieldset className="stack building-settings-group" disabled={saving}>
+          <fieldset className="stack building-settings-group" disabled={saving || readingQr}>
             <legend>{copy.payment}</legend>
             <label className="field checkbox-field">
               <Input type="checkbox" checked={payment != null}
-                onChange={(event) => updateForm('payment', event.target.checked ? emptyPayment : null)} />
+                onChange={(event) => togglePayment(event.target.checked)} />
               <span>{copy.usePayment}</span>
             </label>
             {payment ? (
-              <div className="field-row">
-                <FormField label={copy.bankName} name="bank_name" required pattern={fields.nonBlank} maxLength={fields.textMax}
-                  value={payment.bank_name} onChange={(event) => updateForm('payment', { ...payment, bank_name: event.target.value })} />
-                <FormField label={copy.bankBin} name="bank_bin" required inputMode="numeric"
-                  className="num" pattern={VIETQR_BIN_PATTERN}
-                  value={payment.bank_bin} onChange={(event) => updateForm('payment', { ...payment, bank_bin: event.target.value })} />
-                <FormField label={copy.accountNumber} name="account_number" required inputMode="numeric"
-                  className="num" pattern={fields.accountNumber}
-                  value={payment.account_number} onChange={(event) => updateForm('payment', { ...payment, account_number: event.target.value })} />
-                <FormField label={copy.accountHolder} name="account_holder" required pattern={fields.nonBlank} maxLength={fields.textMax}
-                  value={payment.account_holder} onChange={(event) => updateForm('payment', { ...payment, account_holder: event.target.value })} />
-              </div>
+              <>
+                <FormField label={copy.paymentQr} name="payment_qr" type="file"
+                  accept="image/png,image/jpeg,image/webp" aria-describedby="payment-qr-hint"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0]
+                    event.currentTarget.value = ''
+                    if (file) void importPaymentQr(file)
+                  }} />
+                <p id="payment-qr-hint">{copy.paymentQrHint}</p>
+                {readingQr && <Spinner label={copy.readingPaymentQr} />}
+                {qrError && <Notice message={qrError} tone="danger" />}
+                {qrRead && <p role="status">{copy.paymentQrRead}</p>}
+                <div className="field-row">
+                  <FormField label={copy.bankName} name="bank_name" required pattern={fields.nonBlank} maxLength={fields.textMax}
+                    value={payment.bank_name} onChange={(event) => updateForm('payment', { ...payment, bank_name: event.target.value })} />
+                  <FormField label={copy.accountNumber} name="account_number" className="num" readOnly
+                    value={payment.account_number} />
+                  <FormField label={copy.accountHolder} name="account_holder" required pattern={fields.nonBlank} maxLength={fields.textMax}
+                    value={payment.account_holder} onChange={(event) => updateForm('payment', { ...payment, account_holder: event.target.value })} />
+                </div>
+              </>
             ) : <p>{copy.paymentFallback}</p>}
           </fieldset>
           {saveError && <Notice message={saveError} tone="danger" />}

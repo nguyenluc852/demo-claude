@@ -47,7 +47,6 @@ export const CONTRACT_TEMPLATE = {
   anCuHome: 'an-cu-home-v1',
 } as const
 
-export const VIETQR_BIN_PATTERN = '[0-9]{6}'
 export const BUILDING_SETTINGS_FIELD = {
   nonBlank: '.*\\S.*',
   textMax: 2000,
