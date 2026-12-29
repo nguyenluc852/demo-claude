@@ -22,7 +22,7 @@ PERIOD = "2026-08"
 def _recording_mailer(monkeypatch: Any) -> list[tuple[str, str, str]]:
     sent: list[tuple[str, str, str]] = []
 
-    async def record(to: str, subject: str, html_body: str) -> None:
+    async def record(to: str, subject: str, html_body: str, **_: Any) -> None:
         sent.append((to, subject, html_body))
 
     monkeypatch.setattr(invoice_module, "send_email", record)
@@ -49,7 +49,8 @@ def test_invoice_email_carries_the_qr(
 
     assert len(sent) == 1
     html = sent[0][2]
-    assert f'src="{qr_url()}"' in html
+    public_invoice_qr = qr_url(Route.PUBLIC_INVOICE_QR.split("{invoice_id}")[0])
+    assert f'src="{public_invoice_qr}{invoice["id"]}/' in html
     assert EmailTemplate.INVOICE_QR_HINT in html
     assert f'alt="{EmailTemplate.INVOICE_QR_ALT}"' in html
     # Beside the transfer details, not under them: heading and image share one row.

@@ -48,6 +48,17 @@ class InvoiceSchema(BaseModel):
     days_in_period: int | None = None
 
 
+class InvoicePaymentSnapshot(BaseModel):
+    """Internal bank details for the first issue of an invoice."""
+
+    bank_name: str
+    bank_bin: str
+    account_number: str
+    account_holder: str
+    qr_payload: str
+    qr_token: str
+
+
 class FinalInvoiceInput(BaseModel):
     """The move-out day plus the meters read on it."""
 

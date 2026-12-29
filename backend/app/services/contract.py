@@ -22,11 +22,14 @@ from app.common.exceptions import (
     NotFoundError,
 )
 from app.common.periods import today_utc
+from app.core.config import settings
 from app.core.constants import Business, Collection, ContractStatus, Field, RoomStatus, UserRole
 from app.core.messages import ErrorMessage
 from app.db.mongo import get_collection
+from app.schemas.building import ContractSettingsSnapshot
 from app.schemas.contract import ContractCreate, ContractSchema, ContractUpdate
 from app.services.auth import send_verification_email
+from app.services.building import building_service, default_payment
 from app.services.household import household_service
 from app.services.move_out import move_out_service
 from app.services.room import room_service
@@ -130,6 +133,14 @@ class ContractService:
             access.require_read(document.get(Field.BUILDING_ID))
         return await self._decorate(document)
 
+    async def for_export(
+        self, contract_id: str, access: BuildingAccess
+    ) -> tuple[ContractSchema, ContractSettingsSnapshot | None]:
+        document = await self.authorize(contract_id, access, write=False)
+        raw = document.get(Field.CONTRACT_SETTINGS_SNAPSHOT)
+        snapshot = ContractSettingsSnapshot.model_validate(raw) if raw is not None else None
+        return await self._decorate(document), snapshot
+
     async def get_document(self, contract_id: str) -> dict[str, Any]:
         document: dict[str, Any] | None = await self._collection.find_one(
             {Field.ID: to_object_id(contract_id, ErrorMessage.CONTRACT_NOT_FOUND)}
@@ -183,6 +194,16 @@ class ContractService:
         if reserved_id is not None and room[Field.STATUS] != RoomStatus.AVAILABLE:
             raise ConflictError(ErrorMessage.INTAKE_ROOM_UNAVAILABLE)
 
+        building = await building_service.get(building_id)
+        configured = await building_service.settings_for(building.id)
+        snapshot = ContractSettingsSnapshot(
+            **configured.model_dump(), building_address=building.address
+        )
+        snapshot.payment = snapshot.payment or default_payment()
+        snapshot.party_a = snapshot.party_a or settings.legacy_contract_party_a
+        snapshot.contact_phone = snapshot.contact_phone or settings.legacy_contract_contact_phone
+        snapshot.zalo_phone = snapshot.zalo_phone or settings.legacy_contract_zalo_phone
+
         candidate = await user_service.tenant_candidate(payload.tenant_email, access)
         document: dict[str, Any] = {
             **payload.model_dump(),
@@ -190,7 +211,8 @@ class ContractService:
             Field.TENANT_EMAIL: payload.tenant_email.lower(),
             # A snapshot of the room's building, so lists and revenue can be
             # scoped without joining back to the room.
-            Field.BUILDING_ID: room.get(Field.BUILDING_ID),
+            Field.BUILDING_ID: building_id,
+            Field.CONTRACT_SETTINGS_SNAPSHOT: snapshot.model_dump(),
             Field.STATUS: ContractStatus.ACTIVE,
             Field.CREATED_AT: datetime.now(UTC),
         }

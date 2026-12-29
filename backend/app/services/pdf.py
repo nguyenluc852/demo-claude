@@ -5,17 +5,21 @@ unaccented forms in PdfText — tenant names and room numbers still render as
 supplied, and anything outside the encodable range degrades rather than raising.
 """
 
+from html import escape
 from io import BytesIO
+from unicodedata import normalize
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.common.vietqr import qr_png
 from app.core.constants import ServiceCode
 from app.core.messages import EmailTemplate, PdfText
-from app.schemas.invoice import InvoiceSchema, InvoiceSettlement
+from app.schemas.invoice import InvoicePaymentSnapshot, InvoiceSchema, InvoiceSettlement
+from app.services.invoice_payment import bank_lines
 
 _HEADER_BG = colors.HexColor("#0f766e")
 _HEADER_FG = colors.white
@@ -80,7 +84,11 @@ def _proration_rows(invoice: InvoiceSchema) -> list[list[str]]:
     ]
 
 
-def render_invoice_pdf(invoice: InvoiceSchema, settlement: InvoiceSettlement) -> bytes:
+def render_invoice_pdf(
+    invoice: InvoiceSchema,
+    settlement: InvoiceSettlement,
+    snapshot: InvoicePaymentSnapshot | None = None,
+) -> bytes:
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer,
@@ -169,6 +177,17 @@ def render_invoice_pdf(invoice: InvoiceSchema, settlement: InvoiceSettlement) ->
         )
     )
 
+    payment = []
+    if snapshot is not None:
+        lines = (EmailTemplate.INVOICE_BANK_HEADING, *bank_lines(invoice, snapshot))
+        # Transliterate Vietnamese for the PDF's built-in Latin-1 font.
+        text = "<br/>".join(
+            escape(_ascii(normalize("NFKD", line.replace("đ", "d").replace("Đ", "D"))))
+            for line in lines
+        )
+        qr = Image(BytesIO(qr_png(snapshot.qr_payload)), width=32 * mm, height=32 * mm)
+        payment = [Spacer(1, 6 * mm), Table([[Paragraph(text, body_style), qr]])]
+
     document.build(
         [
             Paragraph(_ascii(PdfText.TITLE), title_style),
@@ -176,6 +195,7 @@ def render_invoice_pdf(invoice: InvoiceSchema, settlement: InvoiceSettlement) ->
             meta_table,
             Spacer(1, 6 * mm),
             table,
+            *payment,
         ]
     )
     return buffer.getvalue()

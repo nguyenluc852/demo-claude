@@ -22,7 +22,13 @@ from app.core.constants import (
     ServiceCode,
 )
 from app.core.messages import EmailTemplate
-from app.schemas.invoice import InvoiceLine, InvoiceSchema, InvoiceSettlement
+from app.schemas.invoice import (
+    InvoiceLine,
+    InvoicePaymentSnapshot,
+    InvoiceSchema,
+    InvoiceSettlement,
+)
+from app.services.invoice_payment import bank_lines
 
 logger = logging.getLogger(__name__)
 
@@ -249,15 +255,21 @@ def _settlement_rows(settlement: InvoiceSettlement) -> str:
     return f'<table style="{_STYLE_TABLE}"><tbody>{cells}</tbody></table>{note}'
 
 
-def render_invoice_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) -> str:
+def render_invoice_email(
+    invoice: InvoiceSchema,
+    settlement: InvoiceSettlement,
+    snapshot: InvoicePaymentSnapshot | None = None,
+) -> str:
     headers = "".join(
         f'<th style="{_STYLE_TH}">{label}</th>'
         for label in (EmailTemplate.COL_DESCRIPTION, EmailTemplate.COL_AMOUNT)
     )
     room_number = invoice.room_number or ""
-    bank = "<br>".join(
-        line.format(room_number=room_number, period=invoice.period)
-        for line in EmailTemplate.INVOICE_BANK_LINES
+    bank = "<br>".join(escape(line) for line in bank_lines(invoice, snapshot))
+    qr_path = (
+        Route.PUBLIC_INVOICE_QR.format(invoice_id=invoice.id, token=snapshot.qr_token)
+        if snapshot is not None
+        else None
     )
 
     subtitle = EmailTemplate.INVOICE_INTRO.format(
@@ -282,7 +294,7 @@ def render_invoice_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
         f'<td style="vertical-align:top;padding-right:12px;">'
         f'<div style="font-weight:700;margin-bottom:8px;">'
         f"{EmailTemplate.INVOICE_BANK_HEADING}</div>{bank}</td>"
-        f"{_qr_cell()}</tr></table></div>"
+        f"{_qr_cell(qr_url(qr_path))}</tr></table></div>"
     )
     return _shell(EmailTemplate.INVOICE_HEADING, subtitle, body)
 
@@ -319,16 +331,17 @@ def render_payment_email(invoice: InvoiceSchema, settlement: InvoiceSettlement) 
     return _shell(heading, "", body)
 
 
-def qr_url() -> str:
+def qr_url(path: str | None = None) -> str:
     """Where a mail client fetches the QR: the API route, on the public origin."""
+    base = f"{settings.public_base_url.rstrip('/')}{ApiPrefix.ROOT}{ApiPrefix.V1}"
     return (
-        f"{settings.public_base_url.rstrip('/')}"
-        f"{ApiPrefix.ROOT}{ApiPrefix.V1}{Route.PUBLIC_PAYMENT_QR}"
-        f"?v={Email.PAYMENT_QR_VERSION}"
+        f"{base}{path}"
+        if path
+        else f"{base}{Route.PUBLIC_PAYMENT_QR}?v={Email.PAYMENT_QR_VERSION}"
     )
 
 
-def _qr_cell() -> str:
+def _qr_cell(src: str) -> str:
     """The bank's QR in its own table cell, beside the transfer details.
 
     Linked by public URL rather than embedded: mail clients drop base64 images in
@@ -336,7 +349,6 @@ def _qr_cell() -> str:
     On a local run `PUBLIC_BASE_URL` is localhost and the image shows broken; the
     bank lines beside it still carry everything needed to transfer.
     """
-    src = qr_url()
     return (
         f'<td style="vertical-align:top;width:{Email.PAYMENT_QR_WIDTH}px;text-align:center;">'
         f'<img src="{src}" alt="{EmailTemplate.INVOICE_QR_ALT}" '
