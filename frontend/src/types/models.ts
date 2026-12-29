@@ -1,4 +1,4 @@
-import type { BUILDING_ACCESS, CONTRACT_INTAKE_STATUS } from '../constants'
+import type { BUILDING_ACCESS, CONTRACT_INTAKE_STATUS, CONTRACT_TEMPLATE } from '../constants'
 
 /** Mirrors the Pydantic schemas in backend/app/schemas/, field for field. */
 
@@ -68,6 +68,17 @@ export interface Building {
 export interface BuildingInput {
   name: string
   address?: string | null
+}
+
+export type ContractTemplateId = (typeof CONTRACT_TEMPLATE)[keyof typeof CONTRACT_TEMPLATE]
+
+export interface BuildingSettings {
+  manager_id: string | null
+  contact_phone: string | null
+  zalo_phone: string | null
+  contract_template_id: ContractTemplateId
+  party_a: { name: string; address: string; id_number: string | null } | null
+  payment: { bank_name: string; bank_bin: string; account_number: string; account_holder: string } | null
 }
 
 export interface Room {
