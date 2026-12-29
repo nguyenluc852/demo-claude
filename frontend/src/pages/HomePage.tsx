@@ -21,7 +21,7 @@ export function HomePage() {
   const [bookingRoom, setBookingRoom] = useState<PublicRoom | null>(null)
 
   return (
-    <SiteLayout header={<SiteHeader />} footer={<SiteFooter />} floating={<ZaloButton />}>
+    <SiteLayout header={<SiteHeader />} footer={<SiteFooter />} floating={<ZaloButton phone={bookingRoom?.zalo_phone} />}>
       <HomeHero />
       <PropertyBand />
       <AmenitiesSection />

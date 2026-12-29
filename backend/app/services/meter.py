@@ -217,31 +217,33 @@ class MeterService:
             "water_new": payload.water_new,
             "recorded_at": datetime.now(UTC),
         }
-        try:
-            await self._collection.update_one(
-                {Field.ROOM_ID: room_id, Field.PERIOD: period, Field.BUILDING_ID: building_id},
-                {"$set": document},
-                upsert=True,
-            )
-        except DuplicateKeyError as exc:
-            raise ConflictError(ErrorMessage.RECORD_CHANGED) from exc
+        async with invoice_service.draft_write(invoice, contract_id) as claim:
+            try:
+                await self._collection.update_one(
+                    {Field.ROOM_ID: room_id, Field.PERIOD: period, Field.BUILDING_ID: building_id},
+                    {"$set": document},
+                    upsert=True,
+                )
+            except DuplicateKeyError as exc:
+                raise ConflictError(ErrorMessage.RECORD_CHANGED) from exc
 
-        # Only a period with both meters closed can be billed.
-        if payload.electric_new is not None and payload.water_new is not None:
-            if proration is None:
-                proration = await self._stored_proration(room_id, period, contract_id)
-            await invoice_service.upsert_for_period(
-                room=room,
-                contract=contract,
-                period=period,
-                electric_usage=payload.electric_new - electric_old,
-                water_usage=payload.water_new - water_old,
-                meters={
-                    ServiceCode.ELECTRICITY: (electric_old, payload.electric_new),
-                    ServiceCode.WATER: (water_old, payload.water_new),
-                },
-                proration=proration,
-            )
+            # Only a period with both meters closed can be billed.
+            if payload.electric_new is not None and payload.water_new is not None:
+                if proration is None:
+                    proration = await self._stored_proration(room_id, period, contract_id)
+                await invoice_service.upsert_for_period(
+                    room=room,
+                    contract=contract,
+                    period=period,
+                    electric_usage=payload.electric_new - electric_old,
+                    water_usage=payload.water_new - water_old,
+                    meters={
+                        ServiceCode.ELECTRICITY: (electric_old, payload.electric_new),
+                        ServiceCode.WATER: (water_old, payload.water_new),
+                    },
+                    proration=proration,
+                    claim=claim,
+                )
 
         invoice = await get_collection(Collection.INVOICES).find_one(
             {Field.ROOM_ID: room_id, Field.PERIOD: period, Field.BUILDING_ID: building_id}

@@ -25,7 +25,9 @@ from app.common.building_access import BuildingAccess
 from app.common.docx_fill import DocxTemplate, ExtraLine, ExtraLines, FieldFill
 from app.common.exceptions import NotFoundError
 from app.common.money import group_thousands, to_vnd, to_words_vi
+from app.core.config import settings
 from app.core.constants import (
+    BuildingTemplateId,
     ContractDocument,
     DocxField,
     Field,
@@ -36,6 +38,7 @@ from app.core.constants import (
     ServiceUnit,
 )
 from app.core.messages import ContractDocText, ErrorMessage
+from app.schemas.building import ContractSettingsSnapshot
 from app.schemas.contract import ContractSchema
 from app.services.contract import contract_service
 from app.services.household import household_service
@@ -122,19 +125,68 @@ def _slug(value: str) -> str:
 
 class ContractDocumentService:
     def template(self) -> bytes:
-        """Read on every call, so replacing the file needs no restart."""
+        """Load the bundled Room Rental v1 template."""
         return _TEMPLATE_PATH.read_bytes()
 
     async def render(
         self, contract_id: str, access: BuildingAccess
     ) -> tuple[ContractSchema, bytes]:
-        contract = await contract_service.get(contract_id, access=access)
+        contract, snapshot = await contract_service.for_export(contract_id, access)
+        legacy_path = None
+        if snapshot is None:
+            legacy_path = (
+                settings.legacy_contract_template_path
+                or _TEMPLATE_PATH.with_name(ContractDocument.LEGACY_TEMPLATE_FILE)
+            )
         room = await room_service.get_document(contract.room_id)
         if not access.admin and contract.building_id != room.get(Field.BUILDING_ID):
             raise NotFoundError(ErrorMessage.ROOM_NOT_FOUND)
-        fields = await self._fields(contract, room)
-        extras = await self._extra_services(contract, room)
-        return contract, DocxTemplate(self.template()).fill(fields, extras)
+        an_cu_home = (
+            snapshot is not None
+            and snapshot.contract_template_id == BuildingTemplateId.AN_CU_HOME
+        )
+        if legacy_path is not None:
+            template = legacy_path.read_bytes()
+        elif an_cu_home:
+            template = _TEMPLATE_PATH.with_name(ContractDocument.AN_CU_HOME_FILE).read_bytes()
+        else:
+            template = self.template()
+
+        print_date = _day_parts(date.today())
+        signed_on = (
+            print_date[:2] if snapshot is None else (*print_date, snapshot.building_address)
+        )
+        fields = await self._fields(contract, room, signed_on, an_cu_home=an_cu_home)
+        if snapshot is not None:
+            fields += self._settings_fields(snapshot)
+        extras = await self._extra_services(contract, an_cu_home=an_cu_home)
+        return contract, DocxTemplate(template).fill(fields, extras)
+
+    @staticmethod
+    def _settings_fields(snapshot: ContractSettingsSnapshot) -> list[FieldFill]:
+        party = snapshot.party_a
+        payment = snapshot.payment
+        party_a = (DocxField.PARTY_A_SECTION, DocxField.TENANT_SECTION_START)
+        phones = dict.fromkeys(
+            phone for phone in (snapshot.contact_phone, snapshot.zalo_phone) if phone
+        )
+        contact = ContractDocText.CONTACT_SEPARATION.join(phones) or None
+        return [
+            FieldFill(DocxField.PARTY_A_NAME, (party.name if party else None,), region=party_a),
+            FieldFill(DocxField.PARTY_A_ID, (party.id_number if party else None,), region=party_a),
+            FieldFill(
+                DocxField.PARTY_A_ADDRESS, (party.address if party else None,), region=party_a
+            ),
+            FieldFill(DocxField.PARTY_A_CONTACT, (contact,), region=party_a),
+            FieldFill(
+                DocxField.PARTY_A_ACCOUNT,
+                (ContractDocText.BANK_ACCOUNT.format(**payment.model_dump()) if payment else None,),
+                region=party_a,
+            ),
+            FieldFill(DocxField.PREMISES_ADDRESS, (snapshot.building_address,)),
+            FieldFill(DocxField.HANDOVER_ADDRESS, (snapshot.building_address,)),
+            FieldFill(DocxField.RULES_ADDRESS, (snapshot.building_address,)),
+        ]
 
     def filename(self, contract: ContractSchema) -> str:
         return ContractDocText.FILENAME.format(
@@ -142,7 +194,14 @@ class ContractDocumentService:
             tenant=_slug(contract.tenant_name) or ContractDocText.FILENAME_FALLBACK,
         )
 
-    async def _fields(self, contract: ContractSchema, room: dict[str, Any]) -> list[FieldFill]:
+    async def _fields(
+        self,
+        contract: ContractSchema,
+        room: dict[str, Any],
+        signed_on: tuple[str | None, ...],
+        *,
+        an_cu_home: bool,
+    ) -> list[FieldFill]:
         residents, _ = await household_service.list_residents(
             contract.id, 0, ContractDocument.RESIDENT_LINES
         )
@@ -151,11 +210,10 @@ class ContractDocumentService:
         )
         # Rounded once, so the figure and the amount in words are the same number.
         rent = to_vnd(float(room.get(Field.BASE_PRICE, 0)))
-        today = _day_parts(date.today())
 
         party_b = (DocxField.TENANT_SECTION_START, DocxField.TENANT_SECTION_END)
         fields = [
-            FieldFill(DocxField.SIGNED_ON, today[:2]),
+            FieldFill(DocxField.SIGNED_ON, signed_on),
             FieldFill(DocxField.TENANT_NAME, (contract.tenant_name,), region=party_b),
             FieldFill(
                 DocxField.TENANT_ID_CARD,
@@ -227,17 +285,17 @@ class ContractDocumentService:
             ),
             FieldFill(DocxField.DEPOSIT, (_money_or_none(contract.deposit),)),
         ]
-        fields += await self._price_fields(contract, room)
+        fields += await self._price_fields(contract, an_cu_home=an_cu_home)
         return fields
 
     async def _extra_services(
-        self, contract: ContractSchema, room: dict[str, Any]
+        self, contract: ContractSchema, *, an_cu_home: bool
     ) -> list[ExtraLines]:
         """Active fixed services the template has no line for, one line each,
         placed after the electric-vehicle line that ends the template's list.
         Only services that concern this contract (`service_applies`): the
         washing machine is printed only when the contract ticks it."""
-        building_id = room.get(Field.BUILDING_ID)
+        building_id = contract.building_id
         if building_id is None:
             return []
         prices = await service_setting_service.active_map(str(building_id))
@@ -245,7 +303,7 @@ class ContractDocumentService:
             (
                 row
                 for code, row in prices.items()
-                if code not in _TEMPLATE_SERVICES
+                if (code not in _TEMPLATE_SERVICES or (an_cu_home and code == ServiceCode.INTERNET))
                 and row.get(Field.CATEGORY) == ServiceCategory.FIXED
                 and row.get(Field.UNIT) in _RATE_TEXT
                 and service_applies(
@@ -266,12 +324,13 @@ class ContractDocumentService:
             for row in rows
             if row.get(Field.NAME)
         )
-        return [ExtraLines(DocxField.EV_FEE, lines)]
+        anchor = DocxField.AN_CU_HOME_LAST_FEE if an_cu_home else DocxField.EV_FEE
+        return [ExtraLines(anchor, lines)]
 
     async def _price_fields(
-        self, contract: ContractSchema, room: dict[str, Any]
+        self, contract: ContractSchema, *, an_cu_home: bool
     ) -> list[FieldFill]:
-        building_id = room.get(Field.BUILDING_ID)
+        building_id = contract.building_id
         if building_id is None:
             return []
         prices = await service_setting_service.active_map(str(building_id))
@@ -285,6 +344,7 @@ class ContractDocumentService:
         fields = [
             FieldFill(label, (group_thousands(price),), reword=reword)
             for label, code, units in _PRICE_LINES
+            if not (an_cu_home and code == ServiceCode.INTERNET)
             for unit, reword in units.items()
             if (price := price_of(code, unit)) is not None
         ]
@@ -299,7 +359,12 @@ class ContractDocumentService:
                 if contract.electric_vehicles > 0
                 else ContractDocText.EV_RATE.format(price=group_thousands(ev_price))
             )
-            fields.append(FieldFill(DocxField.EV_FEE, (text,)))
+            if an_cu_home:
+                # This layout prints the unit itself and has a separate, unpriced
+                # commercial EV category. The system rate is for ordinary EVs.
+                fields.append(FieldFill(DocxField.AN_CU_HOME_EV_FEE, (group_thousands(ev_price),)))
+            else:
+                fields.append(FieldFill(DocxField.EV_FEE, (text,)))
         return fields
 
 

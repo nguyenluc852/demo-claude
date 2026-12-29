@@ -19,6 +19,7 @@ from app.schemas.auth import MessageResponse
 from app.schemas.lead import LeadCreate
 from app.schemas.room import PublicRoomSchema
 from app.schemas.service import PublicServiceSchema
+from app.services.invoice import invoice_service
 from app.services.lead import lead_service
 from app.services.room import room_service
 from app.services.service_setting import service_setting_service
@@ -68,6 +69,16 @@ async def payment_qr() -> Response:
     without a session, and it holds nothing the email does not already print."""
     return Response(
         content=_PAYMENT_QR.read_bytes(),
+        media_type=MediaType.PNG,
+        headers={Header.CACHE_CONTROL: f"public, max-age={Email.PAYMENT_QR_MAX_AGE}"},
+    )
+
+
+
+@router.get(Route.PUBLIC_INVOICE_QR)
+async def invoice_payment_qr(invoice_id: str, token: str) -> Response:
+    return Response(
+        content=await invoice_service.public_qr(invoice_id, token),
         media_type=MediaType.PNG,
         headers={Header.CACHE_CONTROL: f"public, max-age={Email.PAYMENT_QR_MAX_AGE}"},
     )

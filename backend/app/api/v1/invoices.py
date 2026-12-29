@@ -79,10 +79,10 @@ async def update_status(
 
 @router.get(Route.INVOICE_PDF)
 async def download_pdf(invoice_id: str, access: AccessDep) -> Response:
-    invoice = await invoice_service.get(invoice_id, access=access)
+    invoice, snapshot = await invoice_service.for_export(invoice_id, access)
     settlement = await invoice_service.settlement_for(invoice)
     return Response(
-        content=render_invoice_pdf(invoice, settlement),
+        content=render_invoice_pdf(invoice, settlement, snapshot),
         media_type=MediaType.PDF,
         headers={
             Header.CONTENT_DISPOSITION: Header.ATTACHMENT_TEMPLATE.format(

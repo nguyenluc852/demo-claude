@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.constants import AppMeta, Business
+from app.schemas.building import BuildingParty, ContactPhone
 
 
 class Settings(BaseSettings):
@@ -18,6 +21,13 @@ class Settings(BaseSettings):
 
     jwt_secret: str = "change-me-in-production"
     jwt_expire_minutes: int = 720
+
+    # Historical templates with personal data can be supplied by a private
+    # deployment mount. The bundled templates have no personal defaults.
+    legacy_contract_template_path: Path | None = None
+    legacy_contract_party_a: BuildingParty | None = None
+    legacy_contract_contact_phone: ContactPhone | None = "0839 930 808"
+    legacy_contract_zalo_phone: ContactPhone | None = None
 
     public_base_url: str = "http://localhost:5173"
 

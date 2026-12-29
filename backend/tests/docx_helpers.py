@@ -11,7 +11,9 @@ import zipfile
 from pathlib import Path
 
 DOCUMENT_XML = "word/document.xml"
-TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "app" / "templates" / "contract_template.docx"
+TEMPLATE_PATH = (
+    Path(__file__).resolve().parents[1] / "app" / "templates" / "contract_room_rental_v1.docx"
+)
 
 _PARAGRAPH = re.compile(r"<w:p[ >].*?</w:p>", re.S)
 _TEXT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
