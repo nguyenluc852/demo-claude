@@ -196,9 +196,10 @@ class ContractService:
 
         building = await building_service.get(building_id)
         configured = await building_service.settings_for(building.id)
-        snapshot = ContractSettingsSnapshot(
-            **configured.model_dump(), building_address=building.address
-        )
+        address = building.address
+        if not address and building.name == Business.DEFAULT_BUILDING_NAME:
+            address = Business.LEGACY_BUILDING_ADDRESS
+        snapshot = ContractSettingsSnapshot(**configured.model_dump(), building_address=address)
         snapshot.payment = snapshot.payment or default_payment()
         snapshot.party_a = snapshot.party_a or settings.legacy_contract_party_a
         snapshot.contact_phone = snapshot.contact_phone or settings.legacy_contract_contact_phone

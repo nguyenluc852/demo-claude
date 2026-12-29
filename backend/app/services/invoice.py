@@ -25,6 +25,7 @@ from app.common.exceptions import (
     BadRequestError,
     ConflictError,
     EmailDeliveryError,
+    EmailRejectedError,
     NotFoundError,
 )
 from app.common.money import to_vnd
@@ -289,6 +290,7 @@ class InvoiceService:
         invoice already made for it, whatever its status, and the newcomer's
         readings must not overwrite it. Once sent, the amount on an invoice is
         what the tenant was told, so its lines, total and due date are frozen.
+        A retained payment snapshot also freezes a draft after uncertain delivery.
 
         Callers check this *before* writing anything (the readings included);
         `upsert_for_period` checks it again in case one forgets.
@@ -302,6 +304,7 @@ class InvoiceService:
             existing[Field.STATUS] != InvoiceStatus.DRAFT
             or existing.get(Field.SENT_AT)
             or existing.get(Field.PAID_AMOUNT)
+            or existing.get(Field.PAYMENT_SNAPSHOT)
         ):
             raise ConflictError(ErrorMessage.INVOICE_PERIOD_ISSUED)
 
@@ -403,7 +406,8 @@ class InvoiceService:
         if document is None:
             yield None
         else:
-            async with self._write_claim(document, draft_only=True) as (_, token):
+            async with self._write_claim(document, draft_only=True) as (claimed, token):
+                self.ensure_rebuildable(claimed, contract_id)
                 yield token
 
     async def _apply(
@@ -527,7 +531,9 @@ class InvoiceService:
 
             snapshot = _payment_snapshot(claimed)
             changes: dict[str, Any] = {}
-            if snapshot is None and _first_issue(invoice):
+            first_attempt = snapshot is None and _first_issue(invoice)
+            settlement = await self.settlement_for(invoice)
+            if first_attempt:
                 snapshot = await payment_snapshot_for(invoice.building_id)
                 # A provider timeout can occur after delivery. Keep the same
                 # payment and QR for that email and for each later attempt.
@@ -538,15 +544,23 @@ class InvoiceService:
                 if not staged.matched_count:
                     raise ConflictError(ErrorMessage.RECORD_CHANGED)
 
-            settlement = await self.settlement_for(invoice)
-            await send_email(
-                invoice.tenant_email,
-                EmailTemplate.INVOICE_SUBJECT.format(
-                    room_number=invoice.room_number or "", period=invoice.period
-                ),
-                render_invoice_email(invoice, settlement, snapshot),
-                sensitive=True,
-            )
+            try:
+                await send_email(
+                    invoice.tenant_email,
+                    EmailTemplate.INVOICE_SUBJECT.format(
+                        room_number=invoice.room_number or "", period=invoice.period
+                    ),
+                    render_invoice_email(invoice, settlement, snapshot),
+                    sensitive=True,
+                )
+            except EmailRejectedError:
+                # Only a rejection on the first attempt proves no copy went out.
+                if first_attempt:
+                    await self._collection.update_one(
+                        {**identity(claimed), _CLAIM_TOKEN_PATH: token},
+                        {"$unset": {Field.PAYMENT_SNAPSHOT: ""}},
+                    )
+                raise
 
             changes[Field.SENT_AT] = datetime.now(UTC)
             if invoice.status not in InvoiceStatus.PAYMENT_LOCKED:

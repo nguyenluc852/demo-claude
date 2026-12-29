@@ -1,3 +1,4 @@
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -7,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.common.docx_fill import DocxTemplate, FieldFill
 from app.core.config import settings
-from app.core.constants import BuildingTemplateId, Collection, DocxField, Field, Route
+from app.core.constants import BuildingTemplateId, Business, Collection, DocxField, Field, Route
 from app.schemas.building import BuildingSettings
 from tests.conftest import API
 from tests.docx_helpers import entries, paragraph_with, template_bytes
@@ -147,6 +148,10 @@ def test_contract_snapshot_is_used_in_both_real_layouts(
     assert snapshot == {**payload, "building_address": building["address"]}
 
     document_url = f"{API}{Route.CONTRACT_DOCUMENT.format(contract_id=contract['id'])}"
+    mongo_database[Collection.CONTRACTS].update_one(
+        {Field.ID: ObjectId(contract["id"])},
+        {"$set": {Field.CREATED_AT: datetime(2020, 1, 1, tzinfo=UTC)}},
+    )
     exported = client.get(document_url, headers=auth)
     assert exported.status_code == 200, exported.text
     data = exported.content
@@ -162,6 +167,10 @@ def test_contract_snapshot_is_used_in_both_real_layouts(
     assert contract["tenant_name"] in paragraph_with(data, DocxField.TENANT_NAME)
     assert contract["tenant_id_card"] in paragraph_with(data, DocxField.TENANT_ID_CARD)
     assert "99 Fixture Venue" in paragraph_with(data, DocxField.PREMISES_ADDRESS)
+    printed = date.today()
+    signed_on = paragraph_with(data, DocxField.SIGNED_ON)
+    assert f"{printed:%d} tháng {printed:%m} năm {printed:%Y}" in signed_on
+    assert "tại 99 Fixture Venue" in signed_on
     assert "tầng 1" in paragraph_with(data, DocxField.ROOM_AND_FLOOR)
     if through_link:
         assert "VNĐ/xe/tháng" in paragraph_with(data, DocxField.AN_CU_HOME_EV_FEE)
@@ -209,3 +218,26 @@ def test_legacy_contract_ignores_new_building_settings(
         == 200
     )
     assert client.get(document, headers=auth).content == before.content
+
+
+def test_new_contract_preserves_address_of_unconfigured_default_building(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    catalog = client.get(f"{API}{Route.BUILDINGS}", headers=auth)
+    assert catalog.status_code == 200
+    building = next(
+        item for item in catalog.json()["data"] if item["name"] == Business.DEFAULT_BUILDING_NAME
+    )
+    assert building["address"] is None
+    room = create_room(client, auth, building_id=building["id"])
+    contract = create_contract(client, auth, room["id"])
+    document = f"{API}{Route.CONTRACT_DOCUMENT.format(contract_id=contract['id'])}"
+    exported = client.get(document, headers=auth)
+    assert exported.status_code == 200
+    for field in (
+        DocxField.SIGNED_ON,
+        DocxField.PREMISES_ADDRESS,
+        DocxField.HANDOVER_ADDRESS,
+        DocxField.RULES_ADDRESS,
+    ):
+        assert Business.LEGACY_BUILDING_ADDRESS in paragraph_with(exported.content, field)

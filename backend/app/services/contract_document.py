@@ -152,10 +152,9 @@ class ContractDocumentService:
         else:
             template = self.template()
 
+        print_date = _day_parts(date.today())
         signed_on = (
-            _day_parts(date.today())[:2]
-            if legacy_path is not None
-            else _day_parts(contract.created_at)
+            print_date[:2] if snapshot is None else (*print_date, snapshot.building_address)
         )
         fields = await self._fields(contract, room, signed_on, an_cu_home=an_cu_home)
         if snapshot is not None:
@@ -199,7 +198,7 @@ class ContractDocumentService:
         self,
         contract: ContractSchema,
         room: dict[str, Any],
-        signed_on: tuple[str, ...],
+        signed_on: tuple[str | None, ...],
         *,
         an_cu_home: bool,
     ) -> list[FieldFill]:

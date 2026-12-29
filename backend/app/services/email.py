@@ -9,8 +9,9 @@ import logging
 from html import escape
 
 import httpx
+from fastapi import status
 
-from app.common.exceptions import EmailDeliveryError
+from app.common.exceptions import EmailDeliveryError, EmailRejectedError
 from app.core.config import settings
 from app.core.constants import (
     ApiPrefix,
@@ -130,6 +131,8 @@ async def send_email(
                 response.status_code,
                 response.text,
             )
+        if response.is_client_error and response.status_code != status.HTTP_408_REQUEST_TIMEOUT:
+            raise EmailRejectedError
         raise EmailDeliveryError
 
 

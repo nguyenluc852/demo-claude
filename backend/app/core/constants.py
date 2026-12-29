@@ -399,6 +399,7 @@ class Business:
     VISIT_TIME_FORMAT: Final = "%H:%M"
     # The building every pre-existing record is adopted into on first start.
     DEFAULT_BUILDING_NAME: Final = "Tòa 1"
+    LEGACY_BUILDING_ADDRESS: Final = "Số nhà 1 ngách 75/8 Phú Đô, Từ Liêm, Hà Nội"
 
 
 class Brevo:

@@ -10,7 +10,7 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.common.exceptions import EmailDeliveryError
+from app.common.exceptions import EmailDeliveryError, EmailRejectedError
 from app.common.vietqr import account_transfer_payload, qr_png
 from app.core.constants import Collection, Field, InvoiceStatus, MediaType, Route
 from app.schemas.building import BuildingPayment
@@ -143,8 +143,13 @@ def test_non_email_issue_captures_payment(
     assert Field.PAYMENT_SNAPSHOT not in issued.json()["data"]
 
 
+@pytest.mark.parametrize("confirmed_rejection", [False, True])
 def test_send_claim_prevents_concurrent_delivery_and_meter_write(
-    client: TestClient, auth: dict[str, str], mongo_database: Any, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    auth: dict[str, str],
+    mongo_database: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    confirmed_rejection: bool,
 ) -> None:
     room = create_room(client, auth)
     invoice_id = _draft(client, auth, room, "concurrent@example.com")
@@ -162,6 +167,8 @@ def test_send_claim_prevents_concurrent_delivery_and_meter_write(
     async def fail_email(*_: Any, **__: Any) -> None:
         in_flight.set()
         await asyncio.to_thread(finish.wait, 5)
+        if confirmed_rejection:
+            raise EmailRejectedError
         raise EmailDeliveryError
 
     monkeypatch.setattr(invoice_module, "send_email", fail_email)
@@ -177,10 +184,6 @@ def test_send_claim_prevents_concurrent_delivery_and_meter_write(
 
     document = mongo_database[Collection.INVOICES].find_one({Field.ID: ObjectId(invoice_id)})
     assert document[Field.STATUS] == InvoiceStatus.DRAFT
-    frozen = document[Field.PAYMENT_SNAPSHOT]
-    qr = Route.PUBLIC_INVOICE_QR.format(invoice_id=invoice_id, token=frozen[Field.QR_TOKEN])
-    path = urlsplit(qr_url(qr)).path
-    assert client.get(path).content == qr_png(frozen[Field.QR_PAYLOAD])
     changed = configured_settings()
     changed["payment"]["account_number"] = "987654321"
     updated = client.put(settings_path(room["building_id"]), headers=auth, json=changed)
@@ -188,8 +191,20 @@ def test_send_claim_prevents_concurrent_delivery_and_meter_write(
     assert Field.INVOICE_WRITE_CLAIM not in document
     meters = mongo_database[Collection.METER_READINGS].find_one({Field.ROOM_ID: room["id"]})
     assert meters["electric_new"] == 200
-    assert save_reading(client, auth, room["id"], PERIOD, 201, 17).status_code == 200
+    reading = save_reading(client, auth, room["id"], PERIOD, 201, 17)
     sent = _recording_mailer(monkeypatch)
+    if confirmed_rejection:
+        assert Field.PAYMENT_SNAPSHOT not in document
+        assert reading.status_code == 200
+        assert client.post(url, headers=auth).status_code == 200
+        assert "987654321" in sent[-1][2]
+        return
+
+    assert reading.status_code == 409
+    frozen = document[Field.PAYMENT_SNAPSHOT]
+    qr = Route.PUBLIC_INVOICE_QR.format(invoice_id=invoice_id, token=frozen[Field.QR_TOKEN])
+    path = urlsplit(qr_url(qr)).path
+    assert client.get(path).content == qr_png(frozen[Field.QR_PAYLOAD])
     assert client.post(url, headers=auth).status_code == 200
     assert frozen["account_number"] in sent[-1][2]
     assert "987654321" not in sent[-1][2]
