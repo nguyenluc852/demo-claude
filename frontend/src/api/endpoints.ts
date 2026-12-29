@@ -10,7 +10,7 @@ import type {
   ContractIntakeApproval,
   ContractIntakeLink,
   ContractIntakeStatus,
-  ContractIntakeSubmission,
+  ContractIntakeSubmissionRequest,
   PublicContractIntake,
   ContractInput,
   HouseholdScope,
@@ -173,7 +173,7 @@ export const publicContractIntakeApi = {
     apiClient.get<DataResponse<PublicContractIntake>>(
       API_ROUTES.publicContractIntake, publicIntakeOptions(token, signal),
     ),
-  submit: (token: string, payload: ContractIntakeSubmission) =>
+  submit: (token: string, payload: ContractIntakeSubmissionRequest) =>
     apiClient.post<DataResponse<ApiMessage>>(
       API_ROUTES.publicContractIntake, payload, publicIntakeOptions(token),
     ),

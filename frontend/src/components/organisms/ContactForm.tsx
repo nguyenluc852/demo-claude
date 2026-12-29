@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { CONTACT_FORM_ANCHOR, SLICE, STRINGS, VISIT_TIME_MAX, VISIT_TIME_MIN } from '../../constants'
+import { CONTACT_FORM_ANCHOR, CONTACT_TEL, SLICE, STRINGS, VISIT_TIME_MAX, VISIT_TIME_MIN } from '../../constants'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { clearLeadMessage, submitLead } from '../../store/slices/publicSlice'
 import type { PublicRoom } from '../../types/models'
@@ -161,7 +161,7 @@ export function ContactForm({ preselectedRoom }: ContactFormProps) {
                   {STRINGS.home.contactPhoneLabel}
                 </dt>
                 <dd>
-                  <a className="num" href={`tel:${STRINGS.home.contactPhone}`}>
+                  <a className="num" href={CONTACT_TEL}>
                     {STRINGS.home.contactPhone}
                   </a>
                 </dd>

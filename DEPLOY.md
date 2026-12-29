@@ -217,3 +217,7 @@ db.contracts.aggregate([
 Backend tự tạo index cho collection `contract_intakes`. Tài khoản hiện có vẫn đăng nhập được với phiên bản xác thực mặc định, và mỗi lần đổi mật khẩu sẽ thu hồi các phiên cũ của tài khoản đó.
 
 Nếu hồ sơ ở trạng thái `approving` sau khi máy chủ gặp gián đoạn, mở lại hồ sơ và thử duyệt lại. Hệ thống kiểm tra hợp đồng theo ID đã dành trước. Nếu các bản ghi vẫn chưa nhất quán, đối chiếu hồ sơ, hợp đồng, phòng và liên kết tài khoản với ID đó trước khi thao tác tiếp.
+
+Form khách thuê yêu cầu đồng ý với chính sách An Cư Home trước khi nhận hồ sơ. CMS hiển thị từng lần đồng ý trong chi tiết hồ sơ. Khi cập nhật nội dung chính sách, đổi phiên bản trong `backend/app/core/intake_policy.py` để backend yêu cầu khách đọc bản mới trước khi gửi.
+
+Thời hạn lưu công bố là 6 tháng kể từ ngày đóng hoặc hủy hồ sơ chưa ký, hoặc 6 tháng kể từ ngày kết thúc hợp đồng đã ký. Người vận hành đối chiếu và xử lý hồ sơ hết hạn theo quy trình lưu trữ của An Cư Home, bao gồm các trường hợp phải giữ lâu hơn. Bản phát hành này chưa có tác vụ tự động xóa dữ liệu.

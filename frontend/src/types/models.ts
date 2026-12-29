@@ -186,6 +186,26 @@ export type ContractIntakeSubmission = Pick<ContractInput,
   | 'tenant_occupation' | 'tenant_address' | 'tenant_id_card_date' | 'tenant_id_card_place'
 >
 
+export interface IntakePolicy {
+  version: string
+  title: string
+  paragraphs: string[]
+  consent_label: string
+}
+
+export type ContractIntakeSubmissionRequest = ContractIntakeSubmission & {
+  consent_accepted: true
+  policy_version: string
+}
+
+export interface IntakeConsent {
+  submission_revision: number
+  tenant_name: string
+  email: string
+  accepted_at: string
+  policy: IntakePolicy
+}
+
 export type ContractIntakeStatus =
   (typeof CONTRACT_INTAKE_STATUS)[keyof typeof CONTRACT_INTAKE_STATUS]
 
@@ -199,6 +219,7 @@ export interface ContractIntake {
   expires_at: string | null
   room_number: string | null
   submission: ContractIntakeSubmission | null
+  consent_history?: IntakeConsent[]
   reason: string | null
   contract_id: string | null
   created_at: string
@@ -206,6 +227,7 @@ export interface ContractIntake {
 }
 
 export interface PublicContractIntake {
+  policy: IntakePolicy
   room_number: string | null
   reason: string | null
   expires_at: string

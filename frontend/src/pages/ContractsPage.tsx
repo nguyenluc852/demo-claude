@@ -6,8 +6,8 @@ export function ContractsPage() {
   return (
     <PageTemplate title={STRINGS.nav.contracts}>
       <div className="stack">
-        <ContractManager />
         <ContractIntakeManager />
+        <ContractManager />
       </div>
     </PageTemplate>
   )

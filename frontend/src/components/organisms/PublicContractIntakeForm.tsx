@@ -6,7 +6,7 @@ import { ApiError } from '../../api/client'
 import { publicContractIntakeApi } from '../../api/endpoints'
 import { QUERY_PARAM, STATUS, STRINGS } from '../../constants'
 import { CONTRACT_INTAKE_FIELDS } from '../../constants/contractIntakeFields'
-import type { ContractIntakeSubmission, PublicContractIntake } from '../../types/models'
+import type { ContractIntakeSubmission, ContractIntakeSubmissionRequest, PublicContractIntake } from '../../types/models'
 import { formatDateTime } from '../../utils/format'
 import { Button, Spinner } from '../atoms'
 import { FormField, Notice } from '../molecules'
@@ -66,16 +66,22 @@ function IntakeForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const value = token.current
-    if (!value || requestInFlight.current) return
+    if (!value || requestInFlight.current || link.status !== STATUS.succeeded) return
 
     const form = event.currentTarget
     const fields = new FormData(form)
+    if (fields.get('consent_accepted') !== 'on') {
+      setFormError(copy.consentRequired)
+      return
+    }
     const read = (name: keyof ContractIntakeSubmission) => String(fields.get(name) ?? '').trim()
     const date = (name: keyof ContractIntakeSubmission) => {
       const input = read(name)
       return input ? new Date(input).toISOString() : null
     }
-    const payload: ContractIntakeSubmission = {
+    const payload: ContractIntakeSubmissionRequest = {
+      consent_accepted: true,
+      policy_version: link.details.policy.version,
       tenant_name: read('tenant_name'),
       tenant_id_card: read('tenant_id_card'),
       tenant_id_card_date: date('tenant_id_card_date'),
@@ -133,6 +139,17 @@ function IntakeForm() {
           <form onSubmit={submit}>
             <div className="field-row">
               {CONTRACT_INTAKE_FIELDS.map((field) => <FormField key={field.name} {...field} disabled={submitting} />)}
+            </div>
+            <div className="stack">
+              <section className="card" aria-label={link.details.policy.title}>
+                <h2>{link.details.policy.title}</h2>
+                <p>{copy.policyVersion(link.details.policy.version)}</p>
+                {link.details.policy.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </section>
+              <label className="field checkbox-field">
+                <input type="checkbox" name="consent_accepted" required disabled={submitting} />
+                <span>{link.details.policy.consent_label}</span>
+              </label>
             </div>
             {formError && <Notice message={formError} tone="danger" />}
             <Button type="submit" variant="primary" loading={submitting} loadingLabel={STRINGS.common.submitting}>

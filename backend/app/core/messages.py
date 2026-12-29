@@ -78,6 +78,7 @@ class ErrorMessage:
     CONTRACT_START_IN_PAST: Final = "Ngày bắt đầu hợp đồng mới không được trước hôm nay"
 
     INTAKE_NOT_FOUND: Final = "Không tìm thấy hồ sơ hợp đồng"
+    INTAKE_POLICY_CHANGED: Final = "Chính sách đã thay đổi. Vui lòng mở lại link và đọc bản mới."
     INTAKE_LINK_INVALID: Final = (
         "Liên kết điền hợp đồng không còn hiệu lực. Vui lòng liên hệ quản trị viên."
     )
@@ -137,7 +138,7 @@ class SuccessMessage:
     ITEM_DELETED: Final = "Item deleted"
     EMAIL_VERIFIED: Final = "Email đã được xác minh. Bạn có thể đăng nhập."
     PASSWORD_CHANGED: Final = "Đã đổi mật khẩu. Vui lòng đăng nhập lại."
-    INTAKE_SUBMITTED: Final = "Đã gửi, chờ Admin duyệt"
+    INTAKE_SUBMITTED: Final = "Đã gửi hồ sơ, đang chờ duyệt"
     VERIFICATION_SENT: Final = "Đã gửi lại email xác minh"
     INVOICE_SENT: Final = "Đã gửi hóa đơn tới email khách thuê"
     LEAD_RECEIVED: Final = "Đã nhận thông tin. Chúng tôi sẽ liên hệ với bạn sớm nhất."
@@ -187,9 +188,9 @@ class EmailTemplate:
     # Shown to the tenant, so it belongs here rather than in the service that
     # formats it. `{room_number}` and `{period}` become the transfer reference.
     INVOICE_BANK_LINES: Final = (
-        "Ngân hàng: Vietcombank — Chi nhánh Hà Nội",
-        "Số tài khoản: 0123456789",
-        "Chủ tài khoản: BAN QUAN LY NHA TRO",
+        "Ngân hàng: Vikki Digital Bank",
+        "Số tài khoản: 880336551",
+        "Chủ tài khoản: NGUYEN GIA LONG",
         "Nội dung: {room_number} {period}",
     )
     INVOICE_QR_HINT: Final = "Quét mã QR bằng app ngân hàng để chuyển khoản"

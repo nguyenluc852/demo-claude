@@ -455,6 +455,22 @@ select:disabled {
   color: var(--color-muted);
 }
 
+.intake-filters {
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.intake-filters select,
+.intake-filters button {
+  min-block-size: 2.75rem;
+  line-height: 1.25;
+}
+
+.intake-management .empty-state {
+  padding-block: var(--space-4);
+}
+
 /* --- Badges ----------------------------------------------------------- */
 
 .badge {

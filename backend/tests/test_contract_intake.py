@@ -36,6 +36,8 @@ INTAKES = f"{API}{Route.CONTRACT_INTAKES}"
 PUBLIC = f"{API}{Route.PUBLIC_CONTRACT_INTAKE}"
 RECIPIENT = "intake@example.com"
 SUBMISSION = {
+    "consent_accepted": True,
+    "policy_version": "1.0",
     "tenant_name": "Nguyen Van A",
     "tenant_id_card": "001234567",
     "tenant_phone": "0912345678",
@@ -97,7 +99,7 @@ def _submitted(
 
 
 @pytest.mark.parametrize("role", [None, UserRole.MANAGER, UserRole.TENANT])
-def test_intake_management_is_admin_only(
+def test_intake_management_requires_staff_with_building_access(
     client: TestClient, auth: dict[str, str], mongo_database: Any, role: str | None
 ) -> None:
     room = create_room(client, auth)
@@ -122,7 +124,12 @@ def test_intake_management_is_admin_only(
             Header.AUTHORIZATION: f"{AuthScheme.BEARER} {login.json()['data']['access_token']}"
         }
         expected = 403
-    assert client.get(INTAKES, headers=headers).status_code == expected
+    listing = client.get(INTAKES, headers=headers)
+    if role == UserRole.MANAGER:
+        assert listing.status_code == 200 and listing.json()["data"] == []
+        expected = 404
+    else:
+        assert listing.status_code == expected
     detail = _path(Route.CONTRACT_INTAKE_DETAIL, intake_id)
     assert client.get(detail, headers=headers).status_code == expected
     assert client.post(
@@ -138,6 +145,57 @@ def test_intake_management_is_admin_only(
             _path(route, intake_id), headers=headers, json={Field.REVISION: 0, **payload}
         )
         assert response.status_code == expected
+
+
+def test_manager_can_run_intake_only_for_editable_buildings(
+    client: TestClient, auth: dict[str, str], mongo_database: Any
+) -> None:
+    room = create_room(client, auth)
+    other_building = create_building(client, auth, "Tòa ngoài phạm vi")
+    other_room = create_room(client, auth, building_id=other_building["id"])
+    outside = _invite(client, auth, other_room["id"], "outside@example.com")["intake"]
+    credentials = {"email": "intake-manager@example.com", "password": ADMIN_PASSWORD}
+    response = client.post(
+        f"{API}{Route.USERS}", headers=auth, json={**credentials, "username": "intake-manager"}
+    )
+    manager_id = response.json()["data"]["id"]
+    mongo_database[Collection.USERS].update_one(
+        {Field.ID: ObjectId(manager_id)},
+        {"$set": {Field.BUILDING_ACCESS: [
+            {"building_id": room["building_id"], "access": "edit"},
+            {"building_id": other_building["id"], "access": "view"},
+        ]}},
+    )
+    login = client.post(f"{API}{Route.AUTH_LOGIN}", json=credentials)
+    headers = {Header.AUTHORIZATION: f"{AuthScheme.BEARER} {login.json()['data']['access_token']}"}
+
+    assert client.post(
+        INTAKES, headers=headers, json={Field.ROOM_ID: other_room["id"], Field.EMAIL: RECIPIENT}
+    ).status_code == 403
+    outside_url = _path(Route.CONTRACT_INTAKE_APPROVE, outside["id"])
+    assert client.post(
+        outside_url, headers=headers, json={**TERMS, Field.REVISION: outside["revision"]}
+    ).status_code == 403
+
+    own = _submitted(client, headers, room["id"])
+    listed = client.get(INTAKES, headers=headers).json()
+    assert listed["meta"]["total"] == 1
+    assert [item["id"] for item in listed["data"]] == [own["id"]]
+    revised = client.post(
+        _path(Route.CONTRACT_INTAKE_REQUEST_REVISION, own["id"]), headers=headers,
+        json={Field.REVISION: own["revision"], Field.REASON: "Sửa họ tên"},
+    )
+    assert revised.status_code == 200
+    token = _header(revised.json()["data"])
+    assert client.post(PUBLIC, headers=token, json=SUBMISSION).status_code == 200
+    latest = _detail(client, headers, own["id"])
+    approved = client.post(
+        _path(Route.CONTRACT_INTAKE_APPROVE, own["id"]), headers=headers,
+        json={**TERMS, Field.REVISION: latest["revision"]},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["data"]["building_id"] == room["building_id"]
+    assert mongo_database[Collection.USERS].count_documents({Field.EMAIL: RECIPIENT}) == 1
 
 
 def test_invitation_email_and_admin_page_expose_only_the_expected_fields(
@@ -255,6 +313,20 @@ def test_submit_once_and_request_revision_twice(
         response = client.post(PUBLIC, headers=headers, json={**SUBMISSION, field: "injected"})
         assert response.status_code == 422
 
+    opened = client.get(PUBLIC, headers=headers).json()["data"]
+    assert opened["policy"]["version"] == "1.0"
+    assert "An Cư Home" in opened["policy"]["consent_label"]
+    assert client.post(
+        PUBLIC, headers=headers, json={**SUBMISSION, "policy_version": "0.9"}
+    ).status_code == 409
+    for invalid_consent in (False, None, 1):
+        assert client.post(
+            PUBLIC, headers=headers, json={**SUBMISSION, "consent_accepted": invalid_consent}
+        ).status_code == 422
+    no_consent = {key: value for key, value in SUBMISSION.items() if key != "consent_accepted"}
+    assert client.post(PUBLIC, headers=headers, json=no_consent).status_code == 422
+    assert _detail(client, auth, intake_id)["consent_history"] == []
+
     barrier = Barrier(2, timeout=10)
 
     def submit() -> int:
@@ -268,6 +340,12 @@ def test_submit_once_and_request_revision_twice(
     latest = _detail(client, auth, intake_id)
     assert latest[Field.REVISION] == invitation["intake"][Field.REVISION] + 1
     assert latest[Field.STATUS] == IntakeStatus.SUBMITTED
+    [consent] = latest["consent_history"]
+    assert consent["policy"] == opened["policy"]
+    assert consent["email"] == RECIPIENT and consent["tenant_name"] == SUBMISSION[Field.TENANT_NAME]
+    assert consent["submission_revision"] == latest[Field.REVISION]
+    assert consent["accepted_at"] == latest[Field.UPDATED_AT]
+    assert "consent_accepted" not in latest[Field.SUBMISSION]
     for number in range(2):
         note = f"Vui lòng sửa thông tin lần {number + 1}"
         correction = client.post(
@@ -282,7 +360,7 @@ def test_submit_once_and_request_revision_twice(
         opened = client.get(PUBLIC, headers=headers)
         assert opened.status_code == 200
         public_data = opened.json()["data"]
-        assert set(public_data) == {Field.ROOM_NUMBER, Field.REASON, Field.EXPIRES_AT}
+        assert set(public_data) == {Field.ROOM_NUMBER, Field.REASON, Field.EXPIRES_AT, "policy"}
         assert public_data[Field.REASON] == note
         name = f"Nguyen Van {number + 2}"
         sent = client.post(PUBLIC, headers=headers, json={**SUBMISSION, Field.TENANT_NAME: name})
@@ -290,6 +368,11 @@ def test_submit_once_and_request_revision_twice(
         latest = _detail(client, auth, intake_id)
         assert latest[Field.SUBMISSION][Field.TENANT_NAME] == name
         assert latest[Field.REASON] == note
+        assert len(latest["consent_history"]) == number + 2
+        assert latest["consent_history"][0] == consent
+        assert latest["consent_history"][-1]["tenant_name"] == name
+        assert latest["consent_history"][-1]["submission_revision"] == latest[Field.REVISION]
+
 
     assert mongo_database[Collection.CONTRACTS].count_documents({}) == 0
     assert mongo_database[Collection.USERS].count_documents({Field.EMAIL: RECIPIENT}) == 0
