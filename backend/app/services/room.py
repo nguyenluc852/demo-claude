@@ -133,7 +133,7 @@ class RoomService:
         The second kind carries `available_from`, the day it frees up. Everything
         else (let for longer, under maintenance) is not offered.
         """
-        names = await building_service.names()
+        contacts = await building_service.public_room_contacts()
         leaving = await move_out_service.upcoming_vacancies()
         cursor = (
             self._collection.find(
@@ -154,7 +154,7 @@ class RoomService:
             PublicRoomSchema.model_validate(
                 {
                     **serialize(doc),
-                    "building_name": names.get(str(doc.get(Field.BUILDING_ID)), ""),
+                    **contacts.get(str(doc.get(Field.BUILDING_ID)), {"building_name": ""}),
                     "available_from": (
                         None
                         if doc[Field.STATUS] == RoomStatus.AVAILABLE

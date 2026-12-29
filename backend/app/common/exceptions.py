@@ -65,3 +65,7 @@ class EmailDeliveryError(AppError):
     status_code = status.HTTP_502_BAD_GATEWAY
     code = ErrorCode.EMAIL_FAILED
     message = ErrorMessage.EMAIL_SEND_FAILED
+
+
+class EmailRejectedError(EmailDeliveryError):
+    """The mail provider definitively rejected the request."""

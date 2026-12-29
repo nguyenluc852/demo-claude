@@ -75,6 +75,16 @@ services:
         # pydantic chỉ nhận "false"/"0"/"no".
         value: "false"
 
+      # Optional historical Word template path and fallback contract details.
+      - key: LEGACY_CONTRACT_TEMPLATE_PATH
+        sync: false
+      - key: LEGACY_CONTRACT_PARTY_A
+        sync: false
+      - key: LEGACY_CONTRACT_CONTACT_PHONE
+        sync: false
+      - key: LEGACY_CONTRACT_ZALO_PHONE
+        sync: false
+
       # Secret dùng chung cho header X-Cron-Secret của endpoint dispatch. Điền ở
       # dashboard Render, và dán đúng giá trị đó vào GitHub Secret CRON_SECRET.
       # Để trống thì CronDep từ chối mọi request — fail closed, không bao giờ mở.

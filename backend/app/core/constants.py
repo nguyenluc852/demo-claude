@@ -4,6 +4,7 @@ Nothing else in the codebase may contain a bare string or magic number for these
 `src/constants/api.ts` on the frontend mirrors the route table — change both together.
 """
 
+from enum import StrEnum
 from typing import Final
 
 
@@ -79,12 +80,14 @@ class Route:
     # Buildings
     BUILDINGS: Final = "/buildings"
     BUILDING_DETAIL: Final = "/buildings/{building_id}"
+    BUILDING_SETTINGS: Final = "/buildings/{building_id}/settings"
 
     # Public (unauthenticated) surface for the homepage
     PUBLIC_ROOMS: Final = "/public/rooms"
     PUBLIC_LEADS: Final = "/public/leads"
     PUBLIC_SERVICES: Final = "/public/services"
     PUBLIC_PAYMENT_QR: Final = "/public/payment-qr.png"
+    PUBLIC_INVOICE_QR: Final = "/public/invoices/{invoice_id}/payment-qr/{token}.png"
 
     # Tenant self-service portal
     TENANT_ME: Final = "/tenant/me"
@@ -141,6 +144,14 @@ class Collection:
 class Field:
     """Document field names used in queries, sorts, and index definitions."""
 
+    BUILDING_SETTINGS: Final = "settings"
+    CONTRACT_SETTINGS_SNAPSHOT: Final = "contract_settings_snapshot"
+    PAYMENT_SNAPSHOT: Final = "payment_snapshot"
+    INVOICE_WRITE_CLAIM: Final = "write_claim"
+    CLAIM_TOKEN: Final = "token"
+    QR_TOKEN: Final = "qr_token"
+    QR_PAYLOAD: Final = "qr_payload"
+    SENT_AT: Final = "sent_at"
     BUILDING_ACCESS: Final = "building_access"
     UNVERIFIED_BUILDING_ID: Final = "unverified_building_id"
     ID: Final = "_id"
@@ -367,6 +378,7 @@ class Limits:
 
 
 class Business:
+    INVOICE_CLAIM_SECONDS: Final = 300
     """Domain rules with a numeric threshold."""
 
     EXPIRING_WINDOW_DAYS: Final = 30
@@ -387,6 +399,7 @@ class Business:
     VISIT_TIME_FORMAT: Final = "%H:%M"
     # The building every pre-existing record is adopted into on first start.
     DEFAULT_BUILDING_NAME: Final = "Tòa 1"
+    LEGACY_BUILDING_ADDRESS: Final = "Số nhà 1 ngách 75/8 Phú Đô, Từ Liêm, Hà Nội"
 
 
 class Brevo:
@@ -461,12 +474,43 @@ class MediaType:
     PNG: Final = "image/png"
 
 
+class BuildingTemplateId(StrEnum):
+    ROOM_RENTAL = "room-rental-v1"
+    AN_CU_HOME = "an-cu-home-v1"
+
+
+class VietQr:
+    # NAPAS participating bank BINs supported for account transfers.
+    BANK_BINS: Final = frozenset((
+        "970405", "970406", "970407", "970408", "970409", "970410", "970412",
+        "970414", "970415", "970416", "970418", "970419", "970421", "970422",
+        "970423", "970424", "970425", "970426", "970427", "970428", "970429",
+        "970430", "970431", "970432", "970433", "970434", "970436", "970437",
+        "970438", "970439", "970440", "970441", "970442", "970443", "970444",
+        "970446", "970448", "970449", "970452", "970454", "970456", "970457",
+        "970458", "970460", "970462", "970466", "970467",
+    ))
+    ACCOUNT_PATTERN: Final = r"^[0-9]{1,19}$"
+    ID_PATTERN: Final = r"^[0-9]{9,12}$"
+    PHONE_PATTERN: Final = r"^\+?[0-9][0-9 .()-]{5,23}$"
+    TOKEN_PATTERN: Final = r"^[A-Za-z0-9_-]{32}$"
+    LEGACY_BANK_BIN: Final = "970406"
+    GUID: Final = "A000000727"
+    ACCOUNT_TRANSFER: Final = "QRIBFTTA"
+    COUNTRY: Final = "VN"
+    CURRENCY: Final = "704"
+    QR_SIZE: Final = 300
+    TOKEN_BYTES: Final = 24
+
+
 class ContractDocument:
     """The printed rental contract, filled from the owner's Word template."""
 
-    # Under `app/`; replacing this file is how the owner updates the template.
+    # Versioned template assets under `app/`. Keep these files stable for signed leases.
     TEMPLATE_DIR: Final = "templates"
-    TEMPLATE_FILE: Final = "contract_template.docx"
+    TEMPLATE_FILE: Final = "contract_room_rental_v1.docx"
+    LEGACY_TEMPLATE_FILE: Final = "contract_template.docx"
+    AN_CU_HOME_FILE: Final = "contract_an_cu_home_v1.docx"
     # The template has four "Họ tên" lines for people living with the tenant.
     RESIDENT_LINES: Final = 4
     # Contract length in months is the day span over an average month, at least 1.
@@ -483,6 +527,17 @@ class DocxField:
     """
 
     SIGNED_ON: Final = "Hôm nay, ngày"
+    PARTY_A_SECTION: Final = "1. BÊN CHO THUÊ (BÊN A)"
+    PREMISES_ADDRESS: Final = "căn phòng tại địa chỉ"
+    HANDOVER_ADDRESS: Final = "Địa điểm:"
+    RULES_ADDRESS: Final = "phòng cho thuê tại địa chỉ"
+    PARTY_A_NAME: Final = "Đại diện:"
+    PARTY_A_ADDRESS: Final = "Địa chỉ trụ sở chính:"
+    PARTY_A_ID: Final = "CCCD số:"
+    PARTY_A_CONTACT: Final = "Số điện thoại/Zalo:"
+    PARTY_A_ACCOUNT: Final = "Số tài khoản ngân hàng:"
+    AN_CU_HOME_EV_FEE: Final = "● Phí xe điện thông thường:"
+    AN_CU_HOME_LAST_FEE: Final = "● Phí xe điện dịch vụ:"
     # Bên B's block: its lines are filled only between these two paragraphs, so
     # the same labels typed into Bên A stay blank.
     TENANT_SECTION_START: Final = "2. BÊN THUÊ (BÊN B)"

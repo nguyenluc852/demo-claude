@@ -5,6 +5,12 @@ import { STRINGS, ZALO_URL } from '../../constants'
 import { ZaloButton } from './ZaloButton'
 
 describe('ZaloButton', () => {
+  it('uses the selected building’s Zalo number', () => {
+    render(<ZaloButton phone="0901 000 300" />)
+    expect(screen.getByRole('link', { name: STRINGS.home.zaloAria }))
+      .toHaveAttribute('href', 'https://zalo.me/0901000300')
+  })
+
   it('links to the advisor Zalo chat', () => {
     render(<ZaloButton />)
     const link = screen.getByRole('link', { name: STRINGS.home.zaloAria })

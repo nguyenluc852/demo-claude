@@ -9,7 +9,10 @@ import {
 import { fetchBuildings } from '../../store/slices/buildingsSlice'
 import { admin, renderWithStore, staffStore } from '../../test/utils'
 import type { Building, BuildingSettings, User } from '../../types/models'
+import { readVietQrImage } from '../../utils/vietqr'
 import { BuildingManager } from './BuildingManager'
+
+vi.mock('../../utils/vietqr', () => ({ readVietQrImage: vi.fn() }))
 
 const copy = STRINGS.buildingSettings
 const first: Building = { id: 'b1', name: 'Tòa A', address: 'Số 1', created_at: admin.created_at }
@@ -139,7 +142,7 @@ describe('building settings', () => {
     expect(reopened.getByLabelText(copy.contactPhone)).toHaveValue('0101010101')
   })
 
-  it('validates the BIN and keeps the complete draft on a failed save, then saves it on retry', async () => {
+  it('reads a VietQR image and keeps the complete draft on a failed save, then saves it on retry', async () => {
     const { writes, releaseFailure } = stubApi({ failFirstSave: true })
     await renderBuildings()
     const modal = await openSettings(first)
@@ -152,22 +155,30 @@ describe('building settings', () => {
     await userEvent.type(modal.getByLabelText(copy.partyAAddress), 'Số 3')
     await userEvent.type(modal.getByLabelText(copy.partyAId), '009704056')
     await userEvent.click(modal.getByLabelText(copy.usePayment))
-    await userEvent.type(modal.getByLabelText(copy.bankName), 'Ngân hàng mẫu')
-    await userEvent.type(modal.getByLabelText(copy.accountNumber), '0970405678')
-    await userEvent.type(modal.getByLabelText(copy.accountHolder), 'CHU NHA')
-    const bin = modal.getByLabelText(copy.bankBin)
-    await userEvent.type(bin, '97040')
-    expect(bin).toBeInvalid()
-    await userEvent.click(save)
+    const qr = modal.getByLabelText(copy.paymentQr)
+    expect(save).toBeDisabled()
+    const image = new File(['qr'], 'payment.png', { type: 'image/png' })
+    vi.mocked(readVietQrImage)
+      .mockRejectedValueOnce(new Error(copy.invalidPaymentQr))
+      .mockResolvedValueOnce({ bank_bin: '970405', account_number: '0970405678' })
+    await userEvent.upload(qr, image)
+    expect(await modal.findByRole('alert')).toHaveTextContent(copy.invalidPaymentQr)
+    expect(save).toBeDisabled()
     expect(writes).toHaveLength(0)
 
-    await userEvent.type(bin, '5')
+    await userEvent.upload(qr, image)
+    expect(await modal.findByText(copy.paymentQrRead)).toBeInTheDocument()
+    const account = modal.getByLabelText(copy.accountNumber)
+    expect(account).toHaveValue('0970405678')
+    expect(account).toHaveAttribute('readonly')
+    await userEvent.type(modal.getByLabelText(copy.bankName), 'Ngân hàng mẫu')
+    await userEvent.type(modal.getByLabelText(copy.accountHolder), 'CHU NHA')
     await userEvent.click(save)
     expect(modal.getByRole('button', { name: STRINGS.common.saving })).toBeDisabled()
-    expect(bin).toBeDisabled()
+    expect(qr).toBeDisabled()
     releaseFailure()
     expect(await modal.findByRole('alert')).toHaveTextContent(rejectedMessage)
-    expect(bin).toHaveValue('970405')
+    expect(account).toHaveValue('0970405678')
     expect(modal.getByLabelText(copy.template)).toHaveValue(CONTRACT_TEMPLATE.anCuHome)
     expect(screen.queryByText(copy.saved(first.name))).toBeNull()
 
@@ -192,7 +203,7 @@ describe('building settings', () => {
     expect(writes).toEqual([attempt, attempt])
 
     const reopened = await openSettings(first)
-    expect(reopened.getByLabelText(copy.bankBin)).toHaveValue('970405')
+    expect(reopened.getByLabelText(copy.accountNumber)).toHaveValue('0970405678')
     await userEvent.click(reopened.getByLabelText(copy.usePartyA))
     await userEvent.click(reopened.getByLabelText(copy.usePayment))
     await userEvent.click(reopened.getByRole('button', { name: STRINGS.common.save }))

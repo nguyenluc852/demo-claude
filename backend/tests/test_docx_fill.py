@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 import pytest
 
 from app.common.docx_fill import DocxTemplate, ExtraLine, ExtraLines, FieldFill
-from app.core.constants import FillMode
+from app.core.constants import DocxField, FillMode
 from tests.docx_helpers import (
     DOCUMENT_XML,
     bold_texts,
@@ -208,15 +208,13 @@ def test_output_is_valid_docx() -> None:
         ElementTree.fromstring(archive.read(DOCUMENT_XML))
 
 
-def test_template_has_new_address() -> None:
-    text = full_text(template_bytes())
-    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Phòng Thuê” là căn phòng")
-    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Hôm nay, ngày")
-    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Địa điểm:")
-    assert NEW_ADDRESS in paragraph_with(template_bytes(), "Sử dụng thống nhất")
+def test_template_leaves_room_and_annex_addresses_to_building_settings() -> None:
+    template = template_bytes()
+    text = full_text(template)
+    assert NEW_ADDRESS not in text
     assert OLD_ADDRESS not in text
-    # "số Số nhà" would read as a typo on the printed page.
-    assert "số Số nhà" not in text and "số nhà Số nhà" not in text
+    for field in (DocxField.PREMISES_ADDRESS, DocxField.HANDOVER_ADDRESS, DocxField.RULES_ADDRESS):
+        assert "…" in paragraph_with(template, field)
 
 
 def test_template_only_text_changed_vs_original() -> None:
@@ -227,10 +225,12 @@ def test_template_only_text_changed_vs_original() -> None:
     current = template_bytes()
 
     before, after = entries(original), entries(current)
-    assert list(before) == list(after)
-    for name, data in before.items():
-        if name != DOCUMENT_XML:
-            assert after[name] == data, name
+    assert set(after) == {
+        name for name in before if not name.startswith("docProps/") and not name.endswith("/")
+    }
+    modified = {DOCUMENT_XML, "[Content_Types].xml", "_rels/.rels"}
+    for name in after.keys() - modified:
+        assert after[name] == before[name], name
     assert structure_only(document_xml(current)) == structure_only(document_xml(original))
 
 

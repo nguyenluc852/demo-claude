@@ -52,6 +52,10 @@ class ErrorMessage:
     )
 
     # Buildings
+    BUILDING_MANAGER_NOT_ASSIGNED: Final = (
+        "Quản lý phải được phân quyền tại tòa nhà này"
+    )
+    BUILDING_BANK_BIN_INVALID: Final = "Mã BIN ngân hàng chưa được hỗ trợ"
     BUILDING_NOT_FOUND: Final = "Không tìm thấy tòa nhà"
     BUILDING_HAS_ROOMS: Final = "Tòa nhà còn phòng, không thể xóa"
     BUILDING_NAME_TAKEN: Final = "Tên tòa nhà đã được dùng"
@@ -187,11 +191,20 @@ class EmailTemplate:
     INVOICE_BANK_HEADING: Final = "Thông tin chuyển khoản"
     # Shown to the tenant, so it belongs here rather than in the service that
     # formats it. `{room_number}` and `{period}` become the transfer reference.
+    LEGACY_BANK_NAME: Final = "Vikki Digital Bank"
+    LEGACY_ACCOUNT_NUMBER: Final = "880336551"
+    LEGACY_ACCOUNT_HOLDER: Final = "NGUYEN GIA LONG"
     INVOICE_BANK_LINES: Final = (
-        "Ngân hàng: Vikki Digital Bank",
-        "Số tài khoản: 880336551",
-        "Chủ tài khoản: NGUYEN GIA LONG",
+        f"Ngân hàng: {LEGACY_BANK_NAME}",
+        f"Số tài khoản: {LEGACY_ACCOUNT_NUMBER}",
+        f"Chủ tài khoản: {LEGACY_ACCOUNT_HOLDER}",
         "Nội dung: {room_number} {period}",
+    )
+    INVOICE_CONFIGURED_BANK_LINES: Final = (
+        "Ngân hàng: {bank_name}",
+        "Số tài khoản: {account_number}",
+        "Chủ tài khoản: {account_holder}",
+        INVOICE_BANK_LINES[-1],
     )
     INVOICE_QR_HINT: Final = "Quét mã QR bằng app ngân hàng để chuyển khoản"
     INVOICE_QR_ALT: Final = "Mã QR chuyển khoản"
@@ -263,6 +276,8 @@ class PdfText:
 
 
 class ContractDocText:
+    BANK_ACCOUNT: Final = "{account_number} - {bank_name} - {account_holder}"
+    CONTACT_SEPARATION: Final = " / "
     """Text the printed contract writes into the template's blanks."""
 
     AMOUNT_IN_WORDS: Final = "{words} đồng"
